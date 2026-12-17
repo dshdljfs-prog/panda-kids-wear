@@ -13,7 +13,13 @@
 .adm aside{background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px;position:sticky;top:86px}
 .adm aside button{display:block;width:100%;text-align:start;padding:11px 13px;border-radius:10px;font-weight:800;font-size:13.5px;margin-bottom:4px}
 .adm aside button.on{background:var(--ink);color:#fff}
-@media(max-width:900px){.adm{grid-template-columns:1fr}.adm aside{position:static;display:flex;overflow:auto;gap:6px}.adm aside button{white-space:nowrap;width:auto}}
+@media(max-width:900px){.adm{grid-template-columns:1fr}.adm aside{position:static;display:flex;overflow-x:auto;gap:6px}.adm aside button{white-space:nowrap;width:auto}}
+.tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.tbl-wrap .tbl{min-width:560px}
+@media(max-width:760px){.tbl th,.tbl td{padding:8px 7px;font-size:12px}.tbl-wrap .tbl{min-width:520px}}
+.gate{max-width:430px;margin:0 auto}
+.gate .panel{padding:26px 22px}
+.lock{width:56px;height:56px;border-radius:50%;background:var(--cream2);display:grid;place-items:center;margin:0 auto 12px;font-size:22px}
 </style>
 </head>
 <body data-page="admin">
@@ -22,43 +28,111 @@
   <div class="crumbs"><a href="index.html">الرئيسية</a> / لوحة التحكم</div>
   <h1 style="font-size:clamp(22px,3vw,30px)">لوحة تحكم المتجر</h1>
 </div></section>
-<section class="sec"><div class="wrap" id="root"><div class="panel center">جاري التحميل…</div></div></section>
+<section class="sec"><div class="wrap" id="root"><div class="panel center" style="max-width:430px;margin:0 auto">جاري التحقق…</div></div></section>
 <div id="app-footer"></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="js/core.js"></script>
 <script>
+/* لوحة التحكم: مفيش أي بيانات بتتحمّل قبل تسجيل دخول صاحب المتجر + كلمة سر اللوحة.
+   الحماية الحقيقية في قواعد Firestore: كل الكولكشنز الإدارية مقفولة على الأدمن بس. */
 const DB = PKW.db;
-let tab = "overview";
-function gate() {
-  document.getElementById("root").innerHTML = `
-  <div style="max-width:460px;margin:0 auto" class="panel">
-    <h3 style="margin-top:0">دخول الإدارة</h3>
-    <p class="muted" style="font-size:13px">الصفحة دي لصاحب المتجر بس. سجّل دخول بحساب المدير.</p>
-    <button class="btn btn-gold" id="g" style="width:100%;margin-top:8px">دخول بحساب جوجل</button>
-    <div style="margin:16px 0;text-align:center" class="muted">— أو —</div>
-    <div class="field"><label>البريد</label><input id="ae" type="email"></div>
-    <div class="field"><label>كلمة السر</label><input id="ap" type="password"></div>
-    <button class="btn btn-dark" id="al" style="width:100%">دخول</button>
-    <div id="err" class="muted" style="font-size:12.5px;margin-top:10px"></div>
-  </div>`;
-  document.getElementById("g").onclick = () => PKW.signInGoogle().catch((e) => document.getElementById("err").textContent = "تعذر الدخول: " + (e.code || e.message));
-  document.getElementById("al").onclick = () => PKW.signIn(document.getElementById("ae").value, document.getElementById("ap").value).catch(() => document.getElementById("err").textContent = "بيانات غير صحيحة");
+let tab = "overview", unlocked = false;
+
+async function sha(t) {
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t));
+  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
+const root = () => document.getElementById("root");
+
+function gateView(msg) {
+  root().innerHTML = `<div class="gate"><div class="panel">
+    <div class="lock">🔒</div>
+    <h3 style="margin:0 0 6px;text-align:center">دخول الإدارة</h3>
+    <p class="muted" style="font-size:13px;text-align:center;margin:0 0 16px">الصفحة دي لصاحب المتجر بس. لازم تسجيل دخول بحساب الإدارة الأول.</p>
+    <button class="btn btn-gold" id="g" style="width:100%">تسجيل الدخول بحساب جوجل</button>
+    <div id="err" class="muted" style="font-size:12.5px;margin-top:10px;text-align:center">${PKW.esc(msg || "")}</div>
+  </div></div>`;
+  document.getElementById("g").onclick = () => {
+    document.getElementById("err").textContent = "جاري فتح تسجيل الدخول…";
+    PKW.signInGoogle().catch((e) => { document.getElementById("err").textContent = "تعذر الدخول: " + (e.code || e.message); });
+  };
+}
+function notAdminView(email) {
+  root().innerHTML = `<div class="gate"><div class="panel">
+    <div class="lock">🚫</div>
+    <h3 style="text-align:center;margin:0 0 6px">الحساب ده مش حساب إدارة</h3>
+    <p class="muted" style="font-size:13px;text-align:center">${PKW.esc(email || "")} مسجل حالياً ومش من حسابات إدارة المتجر.</p>
+    <button class="btn btn-line" id="out" style="width:100%">تسجيل الخروج</button></div></div>`;
+  document.getElementById("out").onclick = () => PKW.signOut();
+}
+function passwordView(cfg, setupMode) {
+  root().innerHTML = `<div class="gate"><div class="panel">
+    <div class="lock">🔑</div>
+    <h3 style="text-align:center;margin:0 0 6px">${setupMode ? "ضبط كلمة سر اللوحة" : "كلمة سر اللوحة"}</h3>
+    <p class="muted" style="font-size:13px;text-align:center;margin:0 0 16px">${setupMode ? "أول مرة: اختار كلمة سر للوحة التحكم (غير كلمة سر جوجل)." : "اكتب كلمة سر اللوحة للمتابعة."}</p>
+    <div class="field"><label>كلمة السر</label><input id="pw" type="password" autocomplete="current-password"></div>
+    ${setupMode ? '<div class="field"><label>تأكيد كلمة السر</label><input id="pw2" type="password"></div>' : ""}
+    <button class="btn btn-gold" id="ok" style="width:100%">دخول</button>
+    <button class="btn btn-line" id="out" style="width:100%;margin-top:8px">تسجيل الخروج</button>
+    <div id="err" class="muted" style="font-size:12.5px;margin-top:10px;text-align:center"></div>
+  </div></div>`;
+  document.getElementById("out").onclick = () => { sessionStorage.removeItem("pkw_panel"); PKW.signOut(); };
+  document.getElementById("ok").onclick = async () => {
+    const pw = document.getElementById("pw").value;
+    const err = document.getElementById("err");
+    if (pw.length < 6) return (err.textContent = "كلمة السر لازم 6 حروف على الأقل");
+    if (setupMode) {
+      if (pw !== document.getElementById("pw2").value) return (err.textContent = "الكلمتين مش متطابقين");
+      const salt = Math.random().toString(36).slice(2);
+      const hash = await sha(salt + ":" + pw);
+      try {
+        await DB.collection("pkw_admin").doc("panel").set({ salt, hash, updatedAt: Date.now() });
+        sessionStorage.setItem("pkw_panel", hash);
+        unlocked = true; shell();
+      } catch (e) { err.textContent = "مقدرتش أحفظ كلمة السر: " + e.message; }
+      return;
+    }
+    const hash = await sha(cfg.salt + ":" + pw);
+    if (hash !== cfg.hash) return (err.textContent = "كلمة السر غير صحيحة");
+    sessionStorage.setItem("pkw_panel", hash);
+    unlocked = true; shell();
+  };
+}
+
+async function route() {
+  const u = PKW.S.user;
+  if (!u) return gateView("");
+  if (!PKW.isAdmin()) return notAdminView(u.email);
+  let cfg = null;
+  try {
+    const d = await DB.collection("pkw_admin").doc("panel").get();
+    cfg = d.exists ? d.data() : null;
+  } catch (e) {
+    return gateView("مش قادر أتحقق من صلاحيات اللوحة. تأكد إنك داخل بحساب صاحب المتجر.");
+  }
+  if (!cfg) return passwordView(null, true);
+  if (sessionStorage.getItem("pkw_panel") === cfg.hash) { unlocked = true; return shell(); }
+  return passwordView(cfg, false);
+}
+
 function shell() {
-  document.getElementById("root").innerHTML = `
+  if (!unlocked) return route();
+  root().innerHTML = `
   <div class="adm">
     <aside>
       ${[["overview","نظرة عامة"],["products","المنتجات"],["orders","الطلبات"],["coupons","الكوبونات"],["settings","إعدادات المتجر"],["import","استيراد بيانات"]]
         .map(([k,l]) => `<button data-tab="${k}" class="${tab===k?"on":""}">${l}</button>`).join("")}
       <button id="out" style="color:#b03a2e">تسجيل الخروج</button>
     </aside>
-    <div id="pane"></div>
+    <div id="pane"><div class="panel">جاري تحميل بيانات المتجر…</div></div>
   </div>`;
   document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { tab = b.dataset.tab; shell(); });
-  document.getElementById("out").onclick = () => PKW.signOut();
-  paintPane();
+  document.getElementById("out").onclick = () => { sessionStorage.removeItem("pkw_panel"); PKW.signOut(); };
+  PKW.loadCatalog(true).then(() => paintPane()).catch((e) => {
+    document.getElementById("pane").innerHTML = `<div class="panel">تعذر تحميل البيانات: ${PKW.esc(e.message)}</div>`;
+  });
 }
 async function loadOrders() {
   try { const q = await DB.collection("pkw_orders").get();
@@ -70,15 +144,15 @@ function orderRow(o, withStatus) {
   const cls = o.status==="new"?"new":o.status==="shipped"?"ship":o.status==="delivered"?"done":o.status==="cancelled"?"cancel":"";
   const c = o.customer || {};
   return `<div style="padding:12px 0;border-bottom:1px solid var(--line)">
-    <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center">
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
       <div><b style="font-size:13.5px">${PKW.esc(o.code||o.id)}</b>
         <div class="muted" style="font-size:12px">${PKW.esc(c.name||"")} · ${PKW.esc(c.phone||"")} · ${PKW.esc(c.gov||"")}</div>
         <div class="muted" style="font-size:12px">${new Date(o.createdAt||Date.now()).toLocaleString("ar-EG")}</div></div>
-      <div style="display:flex;align-items:center;gap:10px"><span class="status ${cls}">${st}</span><b>${PKW.money(o.total)}</b>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="status ${cls}">${st}</span><b>${PKW.money(o.total)}</b>
         ${withStatus ? `<select data-status="${PKW.esc(o.id)}" style="padding:7px 10px;border-radius:9px;border:1.5px solid var(--line)">
           ${[["new","جديد"],["confirmed","تم التأكيد"],["shipped","تم الشحن"],["delivered","تم التسليم"],["cancelled","ملغي"]].map(([k,l])=>`<option value="${k}" ${o.status===k?"selected":""}>${l}</option>`).join("")}</select>`:""}
       </div></div>
-    <div class="muted" style="font-size:12.5px;margin-top:6px">${(o.items||[]).map((i)=>PKW.esc(i.name)+" ×"+i.qty+" ("+PKW.esc(i.size||"")+"/"+PKW.esc(i.color||"")+")").join(" · ")}</div>
+    <div class="muted" style="font-size:12.5px;margin-top:6px">${(o.items||[]).map((i)=>PKW.esc(i.name)+" ×"+i.qty).join(" · ")}</div>
     <div class="muted" style="font-size:12px">${PKW.esc(c.address||"")}${c.notes?" — "+PKW.esc(c.notes):""} · ${o.payment==="wallet"?"فودافون كاش":"الدفع عند الاستلام"}</div></div>`;
 }
 async function paintPane() {
@@ -100,7 +174,7 @@ async function paintPane() {
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
         <h3 style="margin:0;font-size:16px">المنتجات (${PKW.S.products.length})</h3>
         <button class="btn btn-gold btn-sm" id="newp">+ منتج جديد</button></div>
-      <div style="overflow:auto;margin-top:12px"><table class="tbl"><thead><tr><th></th><th>الاسم</th><th>القسم</th><th>السعر</th><th>المخزون</th><th></th></tr></thead><tbody>
+      <div class="tbl-wrap" style="margin-top:12px"><table class="tbl"><thead><tr><th></th><th>الاسم</th><th>القسم</th><th>السعر</th><th>المخزون</th><th></th></tr></thead><tbody>
       ${PKW.S.products.map((p)=>`<tr><td><img src="${PKW.esc((p.images||[])[0]||"")}" style="width:44px;height:44px;border-radius:8px;object-fit:cover"></td>
         <td>${PKW.esc(p.name_ar)}<div class="muted" style="font-size:11px">${PKW.esc(p.name_en||"")}</div></td>
         <td>${PKW.esc(PKW.catName(p.cat))}</td><td>${PKW.money(p.price)}</td><td>${p.stock||0}</td>
@@ -121,7 +195,7 @@ async function paintPane() {
       <div>${orders.map((o)=>orderRow(o,true)).join("") || '<div class="muted">مفيش طلبات</div>'}</div></div>`;
     document.querySelectorAll("[data-status]").forEach((s)=>s.onchange=async()=>{
       await DB.collection("pkw_orders").doc(s.dataset.status).update({ status: s.value, updatedAt: Date.now() });
-      PKW.toast("تم تحديث حالة الطلب ✓");
+      PKW.toast("تم تحديث حالة الطلب");
     });
   }
   if (tab === "coupons") {
@@ -132,7 +206,7 @@ async function paintPane() {
       <div class="row2"><div class="field"><label>القيمة</label><input id="cv" type="number" placeholder="10"></div>
       <div class="field"><label>أقل قيمة للطلب</label><input id="cm" type="number" placeholder="0"></div></div>
       <button class="btn btn-gold btn-sm" id="cadd">إضافة الكوبون</button>
-      <div style="margin-top:14px">${q.docs.map((d)=>{const v=d.data();return `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)">
+      <div style="margin-top:14px">${q.docs.map((d)=>{const v=d.data();return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap">
         <div><b>${PKW.esc(d.id)}</b> <span class="muted" style="font-size:12px">${v.type==="percent"?v.value+"%":PKW.money(v.value)}${v.minOrder?" · أقل "+PKW.money(v.minOrder):""}</span></div>
         <div><button class="btn btn-ghost btn-sm" data-ctoggle="${d.id}" data-on="${v.active===false?"1":"0"}">${v.active===false?"تشغيل":"إيقاف"}</button>
         <button class="btn btn-ghost btn-sm" data-cdel="${d.id}" style="color:#b03a2e">حذف</button></div></div>`;}).join("") || '<div class="muted">مفيش كوبونات</div>'}</div></div>`;
@@ -140,7 +214,7 @@ async function paintPane() {
       const code = document.getElementById("cc").value.trim().toUpperCase();
       if (!code) return PKW.toast("اكتب الكود");
       await DB.collection("pkw_coupons").doc(code).set({ type: document.getElementById("ct").value, value: Number(document.getElementById("cv").value||0), minOrder: Number(document.getElementById("cm").value||0), active: true, createdAt: Date.now() });
-      PKW.toast("تمت الإضافة ✓"); paintPane();
+      PKW.toast("تمت الإضافة"); paintPane();
     };
     document.querySelectorAll("[data-cdel]").forEach((b)=>b.onclick=async()=>{ await DB.collection("pkw_coupons").doc(b.dataset.cdel).delete(); paintPane(); });
     document.querySelectorAll("[data-ctoggle]").forEach((b)=>b.onclick=async()=>{ await DB.collection("pkw_coupons").doc(b.dataset.ctoggle).update({ active: b.dataset.on==="1" }); paintPane(); });
@@ -155,20 +229,20 @@ async function paintPane() {
       <div class="field"><label>شحن مجاني فوق</label><input id="s_free" type="number" value="${Number(s.freeOver||0)}"></div></div>
       <div class="field"><label>شريط الإعلان (عربي)</label><input id="s_ann" value="${PKW.esc(s.announce_ar||"")}"></div>
       <button class="btn btn-gold" id="ssave">حفظ الإعدادات</button>
-      <p class="muted" style="font-size:12.5px;margin-top:12px">لما تحط رقم واتساب المتجر، زرار التواصل هيظهر تلقائي في الموقع.</p></div>`;
+      <p class="muted" style="font-size:12.5px;margin-top:12px">الإعدادات دي هي اللي المتجر بيقراها (شحن، إعلان، رقم واتساب). مفيش فيها أي بيانات عملاء.</p></div>`;
     document.getElementById("ssave").onclick = async () => {
-      await DB.collection("pkw_settings").doc("main").set({
+      await DB.collection("pkw_public").doc("config").set({
         store_ar: document.getElementById("s_ar").value, store_en: document.getElementById("s_en").value,
         whatsapp: document.getElementById("s_wa").value.replace(/[^0-9]/g,""),
         shipping: Number(document.getElementById("s_ship").value||0), freeOver: Number(document.getElementById("s_free").value||0),
         announce_ar: document.getElementById("s_ann").value, currency: "EGP" }, { merge: true });
-      await PKW.loadCatalog(true); PKW.toast("تم الحفظ ✓");
+      await PKW.loadCatalog(true); PKW.toast("تم الحفظ");
     };
   }
   if (tab === "import") {
     pane.innerHTML = `<div class="panel"><h3 style="margin-top:0;font-size:16px">استيراد بيانات المتجر</h3>
-      <p class="muted" style="font-size:13px">الصق ملف JSON فيه products / categories / settings. الاستيراد بيكتب المنتجات والأقسام في قاعدة البيانات.</p>
-      <div class="field"><label>ملف JSON</label><textarea id="imp" rows="10" placeholder='{"products":[...],"categories":[...],"settings":{...}}'></textarea></div>
+      <p class="muted" style="font-size:13px">الصق JSON فيه products / categories / settings.</p>
+      <div class="field"><label>ملف JSON</label><textarea id="imp" rows="8"></textarea></div>
       <button class="btn btn-gold" id="impBtn">استيراد</button>
       <div id="impOut" class="muted" style="font-size:12.5px;margin-top:10px"></div></div>`;
     document.getElementById("impBtn").onclick = async () => {
@@ -178,9 +252,9 @@ async function paintPane() {
         let n=0,m=0;
         for (const c of (data.categories||[])) { await DB.collection("pkw_categories").doc(c.id).set(c,{merge:true}); m++; }
         for (const p of (data.products||[])) { await DB.collection("pkw_products").doc(p.id).set({...p, createdAt: p.createdAt||Date.now()},{merge:true}); n++; }
-        if (data.settings) await DB.collection("pkw_settings").doc("main").set(data.settings,{merge:true});
+        if (data.settings) await DB.collection("pkw_public").doc("config").set(data.settings,{merge:true});
         await PKW.loadCatalog(true);
-        out.textContent = `تم استيراد ${n} منتج و ${m} قسم ✓`;
+        out.textContent = `تم استيراد ${n} منتج و ${m} قسم`;
       } catch (e) { out.textContent = "خطأ: " + e.message; }
     };
   }
@@ -215,7 +289,7 @@ function productForm(p) {
       c.getContext("2d").drawImage(img,0,0,c.width,c.height);
       const inp = document.getElementById("p_imgs");
       inp.value = inp.value ? inp.value+","+c.toDataURL("image/jpeg",0.82) : c.toDataURL("image/jpeg",0.82);
-      PKW.toast("تم تحميل الصورة ✓");
+      PKW.toast("تم تحميل الصورة");
     }; img.src = fr.result; };
     fr.readAsDataURL(f);
   };
@@ -235,23 +309,12 @@ function productForm(p) {
     };
     if (!doc.name_ar) return PKW.toast("اكتب اسم المنتج");
     await DB.collection("pkw_products").doc(id).set(doc,{merge:true});
-    await PKW.loadCatalog(true); PKW.toast("تم الحفظ ✓"); paintPane();
+    await PKW.loadCatalog(true); PKW.toast("تم الحفظ"); paintPane();
   };
 }
-window.pagePaint = function () {
-  if (!PKW.S.ready) return;
-  const u = PKW.S.user;
-  if (!u) return gate();
-  if (!PKW.isAdmin()) {
-    document.getElementById("root").innerHTML = `<div class="panel center"><h3>الحساب ده مش حساب إدارة</h3>
-      <p class="muted">سجّل دخول بحساب صاحب المتجر (${PKW.esc(u.email)} مسجل حالياً).</p>
-      <button class="btn btn-line" onclick="PKW.signOut()">تسجيل الخروج</button></div>`;
-    return;
-  }
-  shell();
-};
-PKW.onAuth(() => {});
-PKW.boot("admin.html");
+window.pagePaint = function () {};
+PKW.onAuth(() => { route(); });
+PKW.bootShell("admin.html");
 </script>
 </body>
 </html>

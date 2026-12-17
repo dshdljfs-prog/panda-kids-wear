@@ -69,7 +69,7 @@ const PKW = (() => {
 
   /* ---------- catalog ---------- */
   async function loadCatalog(force) {
-    const cached = localStorage.getItem("pkw_catalog_v1");
+    const cached = localStorage.getItem("pkw_catalog_v2");
     if (cached && !force) {
       try {
         const c = JSON.parse(cached);
@@ -81,14 +81,14 @@ const PKW = (() => {
       const [p, c, s] = await Promise.all([
         db.collection("pkw_products").get(),
         db.collection("pkw_categories").get(),
-        db.collection("pkw_settings").doc("main").get()
+        db.collection("pkw_public").doc("config").get()
       ]);
       S.products = p.docs.map((d) => ({ id: d.id, ...d.data() }))
         .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       S.cats = c.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order || 0) - (b.order || 0));
       if (s.exists) S.settings = { id: s.id, ...s.data() };
       S.ready = true;
-      localStorage.setItem("pkw_catalog_v1", JSON.stringify({ products: S.products, cats: S.cats, settings: S.settings, at: Date.now() }));
+      localStorage.setItem("pkw_catalog_v2", JSON.stringify({ products: S.products, cats: S.cats, settings: S.settings, at: Date.now() }));
     } catch (e) {
       console.warn("catalog", e);
     }
@@ -260,7 +260,7 @@ const PKW = (() => {
         <div><h4>${S.lang === "ar" ? "روابط" : "Links"}</h4>
           <a href="about.html">${t("about")}</a><a href="contact.html">${t("contact")}</a>
           <a href="returns.html">${S.lang === "ar" ? "سياسة الاستبدال والاسترجاع" : "Returns policy"}</a>
-          <a href="account.html">${t("myAccount")}</a><a href="admin.html">${t("admin")}</a></div>
+          <a href="account.html">${t("myAccount")}</a></div>
         <div><h4>${t("contact")}</h4>
           ${wa ? `<a href="${wa}" target="_blank" rel="noopener">${t("support")}</a>` : ""}
           <p class="f-note">${S.lang === "ar" ? "شحن لكل محافظات مصر — الدفع عند الاستلام متاح." : "Delivery across Egypt — cash on delivery available."}</p>
@@ -337,13 +337,18 @@ const PKW = (() => {
   }
   const govs = ["القاهرة","الجيزة","الإسكندرية","الدقهلية","الشرقية","المنوفية","القليوبية","البحيرة","الغربية","بورسعيد","دمياط","الإسماعيلية","السويس","كفر الشيخ","الفيوم","بني سويف","المنيا","أسيوط","سوهاج","قنا","الأقصر","أسوان","البحر الأحمر","الوادي الجديد","مطروح","شمال سيناء","جنوب سيناء"];
 
+  async function bootShell(page) {
+    loadCart(); loadFavs(); header(page); footer(); paint();
+    return S;
+  }
+
   async function boot(page) {
     loadCart(); loadFavs(); header(page); footer(); paint();
     await loadCatalog();
     return S;
   }
 
-  return { S, t, nm, money, esc, stars, boot, loadCatalog, header, footer, paint, setLang, toast,
+  return { S, t, nm, money, esc, stars, boot, bootShell, loadCatalog, header, footer, paint, setLang, toast,
     card, bindCards, product, addToCart, setQty, removeLine, cartLines, cartTotals, cartCount, saveCart,
     favs: () => S.favs, toggleFav, createOrder, trackOrder, myOrders, getCoupon, getReviews, addReview,
     onAuth, signIn, signUp, signInGoogle, signOut, saveProfile, getProfile, isAdmin, waLink, govs, catName, db, auth };
