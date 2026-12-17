@@ -1,0 +1,82 @@
+# صور الموقع — المصادر والحقوق
+
+كل الصور الفوتوغرافية في الموقع من Pexels، ومرخّصة للاستخدام المجاني بما في ذلك الاستخدام التجاري بدون إلزام بالإسناد (Pexels License: https://www.pexels.com/license/).
+الملف ده بيسجّل مصدر كل صورة كمرجع.
+
+| صورة الموقع | المصدر |
+|---|---|
+| assets/photos/pk-b-01-1.jpg | https://www.pexels.com/photo/9712804/ |
+| assets/photos/pk-b-01-2.jpg | https://www.pexels.com/photo/41110955/ |
+| assets/photos/pk-b-01-3.jpg | https://www.pexels.com/photo/6261908/ |
+| assets/photos/pk-b-02-1.jpg | https://www.pexels.com/photo/19785401/ |
+| assets/photos/pk-b-02-2.jpg | https://www.pexels.com/photo/14980502/ |
+| assets/photos/pk-b-02-3.jpg | https://www.pexels.com/photo/5693888/ |
+| assets/photos/pk-b-03-1.jpg | https://www.pexels.com/photo/14622683/ |
+| assets/photos/pk-b-03-2.jpg | https://www.pexels.com/photo/17781088/ |
+| assets/photos/pk-b-03-3.jpg | https://www.pexels.com/photo/6261908/ |
+| assets/photos/pk-b-04-1.jpg | https://www.pexels.com/photo/26385114/ |
+| assets/photos/pk-b-04-2.jpg | https://www.pexels.com/photo/17781088/ |
+| assets/photos/pk-b-04-3.jpg | https://www.pexels.com/photo/5693888/ |
+| assets/photos/pk-g-01-1.jpg | https://www.pexels.com/photo/38958667/ |
+| assets/photos/pk-g-01-2.jpg | https://www.pexels.com/photo/18510312/ |
+| assets/photos/pk-g-01-3.jpg | https://www.pexels.com/photo/33807436/ |
+| assets/photos/pk-g-02-1.jpg | https://www.pexels.com/photo/25823555/ |
+| assets/photos/pk-g-02-2.jpg | https://www.pexels.com/photo/33939726/ |
+| assets/photos/pk-g-02-3.jpg | https://www.pexels.com/photo/33854725/ |
+| assets/photos/pk-g-03-1.jpg | https://www.pexels.com/photo/40193756/ |
+| assets/photos/pk-g-03-2.jpg | https://www.pexels.com/photo/40193758/ |
+| assets/photos/pk-g-03-3.jpg | https://www.pexels.com/photo/18510312/ |
+| assets/photos/pk-g-04-1.jpg | https://www.pexels.com/photo/7978482/ |
+| assets/photos/pk-g-04-2.jpg | https://www.pexels.com/photo/16244475/ |
+| assets/photos/pk-g-04-3.jpg | https://www.pexels.com/photo/38958667/ |
+| assets/photos/pk-n-01-1.jpg | https://www.pexels.com/photo/34121887/ |
+| assets/photos/pk-n-01-2.jpg | https://www.pexels.com/photo/22484666/ |
+| assets/photos/pk-n-01-3.jpg | https://www.pexels.com/photo/3875082/ |
+| assets/photos/pk-n-02-1.jpg | https://www.pexels.com/photo/4858394/ |
+| assets/photos/pk-n-02-2.jpg | https://www.pexels.com/photo/3875082/ |
+| assets/photos/pk-n-02-3.jpg | https://www.pexels.com/photo/34121887/ |
+| assets/photos/pk-n-03-1.jpg | https://www.pexels.com/photo/33316394/ |
+| assets/photos/pk-n-03-2.jpg | https://www.pexels.com/photo/30012198/ |
+| assets/photos/pk-n-03-3.jpg | https://www.pexels.com/photo/3976431/ |
+| assets/photos/pk-n-04-1.jpg | https://www.pexels.com/photo/5083238/ |
+| assets/photos/pk-n-04-2.jpg | https://www.pexels.com/photo/22484666/ |
+| assets/photos/pk-n-04-3.jpg | https://www.pexels.com/photo/3875082/ |
+| assets/photos/pk-s-01-1.jpg | https://www.pexels.com/photo/19869761/ |
+| assets/photos/pk-s-01-2.jpg | https://www.pexels.com/photo/36385971/ |
+| assets/photos/pk-s-01-3.jpg | https://www.pexels.com/photo/9712804/ |
+| assets/photos/pk-s-02-1.jpg | https://www.pexels.com/photo/33807436/ |
+| assets/photos/pk-s-02-2.jpg | https://www.pexels.com/photo/33854725/ |
+| assets/photos/pk-s-02-3.jpg | https://www.pexels.com/photo/33939726/ |
+| assets/photos/pk-s-03-1.jpg | https://www.pexels.com/photo/38257439/ |
+| assets/photos/pk-s-03-2.jpg | https://www.pexels.com/photo/29015875/ |
+| assets/photos/pk-s-03-3.jpg | https://www.pexels.com/photo/4858394/ |
+| assets/photos/pk-h-01-1.jpg | https://www.pexels.com/photo/31637467/ |
+| assets/photos/pk-h-01-2.jpg | https://www.pexels.com/photo/11125128/ |
+| assets/photos/pk-h-01-3.jpg | https://www.pexels.com/photo/9712804/ |
+| assets/photos/pk-h-02-1.jpg | https://www.pexels.com/photo/4474057/ |
+| assets/photos/pk-h-02-2.jpg | https://www.pexels.com/photo/3985051/ |
+| assets/photos/pk-h-02-3.jpg | https://www.pexels.com/photo/3875082/ |
+| assets/photos/pk-p-01-1.jpg | https://www.pexels.com/photo/12932248/ |
+| assets/photos/pk-p-01-2.jpg | https://www.pexels.com/photo/8553211/ |
+| assets/photos/pk-p-01-3.jpg | https://www.pexels.com/photo/31637467/ |
+| assets/photos/pk-p-02-1.jpg | https://www.pexels.com/photo/18878517/ |
+| assets/photos/pk-p-02-2.jpg | https://www.pexels.com/photo/9499298/ |
+| assets/photos/pk-p-02-3.jpg | https://www.pexels.com/photo/40193758/ |
+| assets/photos/pk-p-03-1.jpg | https://www.pexels.com/photo/3976431/ |
+| assets/photos/pk-p-03-2.jpg | https://www.pexels.com/photo/32410090/ |
+| assets/photos/pk-p-03-3.jpg | https://www.pexels.com/photo/30012198/ |
+| assets/photos/pk-sh-01-1.jpg | https://www.pexels.com/photo/5275371/ |
+| assets/photos/pk-sh-01-2.jpg | https://www.pexels.com/photo/31311606/ |
+| assets/photos/pk-sh-01-3.jpg | https://www.pexels.com/photo/5693888/ |
+| assets/photos/pk-sh-02-1.jpg | https://www.pexels.com/photo/12689177/ |
+| assets/photos/pk-sh-02-2.jpg | https://www.pexels.com/photo/5761330/ |
+| assets/photos/pk-sh-02-3.jpg | https://www.pexels.com/photo/33939726/ |
+| assets/photos/pk-ac-01-1.jpg | https://www.pexels.com/photo/749077/ |
+| assets/photos/pk-ac-01-2.jpg | https://www.pexels.com/photo/18545044/ |
+| assets/photos/pk-ac-01-3.jpg | https://www.pexels.com/photo/6261908/ |
+| assets/photos/pk-ac-02-1.jpg | https://www.pexels.com/photo/10563910/ |
+| assets/photos/pk-ac-02-2.jpg | https://www.pexels.com/photo/5693888/ |
+| assets/photos/pk-ac-02-3.jpg | https://www.pexels.com/photo/3875082/ |
+| assets/photos/hero.jpg | https://www.pexels.com/photo/38778561/ |
+| assets/photos/about.jpg | https://www.pexels.com/photo/33327417/ |
+| assets/photos/banner.jpg | https://www.pexels.com/photo/14571357/ |
