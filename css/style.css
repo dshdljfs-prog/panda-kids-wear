@@ -271,3 +271,12 @@ footer.site a:hover{color:var(--gold2)}
   .hero-grid{padding-block:4px 16px}
   .hero-stats{margin-top:14px}
 }
+
+/* hero responsive polish: keep the photo close to the copy, drop floating cards on narrow screens */
+@media(max-width:820px){
+  .hero .float-card{display:none}
+  .hero-art img{max-width:380px}
+}
+@media(max-width:480px){
+  .hero-art img{max-width:300px}
+}
