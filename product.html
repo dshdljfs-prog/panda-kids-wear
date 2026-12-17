@@ -36,7 +36,7 @@ const id = new URLSearchParams(location.search).get("id");
 let sel = { img: 0, size: "", color: "", qty: 1 };
 function render() {
   const p = PKW.product(id);
-  if (!p) { document.getElementById("main").innerHTML = `<div class="empty">المنتج غير موجود 🐼<br><a class="btn btn-gold" style="margin-top:14px" href="shop.html">${PKW.t("shop")}</a></div>`; return; }
+  if (!p) { document.getElementById("main").innerHTML = `<div class="empty">المنتج غير موجود <br><a class="btn btn-gold" style="margin-top:14px" href="shop.html">${PKW.t("shop")}</a></div>`; return; }
   document.title = PKW.nm(p, "name") + " | Panda Kids Wear";
   if (!sel.size) sel.size = (p.sizes || [])[0] || "";
   if (!sel.color) sel.color = (p.colors || [])[0] ? p.colors[0].name_ar : "";
