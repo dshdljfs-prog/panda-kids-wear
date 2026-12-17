@@ -225,58 +225,150 @@ async function paintPane() {
     };
   }
 }
+const SIZE_PRESETS = ["مقاس واحد","0-3","3-6","6-9","9-12","12-18","1-2","2-3","3-4","4-5","5-6","6-7","7-8","8-9","10-12"];
 function productForm(p) {
   const el = document.getElementById("editor");
   const v = p || { name_ar:"", name_en:"", cat:(PKW.S.cats[0]||{}).id||"", price:0, stock:0, sizes:[], colors:[], images:[], badge:"", desc_ar:"", desc_en:"" };
-  el.innerHTML = `<div class="panel"><h3 style="margin-top:0;font-size:16px">${p?"تعديل منتج":"منتج جديد"}</h3>
-    <div class="row2"><div class="field"><label>الاسم عربي</label><input id="p_ar" value="${PKW.esc(v.name_ar||"")}"></div>
-    <div class="field"><label>Name (EN)</label><input id="p_en" value="${PKW.esc(v.name_en||"")}"></div></div>
-    <div class="row2"><div class="field"><label>القسم</label><select id="p_cat">${PKW.S.cats.map((c)=>`<option value="${c.id}" ${v.cat===c.id?"selected":""}>${PKW.esc(PKW.nm(c,"name"))}</option>`).join("")}</select></div>
-    <div class="field"><label>شارة</label><select id="p_badge">${[["","بدون"],["new","جديد"]].map(([k,l])=>`<option value="${k}" ${v.badge===k?"selected":""}>${l}</option>`).join("")}</select></div></div>
-    <div class="row2"><div class="field"><label>السعر</label><input id="p_price" type="number" value="${Number(v.price||0)}"></div>
+  const imgs = (v.images || []).slice();
+  const sizes = (v.sizes || []).slice();
+  el.innerHTML = `<div class="panel" style="max-width:720px"><h3 style="margin-top:0;font-size:17px">${p?"تعديل منتج":"منتج جديد"}</h3>
 
-    <div class="row2"><div class="field"><label>المخزون</label><input id="p_stock" type="number" value="${Number(v.stock||0)}"></div>
-    <div class="field"><label>المقاسات (بفاصلة)</label><input id="p_sizes" value="${PKW.esc((v.sizes||[]).join(","))}"></div></div>
-    <div class="field"><label>الألوان (اسم:كود بفاصلة)</label><input id="p_colors" value="${PKW.esc((v.colors||[]).map((c)=>c.name_ar+":"+c.hex).join(","))}"></div>
-    <div class="field"><label>صور المنتج (روابط بفاصلة)</label><input id="p_imgs" value="${PKW.esc((v.images||[]).join(","))}">
-      <div style="margin-top:8px;font-size:12.5px" class="muted">أو ارفع صورة من جهازك: <input type="file" id="p_file" accept="image/*"></div></div>
-    <div class="row2"><div class="field"><label>وصف عربي</label><textarea id="p_dar" rows="3">${PKW.esc(v.desc_ar||"")}</textarea></div>
-    <div class="field"><label>Description EN</label><textarea id="p_den" rows="3">${PKW.esc(v.desc_en||"")}</textarea></div></div>
-    <button class="btn btn-gold" id="p_save">حفظ المنتج</button>
-    <button class="btn btn-ghost" id="p_cancel" style="margin-inline-start:8px">إلغاء</button></div>`;
-  document.getElementById("p_cancel").onclick = () => el.innerHTML = "";
-  document.getElementById("p_file").onchange = (e) => {
-    const f = e.target.files[0]; if (!f) return;
-    const img = new Image(), fr = new FileReader();
-    fr.onload = () => { img.onload = () => {
-      const c = document.createElement("canvas"), max = 700;
-      const sc = Math.min(1, max/Math.max(img.width,img.height));
-      c.width = img.width*sc; c.height = img.height*sc;
-      c.getContext("2d").drawImage(img,0,0,c.width,c.height);
-      const inp = document.getElementById("p_imgs");
-      inp.value = inp.value ? inp.value+","+c.toDataURL("image/jpeg",0.82) : c.toDataURL("image/jpeg",0.82);
-      PKW.toast("تم تحميل الصورة");
-    }; img.src = fr.result; };
-    fr.readAsDataURL(f);
+    <div class="field"><label>صور المنتج (من كاميرا الموبايل أو المعرض)</label>
+      <div id="p_thumbs" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"></div>
+      <label class="btn btn-line btn-sm" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" style="width:18px;height:18px"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg>
+        إضافة صور
+        <input type="file" id="p_file" accept="image/*" multiple style="display:none">
+      </label>
+      <div class="muted" style="font-size:12px;margin-top:6px">أول صورة هي الصورة الرئيسية. الصور بتتصغّر أوتوماتيك عشان ترفع بسرعة على النت الضعيف.</div>
+    </div>
+
+    <div class="field"><label>اسم المنتج بالعربي *</label><input id="p_ar" value="${PKW.esc(v.name_ar||"")}" placeholder="مثال: طقم قطن بناتي"></div>
+    <div class="field"><label>الاسم بالإنجليزي (اختياري)</label><input id="p_en" value="${PKW.esc(v.name_en||"")}" placeholder="Girls cotton set"></div>
+
+    <div class="row2">
+      <div class="field"><label>القسم</label><select id="p_cat">${PKW.S.cats.map((c)=>`<option value="${c.id}" ${v.cat===c.id?"selected":""}>${PKW.esc(PKW.nm(c,"name"))}</option>`).join("")}</select></div>
+      <div class="field"><label>السعر (ج.م) *</label><input id="p_price" type="number" inputmode="decimal" value="${Number(v.price||0)}"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>المخزون</label><input id="p_stock" type="number" inputmode="numeric" value="${Number(v.stock||0)}"></div>
+      <div class="field"><label>شارة</label><select id="p_badge">${[["","بدون"],["new","جديد"]].map(([k,l])=>`<option value="${k}" ${v.badge===k?"selected":""}>${l}</option>`).join("")}</select></div>
+    </div>
+
+    <div class="field"><label>المقاسات</label>
+      <div id="p_sizes" class="sizes" style="margin-bottom:8px"></div>
+      <input id="p_sizes_free" placeholder="أو اكتب مقاسات تانية بفاصلة">
+    </div>
+
+    <div class="field"><label>الألوان (اسم:كود بفاصلة، مثال: أسود:#111)</label><input id="p_colors" value="${PKW.esc((v.colors||[]).map((c)=>c.name_ar+":"+c.hex).join(","))}"></div>
+
+    <div class="field"><label>الوصف بالعربي</label><textarea id="p_dar" rows="4" placeholder="اكتب الخامة والمقاس والتفاصيل اللي تهم الأم">${PKW.esc(v.desc_ar||"")}</textarea></div>
+    <div class="field"><label>الوصف بالإنجليزي (اختياري)</label><textarea id="p_den" rows="3">${PKW.esc(v.desc_en||"")}</textarea></div>
+
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+      <button class="btn btn-gold" id="p_save">حفظ المنتج</button>
+      <button class="btn btn-ghost" id="p_cancel">إلغاء</button>
+    </div>
+    <div id="p_size" class="muted" style="font-size:12px;margin-top:8px"></div>
+  </div>`;
+
+  function paintThumbs() {
+    document.getElementById("p_thumbs").innerHTML = imgs.map((src, i) => `
+      <div style="position:relative;width:76px;height:76px;border-radius:12px;overflow:hidden;border:1.5px solid ${i===0?"var(--gold)":"var(--line)"}">
+        <img src="${PKW.esc(src)}" style="width:100%;height:100%;object-fit:cover">
+        <button data-rm="${i}" style="position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:13px;line-height:1;cursor:pointer">×</button>
+        ${i===0?'<span style="position:absolute;bottom:0;right:0;left:0;background:rgba(201,162,39,.95);color:#111;font-size:9px;text-align:center;font-weight:800">رئيسية</span>':""}
+      </div>`).join("") || '<span class="muted" style="font-size:12.5px">لسه مفيش صور</span>';
+    document.querySelectorAll("[data-rm]").forEach((b) => b.onclick = () => { imgs.splice(Number(b.dataset.rm), 1); paintThumbs(); });
+  }
+  function paintSizes() {
+    const all = Array.from(new Set(SIZE_PRESETS.concat(sizes)));
+    document.getElementById("p_sizes").innerHTML = all.map((s) => `<button type="button" class="size-opt ${sizes.includes(s)?"on":""}" data-sz="${PKW.esc(s)}">${PKW.esc(s)}</button>`).join("");
+    document.querySelectorAll("[data-sz]").forEach((b) => b.onclick = () => {
+      const s = b.dataset.sz;
+      if (sizes.includes(s)) sizes.splice(sizes.indexOf(s), 1); else sizes.push(s);
+      paintSizes();
+    });
+  }
+  paintThumbs(); paintSizes();
+
+  document.getElementById("p_file").onchange = async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    if (imgs.length + files.length > 6) return PKW.toast("الحد الأقصى 6 صور للمنتج");
+    document.getElementById("p_size").textContent = "جاري تجهيز الصور…";
+    for (const f of files) {
+      try { imgs.push(await shrinkImage(f, 1100, 0.78)); } catch (err) {}
+    }
+    e.target.value = "";
+    paintThumbs();
+    document.getElementById("p_size").textContent = "";
+    PKW.toast("تم إضافة الصور");
   };
+
+  document.getElementById("p_cancel").onclick = () => el.innerHTML = "";
   document.getElementById("p_save").onclick = async () => {
+    const free = document.getElementById("p_sizes_free").value.split(",").map((x)=>x.trim()).filter(Boolean);
     const id = p ? p.id : "pk-"+Date.now().toString(36);
     const doc = {
-      name_ar: document.getElementById("p_ar").value.trim(), name_en: document.getElementById("p_en").value.trim(),
-      cat: document.getElementById("p_cat").value, badge: document.getElementById("p_badge").value,
+      name_ar: document.getElementById("p_ar").value.trim(),
+      name_en: document.getElementById("p_en").value.trim(),
+      cat: document.getElementById("p_cat").value,
+      badge: document.getElementById("p_badge").value,
       price: Number(document.getElementById("p_price").value||0),
       stock: Number(document.getElementById("p_stock").value||0),
-      sizes: document.getElementById("p_sizes").value.split(",").map((s)=>s.trim()).filter(Boolean),
-      colors: document.getElementById("p_colors").value.split(",").map((s)=>s.trim()).filter(Boolean).map((s)=>{const [n,h]=s.split(":");return {name_ar:n,hex:h||"#111"};}),
-      images: document.getElementById("p_imgs").value.split(",").map((s)=>s.trim()).filter(Boolean),
-      desc_ar: document.getElementById("p_dar").value, desc_en: document.getElementById("p_den").value,
-      createdAt: p?(p.createdAt||Date.now()):Date.now()
+      sizes: Array.from(new Set(sizes.concat(free))),
+      colors: document.getElementById("p_colors").value.split(",").map((x)=>x.trim()).filter(Boolean).map((x)=>{const parts=x.split(":");return {name_ar:parts[0],hex:(parts[1]||"#111").trim()};}),
+      images: imgs,
+      desc_ar: document.getElementById("p_dar").value.trim(),
+      desc_en: document.getElementById("p_den").value.trim(),
+      createdAt: p ? (p.createdAt || Date.now()) : Date.now()
     };
     if (!doc.name_ar) return PKW.toast("اكتب اسم المنتج");
-    await DB.collection("pkw_products").doc(id).set(doc,{merge:true});
-    await PKW.loadCatalog(true); PKW.toast("تم الحفظ"); paintPane();
+    if (!doc.price || doc.price <= 0) return PKW.toast("اكتب سعر المنتج");
+    if (!doc.images.length) return PKW.toast("ضيف صورة واحدة على الأقل");
+    const bytes = new Blob([JSON.stringify(doc)]).size;
+    if (bytes > 900000) return PKW.toast("الصور كبيرة — شيل صورة أو اتنين وجرب تاني");
+    const btn = document.getElementById("p_save");
+    btn.disabled = true; btn.textContent = "جاري الحفظ…";
+    try {
+      await DB.collection("pkw_products").doc(id).set(doc, { merge: true });
+      await PKW.loadCatalog(true);
+      PKW.toast("تم حفظ المنتج");
+      el.innerHTML = "";
+      paintPane();
+    } catch (e) {
+      PKW.toast("مقدرتش أحفظ: " + (e.code || e.message));
+      btn.disabled = false; btn.textContent = "حفظ المنتج";
+    }
   };
 }
+
+/* تصغير صورة من الموبايل قبل تخزينها (حد مستند Firestore 1MB) */
+function shrinkImage(file, maxSide, quality) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onerror = reject;
+    fr.onload = () => {
+      const img = new Image();
+      img.onerror = reject;
+      img.onload = () => {
+        let w = img.width, h = img.height;
+        const sc = Math.min(1, maxSide / Math.max(w, h));
+        w = Math.round(w * sc); h = Math.round(h * sc);
+        const c = document.createElement("canvas");
+        c.width = w; c.height = h;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(c.toDataURL("image/jpeg", quality));
+      };
+      img.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+
 window.pagePaint = function () {};
 PKW.onAuth(() => { route(); });
 PKW.bootShell("admin.html");

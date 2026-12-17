@@ -272,6 +272,7 @@ const PKW = (() => {
         <div><h4>${S.lang === "ar" ? "روابط" : "Links"}</h4>
           <a href="about.html">${t("about")}</a><a href="contact.html">${t("contact")}</a>
           <a href="returns.html">${S.lang === "ar" ? "سياسة الاستبدال والاسترجاع" : "Returns policy"}</a>
+          <a href="privacy.html">${S.lang === "ar" ? "سياسة الخصوصية" : "Privacy policy"}</a>
           <a href="account.html">${t("myAccount")}</a></div>
         <div><h4>${t("contact")}</h4>
           ${wa ? `<a href="${wa}" target="_blank" rel="noopener">${t("support")}</a>` : ""}
