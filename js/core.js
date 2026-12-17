@@ -254,7 +254,7 @@ const PKW = (() => {
       <div class="f-grid">
         <div>
           <div class="f-brand">${logo()} PANDA KIDS WEAR</div>
-          <p class="f-note">${S.lang === "ar" ? "ملابس أطفال بتصميم فخم وخامات قطنية مريحة، من أول يوم لطفلك لحد أول يوم مدرسة. أناقتهم تبدأ من هنا 🐼" : "Premium kids clothing in soft cotton, from baby's first day to the first day of school. Their style starts here 🐼"}</p>
+          <p class="f-note">${S.lang === "ar" ? "ملابس أطفال بتصميم فخم وخامات قطنية مريحة، من أول يوم لطفلك لحد أول يوم مدرسة." : "Premium kids clothing in soft cotton, from baby's first day to the first day of school."}</p>
         </div>
         <div><h4>${t("shop")}</h4>${S.cats.slice(0, 6).map((c) => `<a href="shop.html?cat=${c.id}">${esc(nm(c, "name"))}</a>`).join("")}</div>
         <div><h4>${S.lang === "ar" ? "روابط" : "Links"}</h4>
@@ -268,13 +268,13 @@ const PKW = (() => {
         </div>
       </div>
       <div class="f-bottom"><span>© ${new Date().getFullYear()} Panda Kids Wear — ${S.lang === "ar" ? "كل الحقوق محفوظة" : "All rights reserved"}</span>
-      <span>${S.lang === "ar" ? "صُنع بحب في مصر 🐼" : "Made with love in Egypt 🐼"}</span></div>
+      <span>${S.lang === "ar" ? "صُنع بحب في مصر" : "Made with love in Egypt"}</span></div>
     </div></footer>
     <div class="mob-bar">
-      <a href="index.html" class="${location.pathname.endsWith("index.html") || location.pathname.endsWith("/") ? "on" : ""}">🏠<span>${t("home")}</span></a>
-      <a href="shop.html">🛍<span>${t("shop")}</span></a>
-      <a href="cart.html">🛒<span>${t("cart")}</span></a>
-      <a href="account.html">👤<span>${t("myAccount")}</span></a>
+      <a href="index.html" class="${location.pathname.endsWith("index.html") || location.pathname.endsWith("/") ? "on" : ""}"><svg style="width:22px;height:22px;color:var(--gold3)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 11l8-7 8 7v9H4z"/></svg><span>${t("home")}</span></a>
+      <a href="shop.html"><svg style="width:22px;height:22px;color:var(--gold3)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg><span>${t("shop")}</span></a>
+      <a href="cart.html"><svg style="width:22px;height:22px;color:var(--gold3)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="19" r="1.6"/><circle cx="17" cy="19" r="1.6"/><path d="M3 5h2l2 10h11l2-7H6"/></svg><span>${t("cart")}</span></a>
+      <a href="account.html"><svg style="width:22px;height:22px;color:var(--gold3)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="3.4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg><span>${t("myAccount")}</span></a>
     </div>`;
   }
   function card(p) {

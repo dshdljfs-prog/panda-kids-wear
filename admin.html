@@ -48,7 +48,7 @@ const root = () => document.getElementById("root");
 
 function gateView(msg) {
   root().innerHTML = `<div class="gate"><div class="panel">
-    <div class="lock">🔒</div>
+    <div class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="width:26px;height:26px;color:var(--gold3)"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
     <h3 style="margin:0 0 6px;text-align:center">دخول الإدارة</h3>
     <p class="muted" style="font-size:13px;text-align:center;margin:0 0 16px">الصفحة دي لصاحب المتجر بس. لازم تسجيل دخول بحساب الإدارة الأول.</p>
     <button class="btn btn-gold" id="g" style="width:100%">تسجيل الدخول بحساب جوجل</button>
@@ -61,7 +61,7 @@ function gateView(msg) {
 }
 function notAdminView(email) {
   root().innerHTML = `<div class="gate"><div class="panel">
-    <div class="lock">🚫</div>
+    <div class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="width:26px;height:26px;color:#b03a2e"><circle cx="12" cy="12" r="8"/><path d="M6.5 6.5l11 11"/></svg></div>
     <h3 style="text-align:center;margin:0 0 6px">الحساب ده مش حساب إدارة</h3>
     <p class="muted" style="font-size:13px;text-align:center">${PKW.esc(email || "")} مسجل حالياً ومش من حسابات إدارة المتجر.</p>
     <button class="btn btn-line" id="out" style="width:100%">تسجيل الخروج</button></div></div>`;
@@ -69,7 +69,7 @@ function notAdminView(email) {
 }
 function passwordView(cfg, setupMode) {
   root().innerHTML = `<div class="gate"><div class="panel">
-    <div class="lock">🔑</div>
+    <div class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="width:26px;height:26px;color:var(--gold3)"><circle cx="8" cy="8" r="4"/><path d="M11 11l9 9"/><path d="M16 16l2-2"/></svg></div>
     <h3 style="text-align:center;margin:0 0 6px">${setupMode ? "ضبط كلمة سر اللوحة" : "كلمة سر اللوحة"}</h3>
     <p class="muted" style="font-size:13px;text-align:center;margin:0 0 16px">${setupMode ? "أول مرة: اختار كلمة سر للوحة التحكم (غير كلمة سر جوجل)." : "اكتب كلمة سر اللوحة للمتابعة."}</p>
     <div class="field"><label>كلمة السر</label><input id="pw" type="password" autocomplete="current-password"></div>
