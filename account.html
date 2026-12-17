@@ -33,15 +33,9 @@ function authView() {
       <div class="field"><label>${PKW.t("email")}</label><input id="em" type="email" autocomplete="email"></div>
       <div class="field"><label>${PKW.t("password")}</label><input id="pw" type="password" autocomplete="current-password"></div>
       <button class="btn btn-gold" id="go" style="width:100%">${mode === "login" ? PKW.t("login") : PKW.t("signup")}</button>
-      <p class="muted" style="font-size:12.5px;margin:12px 0 0">${PKW.S.lang === "ar" ? "بتسجيلك بتقدر تتابع طلباتك وتحفظ المفضلة والعناوين." : "An account lets you track orders, save favourites and addresses."}</p>
+      <p class="muted" style="font-size:12.5px;margin:12px 0 0">${PKW.S.lang === "ar" ? "بتسجيلك بتقدر تتابع طلباتك وتحفظ المفضلة والعناوين. متابعة الطلبات متاحة بعد تسجيل الدخول." : "Sign in to track your orders, save favourites and addresses."}</p>
     </div>
-    <div class="panel" style="margin-top:16px">
-      <h3 style="margin-top:0;font-size:15px">${PKW.t("track")}</h3>
-      <p class="muted" style="font-size:12.5px">${PKW.t("trackHint")}</p>
-      <div style="display:flex;gap:8px"><input id="tcode" placeholder="PKW-XXXXXXXX" style="flex:1;padding:12px;border:1.5px solid var(--line);border-radius:11px"><button class="btn btn-dark btn-sm" id="tbtn">${PKW.t("track")}</button></div>
-      <div id="tres" style="margin-top:12px"></div>
-    </div>
-  </div>`;
+      </div>`;
   document.querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => { mode = b.dataset.mode; authView(); });
   document.getElementById("go").onclick = async () => {
     const em = document.getElementById("em").value.trim(), pw = document.getElementById("pw").value;
