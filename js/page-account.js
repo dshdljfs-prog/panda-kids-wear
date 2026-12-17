@@ -1,0 +1,119 @@
+
+let mode = "login";
+function authView() {
+  document.getElementById("root").innerHTML = `
+  <div style="max-width:440px;margin:0 auto">
+    <div class="panel">
+      <div class="admin-tabs">
+        <button class="${mode === "login" ? "on" : ""}" data-mode="login">${PKW.t("login")}</button>
+        <button class="${mode === "signup" ? "on" : ""}" data-mode="signup">${PKW.t("signup")}</button>
+      </div>
+      <button class="btn btn-line" id="gbtn" type="button" style="width:100%;margin-bottom:14px">الدخول بحساب جوجل</button>
+      <p class="muted center" style="font-size:12px;margin:0 0 12px">أو بالبريد الإلكتروني</p>
+      <div class="field"><label>${PKW.t("email")}</label><input id="em" type="email" autocomplete="email"></div>
+      <div class="field"><label>${PKW.t("password")}</label><input id="pw" type="password" autocomplete="current-password"></div>
+      <button class="btn btn-gold" id="go" style="width:100%">${mode === "login" ? PKW.t("login") : PKW.t("signup")}</button>
+      <p class="muted" style="font-size:12.5px;margin:12px 0 0">${PKW.S.lang === "ar" ? "بتسجيلك بتقدر تتابع طلباتك وتحفظ المفضلة والعناوين. متابعة الطلبات متاحة بعد تسجيل الدخول." : "Sign in to track your orders, save favourites and addresses."}</p>
+    </div>
+      </div>`;
+  document.querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => { mode = b.dataset.mode; authView(); });
+  const gb = document.getElementById("gbtn");
+  if (gb) gb.onclick = async () => {
+    gb.disabled = true;
+    try { await PKW.signInGoogle(); PKW.toast("✓"); }
+    catch (e) { PKW.toast((e && e.code === "auth/popup-closed-by-user") ? "تم إلغاء الدخول" : "تعذر الدخول بجوجل، جرب تاني"); }
+    gb.disabled = false;
+  };
+  document.getElementById("go").onclick = async () => {
+    const em = document.getElementById("em").value.trim(), pw = document.getElementById("pw").value;
+    try {
+      if (mode === "login") await PKW.signIn(em, pw); else await PKW.signUp(em, pw);
+      PKW.toast("✓");
+    } catch (e) {
+      const m = (e.code || "").includes("wrong-password") || (e.code || "").includes("invalid-credential") ? "البريد أو كلمة السر غير صحيحة"
+        : (e.code || "").includes("email-already-in-use") ? "البريد مستخدم بالفعل — سجّل دخول"
+        : (e.code || "").includes("weak-password") ? "كلمة السر لازم 6 حروف على الأقل"
+        : (e.code || "").includes("invalid-email") ? "البريد غير صحيح" : "حصلت مشكلة، جرب تاني";
+      PKW.toast(m);
+    }
+  };
+  document.getElementById("tbtn").onclick = doTrack;
+}
+async function doTrack() {
+  const code = document.getElementById("tcode").value.trim();
+  const box = document.getElementById("tres");
+  if (!code) return;
+  box.innerHTML = "…";
+  try {
+    const o = await PKW.trackOrder(code);
+    if (!o) { box.innerHTML = `<span class="muted">${PKW.S.lang === "ar" ? "مفيش طلب بالرقم ده" : "No order with that number"}</span>`; return; }
+    box.innerHTML = orderCard(o, true);
+  } catch (e) { box.innerHTML = `<span class="muted">${PKW.S.lang === "ar" ? "حصلت مشكلة في البحث" : "Lookup failed"}</span>`; }
+}
+function orderCard(o, compact) {
+  const st = PKW.t("orderStatus")[o.status] || o.status;
+  const cls = o.status === "new" ? "new" : o.status === "shipped" ? "ship" : o.status === "delivered" ? "done" : o.status === "cancelled" ? "cancel" : "";
+  return `<div class="panel" style="margin-bottom:12px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <div><b style="font-size:14px">${PKW.esc(o.code || o.id)}</b>
+      <div class="muted" style="font-size:12px">${new Date(o.createdAt || Date.now()).toLocaleDateString("ar-EG")} · ${o.items ? o.items.length : 0} ${PKW.S.lang === "ar" ? "منتج" : "items"}</div></div>
+      <div style="text-align:end"><span class="status ${cls}">${st}</span><div style="font-weight:900;margin-top:4px">${PKW.money(o.total)}</div></div>
+    </div>
+    ${compact ? "" : `<div style="margin-top:10px;font-size:13px" class="muted">${(o.items || []).map((i) => PKW.esc(i.name) + " × " + i.qty).join(" · ")}</div>`}
+  </div>`;
+}
+async function userView() {
+  const u = PKW.S.user;
+  const prof = (await PKW.getProfile()) || {};
+  const orders = await PKW.myOrders();
+  const favs = PKW.S.products.filter((p) => PKW.favs().includes(p.id));
+  document.getElementById("root").innerHTML = `
+  <div style="display:grid;grid-template-columns:1fr 1.5fr;gap:22px;align-items:start">
+    <div>
+      <div class="panel">
+        <h3 style="margin-top:0;font-size:16px">${PKW.t("profile")}</h3>
+        <div class="muted" style="font-size:12.5px;margin-bottom:12px">${PKW.esc(u.email)}</div>
+        <div class="field"><label>${PKW.t("name")}</label><input id="p_name" value="${PKW.esc(prof.name || u.displayName || "")}"></div>
+        <div class="field"><label>${PKW.t("phone")}</label><input id="p_phone" value="${PKW.esc(prof.phone || "")}" inputmode="tel"></div>
+        <div class="field"><label>${PKW.t("address")}</label><textarea id="p_addr" rows="2">${PKW.esc(prof.address || "")}</textarea></div>
+        <div class="field"><label>${PKW.t("gov")}</label><select id="p_gov">${PKW.govs.map((g) => `<option ${prof.gov === g ? "selected" : ""}>${g}</option>`).join("")}</select></div>
+        <button class="btn btn-dark" id="psave" style="width:100%">${PKW.t("save")}</button>
+        <button class="btn btn-line" id="out" style="width:100%;margin-top:8px">${PKW.t("logout")}</button>
+      </div>
+      <div class="panel" style="margin-top:16px">
+        <h3 style="margin-top:0;font-size:15px">${PKW.t("track")}</h3>
+        <div style="display:flex;gap:8px"><input id="tcode" placeholder="PKW-XXXXXXXX" style="flex:1;padding:12px;border:1.5px solid var(--line);border-radius:11px"><button class="btn btn-dark btn-sm" id="tbtn">${PKW.t("track")}</button></div>
+        <div id="tres" style="margin-top:12px"></div>
+      </div>
+    </div>
+    <div>
+      <div class="panel">
+        <h3 style="margin-top:0;font-size:16px">${PKW.t("myOrders")} (${orders.length})</h3>
+        <div id="orders">${orders.length ? orders.map((o) => orderCard(o)).join("") : `<div class="muted">${PKW.S.lang === "ar" ? "لسه مفيش طلبات" : "No orders yet"}</div>`}</div>
+      </div>
+      <div class="panel" style="margin-top:16px" id="favs">
+        <h3 style="margin-top:0;font-size:16px">${PKW.t("favorites")} (${favs.length})</h3>
+        ${favs.length ? `<div class="grid" style="grid-template-columns:repeat(3,1fr)">${favs.map(PKW.card).join("")}</div>` : `<div class="muted">${PKW.S.lang === "ar" ? "ضيف منتجات للمفضلة بضغطة القلب ♥" : "Tap the heart on any product"}</div>`}
+      </div>
+    </div>
+  </div>`;
+  document.getElementById("psave").onclick = async () => {
+    await PKW.saveProfile({
+      name: document.getElementById("p_name").value.trim(),
+      phone: document.getElementById("p_phone").value.trim(),
+      address: document.getElementById("p_addr").value.trim(),
+      gov: document.getElementById("p_gov").value,
+      email: u.email, uid: u.uid, updatedAt: Date.now()
+    });
+    PKW.toast("تم الحفظ ✓");
+  };
+  document.getElementById("out").onclick = () => PKW.signOut();
+  document.getElementById("tbtn").onclick = doTrack;
+  PKW.bindCards(document);
+}
+window.pagePaint = function () {
+  if (!PKW.S.ready) return;
+  if (PKW.S.user) userView(); else authView();
+};
+PKW.onAuth(() => {});
+PKW.boot("account.html");

@@ -2,6 +2,8 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://*.googleapis.com https://securetoken.googleapis.com https://identitytoolkit.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com; frame-src https://*.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>طقم استقبال مولود | Newborn Welcome Set — Panda Kids Wear</title>
 <meta name="description" content="طقم استقبال مولود من باندا كيدز وير — Newborn Welcome Set. 949 ج.م، مقاسات 0-3, 3-6، توصيل لكل محافظات مصر والدفع عند الاستلام.">
@@ -47,100 +49,6 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="js/core.js?v=6"></script>
-<script>
-const id = document.body.dataset.pid || new URLSearchParams(location.search).get("id");
-let sel = { img: 0, size: "", color: "", qty: 1 };
-function render() {
-  const p = PKW.product(id);
-  if (!p) { document.getElementById("main").innerHTML = `<div class="empty">المنتج غير موجود <br><a class="btn btn-gold" style="margin-top:14px" href="shop.html">${PKW.t("shop")}</a></div>`; return; }
-  document.title = PKW.nm(p, "name") + " | " + (p.name_en || "") + " — Panda Kids Wear";
-  (function () {
-    const url = location.origin + location.pathname + (location.pathname.endsWith("product.html") ? "?id=" + encodeURIComponent(p.id) : "");
-    const setA = (sel, attr, val) => { const el = document.querySelector(sel); if (el) el.setAttribute(attr, val); };
-    setA('link[rel="canonical"]', "href", url);
-    setA('meta[property="og:url"]', "content", url);
-    setA('meta[property="og:title"]', "content", document.title);
-    setA('meta[property="og:image"]', "content", location.origin + "/" + (p.images || [])[0]);
-    const d = (p.name_ar || "") + " من باندا كيدز وير — " + (p.name_en || "") + ". " + p.price + " ج.م، توصيل لكل محافظات مصر والدفع عند الاستلام.";
-    setA('meta[name="description"]', "content", d);
-    setA('meta[property="og:description"]', "content", d);
-  })();
-  if (!sel.size) sel.size = (p.sizes || [])[0] || "";
-  if (!sel.color) sel.color = (p.colors || [])[0] ? p.colors[0].name_ar : "";
-  document.getElementById("crumbs").innerHTML = `<a href="index.html">${PKW.t("home")}</a> / <a href="cat-${p.cat}.html">${PKW.esc(PKW.catName(p.cat))}</a> / <span>${PKW.esc(PKW.nm(p, "name"))}</span>`;
-  const imgs = p.images || [];
-  const off = p.oldPrice && p.oldPrice > p.price;
-  document.getElementById("main").innerHTML = `
-  <div>
-    <div style="background:#fff;border:1px solid var(--line);border-radius:20px;overflow:hidden">
-      <img id="big" src="${PKW.esc(imgs[sel.img] || imgs[0] || "")}" alt="${PKW.esc((p.name_ar||"")+" — "+(p.name_en||""))}" style="width:100%;aspect-ratio:1/1;object-fit:cover">
-    </div>
-    <div style="display:flex;gap:10px;margin-top:12px">
-      ${imgs.map((s, i) => `<button data-img="${i}" style="border:2px solid ${i === sel.img ? "var(--gold)" : "var(--line)"};border-radius:12px;overflow:hidden;width:82px;height:82px;padding:0;background:#fff"><img src="${PKW.esc(s)}" style="width:100%;height:100%;object-fit:cover"></button>`).join("")}
-    </div>
-  </div>
-  <div>
-    <span class="cat-lbl muted" style="font-size:12px">${PKW.esc(PKW.catName(p.cat))}</span>
-    <h1 style="font-size:clamp(22px,3vw,32px);margin:6px 0">${PKW.esc(PKW.nm(p, "name"))}</h1>
-    <div class="stars" style="font-size:15px">${PKW.stars(p.rating)} <span class="muted" style="font-size:12px">${Number(p.rating || 0).toFixed(1)} (${p.ratingCount || 0})</span></div>
-    <div style="display:flex;align-items:baseline;gap:12px;margin:16px 0">
-      <b style="font-size:28px">${PKW.money(p.price)}</b>
-      ${off ? `<s class="muted">${PKW.money(p.oldPrice)}</s><span class="status done">${Math.round((1 - p.price / p.oldPrice) * 100)}% ${PKW.S.lang === "ar" ? "خصم" : "OFF"}</span>` : ""}
-    </div>
-    <p class="muted" style="font-size:14.5px">${PKW.esc(PKW.nm(p, "desc") || (PKW.S.lang === "ar" ? "خامة قطنية مريحة، مقاسات دقيقة، وتشطيب ناعم على جلد الطفل." : "Soft cotton fabric, true-to-size fit and a gentle finish on kids' skin."))}</p>
-    <div class="field" style="margin-top:18px"><label>${PKW.t("size")}</label>
-      <div class="sizes">${(p.sizes || []).map((s) => `<button class="size-opt ${s === sel.size ? "on" : ""}" data-size="${PKW.esc(s)}">${PKW.esc(s)}</button>`).join("")}</div></div>
-    <div class="field"><label>${PKW.t("color")}</label>
-      <div class="colors">${(p.colors || []).map((c) => `<button class="color-opt ${c.name_ar === sel.color ? "on" : ""}" data-color="${PKW.esc(c.name_ar)}"><i style="background:${PKW.esc(c.hex)}"></i>${PKW.esc(c.name_ar)}</button>`).join("")}</div></div>
-    <div style="display:flex;align-items:center;gap:14px;margin:18px 0">
-      <div class="qty"><button id="dec">−</button><span id="q">${sel.qty}</span><button id="inc">+</button></div>
-      <span class="status ${Number(p.stock) > 0 ? "done" : "cancel"}">${Number(p.stock) > 0 ? PKW.t("inStock") + " (" + p.stock + ")" : PKW.t("outOfStock")}</span>
-    </div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap">
-      <button class="btn btn-gold" id="add" style="flex:1" ${Number(p.stock) === 0 ? "disabled" : ""}>${PKW.t("add")}</button>
-      <button class="btn btn-ghost" id="fav">${PKW.favs().includes(p.id) ? "♥" : "♡"} ${PKW.t("favorites")}</button>
-    </div>
-    <div class="panel" style="margin-top:18px;background:var(--cream)">
-      <div style="display:flex;gap:10px;font-size:13px"><span><svg style="width:20px;height:20px;color:var(--gold3)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg></span><span>${PKW.S.lang === "ar" ? "الشحن لكل محافظات مصر — الدفع عند الاستلام متاح." : "Delivery across Egypt — cash on delivery available."}</span></div>
-      <div style="display:flex;gap:10px;font-size:13px;margin-top:8px"><span><svg style="width:20px;height:20px;color:var(--gold3)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 9h10a4 4 0 0 1 0 8H9"/><path d="M7 6L4 9l3 3"/></svg></span><span>${PKW.S.lang === "ar" ? "استبدال أو استرجاع خلال 14 يوم بشرط عدم الاستخدام." : "Exchange or return within 14 days if unused."}</span></div>
-    </div>
-  </div>`;
-  document.querySelectorAll("[data-img]").forEach((b) => b.onclick = () => { sel.img = Number(b.dataset.img); render(); });
-  document.querySelectorAll("[data-size]").forEach((b) => b.onclick = () => { sel.size = b.dataset.size; render(); });
-  document.querySelectorAll("[data-color]").forEach((b) => b.onclick = () => { sel.color = b.dataset.color; render(); });
-  document.getElementById("inc").onclick = () => { sel.qty++; render(); };
-  document.getElementById("dec").onclick = () => { sel.qty = Math.max(1, sel.qty - 1); render(); };
-  document.getElementById("add").onclick = () => { PKW.addToCart(p.id, sel.size, sel.color, sel.qty); PKW.toast(PKW.t("added") + " ✓"); };
-  document.getElementById("fav").onclick = () => { PKW.toggleFav(p.id); render(); };
-  const rel = PKW.S.products.filter((x) => x.cat === p.cat && x.id !== p.id).slice(0, 4);
-  const relList = rel.length ? rel : PKW.S.products.filter((x) => x.id !== p.id).slice(0, 4);
-  document.getElementById("related").innerHTML = relList.map(PKW.card).join("");
-  PKW.bindCards(document);
-  loadReviews(p.id);
-}
-async function loadReviews(pid) {
-  const revs = await PKW.getReviews(pid);
-  document.getElementById("revList").innerHTML = revs.length ? revs.map((r) => `
-    <div class="panel" style="margin-bottom:12px">
-      <div style="display:flex;justify-content:space-between"><b style="font-size:13.5px">${PKW.esc(r.name || "عميل")}</b><span class="stars">${PKW.stars(r.rating)}</span></div>
-      <p style="margin:8px 0 0;font-size:13.5px" class="muted">${PKW.esc(r.text)}</p></div>`).join("")
-    : `<div class="panel muted">${PKW.S.lang === "ar" ? "لسه مفيش تقييمات على المنتج ده — كن أول واحد يقيّمه." : "No reviews yet — be the first to review it."}</div>`;
-  document.getElementById("revForm").innerHTML = `
-    <h3 style="margin-top:0;font-size:16px">${PKW.t("writeReview")}</h3>
-    <div class="field"><label>${PKW.S.lang === "ar" ? "اسمك" : "Your name"}</label><input id="rn"></div>
-    <div class="field"><label>${PKW.S.lang === "ar" ? "التقييم" : "Rating"}</label>
-      <select id="rr"><option value="5">★★★★★</option><option value="4">★★★★</option><option value="3">★★★</option><option value="2">★★</option><option value="1">★</option></select></div>
-    <div class="field"><label>${PKW.S.lang === "ar" ? "رأيك" : "Your review"}</label><textarea id="rt" rows="3"></textarea></div>
-    <button class="btn btn-dark" id="rs" style="width:100%">${PKW.t("send")}</button>`;
-  document.getElementById("rs").onclick = async () => {
-    const name = document.getElementById("rn").value.trim(), rating = document.getElementById("rr").value, text = document.getElementById("rt").value.trim();
-    if (!name || !text) return PKW.toast(PKW.S.lang === "ar" ? "اكتب اسمك ورأيك" : "Add your name and review");
-    try { await PKW.addReview(pid, name, rating, text); PKW.toast(PKW.S.lang === "ar" ? "شكراً على تقييمك ✓" : "Thanks for your review ✓"); loadReviews(pid); }
-    catch (e) { PKW.toast(PKW.S.lang === "ar" ? "حصلت مشكلة، جرب تاني" : "Something went wrong"); }
-  };
-}
-window.pagePaint = function () { if (!PKW.S.products.length) return; render(); };
-PKW.boot("shop.html");
-</script>
+<script src="js/page-product.js?v=1"></script>
 </body>
 </html>

@@ -1,0 +1,92 @@
+
+let coupon = null;
+try { coupon = JSON.parse(sessionStorage.getItem("pkw_coupon") || "null"); } catch (e) {}
+function render() {
+ const T = PKW.cartTotals(coupon);
+ document.getElementById("summary").innerHTML = `
+  <h3 style="margin-top:0">${PKW.t("cart")}</h3>
+  ${T.lines.map((l) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;font-size:13px;border-bottom:1px solid var(--line)">
+   <span>${PKW.esc(PKW.nm(l.p, "name"))} × ${l.qty}</span><b>${PKW.money(l.line)}</b></div>`).join("")}
+  <div style="display:flex;justify-content:space-between;padding:8px 0"><span>${PKW.t("subtotal")}</span><b>${PKW.money(T.sub)}</b></div>
+  <div style="display:flex;justify-content:space-between;padding:8px 0"><span>${PKW.t("shipping")}</span><b>${T.ship === 0 ? "مجاني" : PKW.money(T.ship)}</b></div>
+  ${T.disc ? `<div style="display:flex;justify-content:space-between;padding:8px 0;color:#1c6b3a"><span>${PKW.t("discount")}</span><b>-${PKW.money(T.disc)}</b></div>` : ""}
+  <div style="display:flex;justify-content:space-between;padding:14px 0;border-top:1px solid var(--line);margin-top:6px;font-size:19px"><b>${PKW.t("total")}</b><b>${PKW.money(T.total)}</b></div>`;
+ const g = document.getElementById("f_gov");
+ if (!g.options.length) g.innerHTML = PKW.govs.map((x) => `<option>${x}</option>`).join("");
+}
+window.pagePaint = function () { if (!PKW.S.products.length) return; render(); paintPayNotes(); refreshAuthBox(); };
+PKW.onAuth(() => { refreshAuthBox(); });
+function paintPayNotes() {
+ const v = (document.querySelector('input[name=pay]:checked') || {}).value;
+ document.getElementById("walletNote").classList.toggle("hide", v !== "wallet");
+ const box = document.getElementById("instaNote");
+ if (v === "instapay") {
+   const ip = String((PKW.S.settings && PKW.S.settings.instapay) || "").trim();
+   box.innerHTML = ip
+     ? `حوّل المبلغ على إنستاباي: <b style="font-size:14px">${PKW.esc(ip)}</b><br>بعد التحويل ابعت صورة التحويل على واتساب المتجر واكتب رقم الطلب.`
+     : "هنتواصل معاك على واتساب بعد الطلب ونبعتلك عنوان إنستاباي المتجر لتأكيد التحويل.";
+   box.classList.remove("hide");
+ } else box.classList.add("hide");
+}
+document.querySelectorAll('input[name=pay]').forEach((r) => r.onchange = paintPayNotes);
+
+// google sign-in for customers
+async function refreshAuthBox() {
+  const box = document.getElementById("authBox"), msg = document.getElementById("authMsg"), btn = document.getElementById("gbtn");
+  if (!box) return;
+  if (PKW.S.user) {
+    const email = PKW.S.user.email || "";
+    msg.textContent = "مسجّل دخول" + (email ? " — " + email : "") + ". طلبك هيتحفظ في حسابك.";
+    btn.textContent = "تسجيل الخروج";
+    btn.onclick = async () => { await PKW.signOut(); refreshAuthBox(); };
+    try {
+      const prof = await PKW.getProfile();
+      const nmEl = document.getElementById("f_name");
+      if (nmEl && !nmEl.value && prof && prof.name) nmEl.value = prof.name;
+      if (nmEl && !nmEl.value && PKW.S.user.displayName) nmEl.value = PKW.S.user.displayName;
+    } catch (e) {}
+  } else {
+    msg.textContent = "ادخل بحساب جوجل وبياناتك هتتعبّى لوحدها، وتقدر تتابع طلبك من حسابك.";
+    btn.textContent = "الدخول بحساب جوجل";
+    btn.onclick = async () => {
+      btn.disabled = true;
+      try { await PKW.signInGoogle(); await refreshAuthBox(); }
+      catch (e) { PKW.toast((e && e.code === "auth/popup-closed-by-user") ? "تم إلغاء الدخول" : "تعذر الدخول بجوجل، جرب تاني"); }
+      btn.disabled = false;
+    };
+  }
+}
+document.getElementById("submit").onclick = async () => {
+ const name = document.getElementById("f_name").value.trim();
+ const phone = document.getElementById("f_phone").value.trim();
+ const gov = document.getElementById("f_gov").value;
+ const addr = document.getElementById("f_addr").value.trim();
+ const notes = document.getElementById("f_notes").value.trim();
+ const payment = document.querySelector('input[name=pay]:checked').value;
+ const hp = document.getElementById("f_hp");
+ if (hp && hp.value) { PKW.toast("تعذر إرسال الطلب"); return; }
+ if (name.length < 3) return PKW.toast("اكتب اسمك بالكامل");
+ if (!/^01[0-9]{9}$/.test(phone)) return PKW.toast("رقم الموبايل مش صحيح (11 رقم يبدأ ب 01)");
+ if (addr.length < 8) return PKW.toast("اكتب عنوان أوضح");
+ const T = PKW.cartTotals(coupon);
+ if (!T.lines.length) return PKW.toast("السلة فاضية");
+ const btn = document.getElementById("submit"); btn.disabled = true; btn.textContent = "جاري التأكيد...";
+ try {
+  const order = await PKW.createOrder({
+   name, phone, gov, address: addr, notes, payment,
+   items: T.lines.map((l) => ({ id: l.id, name: PKW.nm(l.p, "name"), size: l.size, color: l.color, qty: l.qty, price: Number(l.p.price) })),
+   subtotal: T.sub, shipping: T.ship, discount: T.disc, total: T.total, coupon: coupon ? coupon.id : ""
+  });
+  localStorage.setItem("pkw_last_order", order.code);
+  PKW.S.cart = []; PKW.saveCart(); sessionStorage.removeItem("pkw_coupon");
+  document.getElementById("wrap").classList.add("hide");
+  document.getElementById("done").classList.remove("hide");
+  document.getElementById("code").textContent = order.code;
+  window.scrollTo({ top: 0, behavior: "smooth" });
+ } catch (e) {
+  console.error(e);
+  PKW.toast("حصلت مشكلة في إرسال الطلب، جرب تاني");
+  btn.disabled = false; btn.textContent = "تأكيد الطلب";
+ }
+};
+PKW.boot("checkout.html");

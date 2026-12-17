@@ -2,6 +2,8 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://*.googleapis.com https://securetoken.googleapis.com https://identitytoolkit.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com; frame-src https://*.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>اتصل بنا | Panda Kids Wear</title>
 <meta name="description" content="تواصل مع باندا لملابس الأطفال على واتساب للاستفسار عن المقاسات والطلبات والشحن.">
@@ -45,15 +47,6 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="js/core.js?v=6"></script>
-<script>
-document.getElementById("c_btn").onclick = () => {
-  const name = document.getElementById("c_name").value.trim();
-  const msg = document.getElementById("c_msg").value.trim();
-  const link = PKW.waLink((name ? "الاسم: " + name + "\n" : "") + msg);
-  if (!link) { document.getElementById("c_note").textContent = "رقم واتساب المتجر هيتضاف قريب — تقدر تراسلنا من صفحة المنتج."; return; }
-  window.open(link, "_blank");
-};
-PKW.boot("contact.html");
-</script>
+<script src="js/page-contact.js?v=1"></script>
 </body>
 </html>
