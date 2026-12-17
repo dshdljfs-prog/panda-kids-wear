@@ -3,7 +3,7 @@ const AR = {
  heroLead: "ملابس أطفال بتصميم فخم وخامات قطنية مريحة، مختارة بعناية لكل مرحلة: من أول يوم لحد أول يوم مدرسة.",
  statProducts: "منتج متاح", statGov: "محافظة بنشحن لها",
  fc1: "خامات قطن 100%", fc2: "الدفع عند الاستلام", shopByCat: "اتفرج على أقسام المتجر",
- promoTitle: "خصم لحد 30% على أطقم الخروج", promoSub: "العرض ساري على المختار من أطقم الخروج والبيجامات، والكميات محدودة.",
+ promoTitle: "خصومات على مختار من أطقم الخروج", promoSub: "العرض ساري على المختار من أطقم الخروج والبيجامات، والكميات محدودة.",
  f1t: "شحن لكل المحافظات", f1s: "بيتحدد حسب المحافظة وبيتأكد معاك قبل التسليم", f2t: "الدفع عند الاستلام", f2s: "أو فودافون كاش",
  f3t: "استبدال واسترجاع", f3s: "خلال 14 يوم", f4t: "دعم على واتساب", f4s: "بنساعدك تختار المقاس",
  catProducts: "منتج"
@@ -12,7 +12,7 @@ const EN = {
  heroLead: "Premium kids clothing in soft cotton, picked for every stage: from baby's first day to the first day of school.",
  statProducts: "products", statGov: "governorates covered",
  fc1: "100% cotton fabrics", fc2: "Cash on delivery", shopByCat: "Browse the store categories",
- promoTitle: "Up to 30% off outfit sets", promoSub: "Valid on selected outfit sets and pyjamas, limited quantities.",
+ promoTitle: "Discounts on selected outfit sets", promoSub: "Valid on selected outfit sets and pyjamas, limited quantities.",
  f1t: "Nationwide delivery", f1s: "set by governorate and confirmed with you before delivery", f2t: "Cash on delivery", f2s: "or Vodafone Cash",
  f3t: "Returns & exchange", f3s: "within 14 days", f4t: "WhatsApp support", f4s: "we help you pick a size",
  catProducts: "products"
