@@ -94,19 +94,27 @@ function fillFilters() {
   const cf = document.getElementById("colorF");
   cf.innerHTML = `<option value="">${PKW.S.lang === "ar" ? "كل الألوان" : "All colours"}</option>` + [...colors.keys()].map((k) => `<option value="${k}">${k}</option>`).join("");
 }
-window.pagePaint = function () { if (!PKW.S.products.length) return; fillFilters(); fromURL(); render(); };
+window.pagePaint = function () { if (!PKW.S.products.length) return; fillFilters(); fromURL(); render(); restoreShopScroll(); };
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 window.addEventListener("popstate", () => { fromURL(); render(); });
 document.addEventListener("click", (e) => {
   const a = e.target.closest('a[href*="product.html"]');
   if (a) sessionStorage.setItem("pkw_shop_scroll", JSON.stringify({ y: window.scrollY, url: location.search }));
 });
-setTimeout(() => {
-  try {
-    const st = JSON.parse(sessionStorage.getItem("pkw_shop_scroll") || "null");
-    if (st && st.url === location.search && document.referrer.includes("product.html")) window.scrollTo(0, st.y);
-  } catch (e) {}
-}, 800);
+function restoreShopScroll() {
+  let st = null;
+  try { st = JSON.parse(sessionStorage.getItem("pkw_shop_scroll") || "null"); } catch (e) {}
+  if (!st || st.url !== location.search || !st.y) return;
+  sessionStorage.removeItem("pkw_shop_scroll");
+  let tries = 0;
+  const tick = () => {
+    window.scrollTo(0, st.y);
+    tries++;
+    if (Math.abs(window.scrollY - st.y) > 4 && tries < 24) setTimeout(tick, 150);
+  };
+  setTimeout(tick, 60);
+}
+window.restoreShopScroll = restoreShopScroll;
 document.getElementById("q").value = state.q;
 let qT; document.getElementById("q").oninput = (e) => { state.q = e.target.value; render(); clearTimeout(qT); qT = setTimeout(() => syncURL(false), 400); };
 document.getElementById("sort").value = state.sort;
