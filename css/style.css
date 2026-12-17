@@ -44,10 +44,10 @@ h2{font-size:clamp(22px,3.2vw,34px)}
 .announce{background:var(--ink);color:#f3ecdd;font-size:12.5px;text-align:center;padding:8px 14px;letter-spacing:.2px}
 .announce b{color:var(--gold2)}
 header.site{position:sticky;top:0;z-index:60;background:rgba(251,247,240,.92);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
-.hd{display:flex;align-items:center;gap:18px;height:70px}
-.brand{display:flex;align-items:center;gap:11px;font-weight:900;font-size:19px;letter-spacing:.3px}
+.hd{display:flex;align-items:center;gap:18px;height:70px;min-width:0}
+.brand{display:flex;align-items:center;gap:11px;font-weight:900;font-size:19px;letter-spacing:.3px;min-width:0;white-space:nowrap}
 .brand img{width:40px;height:40px}
-.brand small{display:block;font-size:9.5px;letter-spacing:3px;color:var(--gold3);font-weight:700;margin-top:-4px}
+.brand small{display:block;white-space:nowrap;font-size:9.5px;letter-spacing:3px;color:var(--gold3);font-weight:700;margin-top:-4px}
 nav.main{display:flex;gap:22px;margin-inline-start:auto;font-size:14.5px;font-weight:700}
 nav.main a{position:relative;padding:6px 0;color:#2a2620}
 nav.main a:hover{color:var(--gold3)}
@@ -124,9 +124,9 @@ nav.main a.active:after{content:"";position:absolute;inset-inline:0;bottom:0;hei
 .card .body{padding:13px 14px 15px;display:flex;flex-direction:column;gap:6px;flex:1}
 .card .cat-lbl{font-size:11px;color:var(--muted);letter-spacing:.4px}
 .card h3{font-size:14.5px;margin:0;font-weight:800;line-height:1.45}
-.card .price{display:flex;align-items:baseline;gap:8px;margin-top:auto;padding-top:6px}
-.card .price b{font-size:16px}
-.card .price s{font-size:12.5px;color:#a99f92}
+.card .price{display:flex;align-items:baseline;gap:8px;margin-top:auto;padding-top:6px;flex-wrap:nowrap;white-space:nowrap}
+.card .price b{font-size:16px;white-space:nowrap}
+.card .price s{font-size:12.5px;color:#a99f92;white-space:nowrap}
 .card .rate{font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:4px}
 .card .add{margin-top:8px;width:100%;padding:10px;border-radius:10px;background:var(--ink);color:#fff;font-weight:800;font-size:13px;transition:.2s}
 .card .add:hover{background:var(--gold);color:#231c05}
@@ -207,7 +207,37 @@ footer.site a:hover{color:var(--gold2)}
   .mob-bar{display:flex;position:fixed;bottom:0;inset-inline:0;background:rgba(255,255,255,.97);border-top:1px solid var(--line);z-index:80;padding:6px 0 8px;justify-content:space-around;backdrop-filter:blur(10px)}
   .mob-bar a{display:grid;justify-items:center;gap:2px;font-size:10.5px;font-weight:800;color:#4a443b;padding:4px 10px}
   .mob-bar a.on{color:var(--gold3)}
-  body{padding-bottom:62px}
+  body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  .mob-bar{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+  .brand{font-size:15px;gap:8px}
+  .brand img{width:34px;height:34px}
+  .brand small{display:none}
+  .hd{height:60px;gap:4px}
+  .hd-actions{gap:2px;margin-inline-start:auto}
+  .icon-btn{width:36px;height:36px}
+  .icon-btn svg{width:18px;height:18px}
+  .hd-actions a[href="shop.html"],.hd-actions a[href="account.html#favs"]{display:none}
+  .announce{font-size:11px;padding:6px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hero{padding-top:0}
+  .hero-grid{padding:18px 0 30px;gap:6px}
+  .hero-art img{max-width:270px}
+  .hero-art .float-card{display:none}
+  .hero-stats{gap:16px;margin-top:20px}
+  .hero-stats b{font-size:18px}
+  .hero-stats span{font-size:11px}
+  .hero-cta{margin-top:18px;gap:8px}
+  .hero-cta .btn{padding:12px 20px;font-size:14px}
+  .card .price b{font-size:14.5px}
+  .card .price s{font-size:11px}
+  .card h3{font-size:13px}
+  .card .body{padding:10px 10px 12px}
+  .card .add{padding:9px;font-size:12px}
+  .sec{padding:34px 0}
+  .sec-head{margin-bottom:16px}
+  .page-head{padding:20px 0}
+  .promo{padding:24px 18px;border-radius:18px}
+  .grid{gap:10px}
+  .tbl th,.tbl td{padding:8px 6px;font-size:12px}
 }
 .skel{background:linear-gradient(90deg,#efe7d9,#f8f3ea,#efe7d9);background-size:200% 100%;animation:sh 1.3s infinite;border-radius:12px}
 @keyframes sh{0%{background-position:200% 0}100%{background-position:-200% 0}}
