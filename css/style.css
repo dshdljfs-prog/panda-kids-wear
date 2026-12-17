@@ -259,3 +259,12 @@ footer.site a:hover{color:var(--gold2)}
   #main{gap:18px!important}
   #main h1{font-size:23px}
 }
+
+@media(max-width:760px){
+  .hero-art{order:0}
+  .hero-art img{max-width:190px}
+  .hero h1{font-size:27px;margin-bottom:6px}
+  .hero .lead{font-size:14px}
+  .hero-grid{padding:4px 0 16px}
+  .hero-stats{margin-top:14px}
+}
