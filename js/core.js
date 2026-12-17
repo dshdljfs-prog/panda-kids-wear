@@ -206,7 +206,19 @@ const PKW = (() => {
   function onAuth(cb) { auth.onAuthStateChanged((u) => { S.user = u; loadFavs(); paint(); cb && cb(u); }); }
   const signIn = (email, pass) => auth.signInWithEmailAndPassword(email, pass);
   const signUp = (email, pass) => auth.createUserWithEmailAndPassword(email, pass);
-  const signInGoogle = () => auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+  const signInGoogle = async () => {
+    const prov = new firebase.auth.GoogleAuthProvider();
+    try {
+      return await auth.signInWithPopup(prov);
+    } catch (e) {
+      const c = (e && e.code) || "";
+      if (/popup-blocked|operation-not-supported|web-storage-unsupported/i.test(c)) {
+        return auth.signInWithRedirect(prov);
+      }
+      throw e;
+    }
+  };
+  const googleRedirectResult = () => auth.getRedirectResult().catch(() => null);
   const signOut = () => auth.signOut();
   async function saveProfile(patch) {
     if (!S.user) return;
@@ -349,11 +361,13 @@ const PKW = (() => {
   const govs = ["القاهرة","الجيزة","الإسكندرية","الدقهلية","الشرقية","المنوفية","القليوبية","البحيرة","الغربية","بورسعيد","دمياط","الإسماعيلية","السويس","كفر الشيخ","الفيوم","بني سويف","المنيا","أسيوط","سوهاج","قنا","الأقصر","أسوان","البحر الأحمر","الوادي الجديد","مطروح","شمال سيناء","جنوب سيناء"];
 
   async function bootShell(page) {
+    googleRedirectResult();
     loadCart(); loadFavs(); header(page); footer(); paint();
     return S;
   }
 
   async function boot(page) {
+    googleRedirectResult();
     loadCart(); loadFavs(); header(page); footer(); paint();
     await loadCatalog();
     return S;
@@ -362,5 +376,5 @@ const PKW = (() => {
   return { S, t, nm, money, esc, stars, boot, bootShell, loadCatalog, header, footer, paint, setLang, toast,
     productUrl, altText, card, bindCards, product, addToCart, setQty, removeLine, cartLines, cartTotals, cartCount, saveCart,
     favs: () => S.favs, toggleFav, createOrder, trackOrder, myOrders, getCoupon, getReviews, addReview,
-    onAuth, signIn, signUp, signInGoogle, signOut, saveProfile, getProfile, isAdmin, waLink, govs, catName, db, auth };
+    onAuth, signIn, signUp, signInGoogle, googleRedirectResult, signOut, saveProfile, getProfile, isAdmin, waLink, govs, catName, db, auth };
 })();
