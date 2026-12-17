@@ -69,8 +69,9 @@ nav.main a.active:after{content:"";position:absolute;inset-inline:0;bottom:0;hei
 
 /* ---------- hero ---------- */
 .hero{position:relative;overflow:hidden;background:radial-gradient(120% 90% at 80% 0%,#fff 0%,var(--cream) 45%,var(--cream2) 100%)}
-.hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:30px;align-items:center;padding:56px 0 70px}
+.hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:30px;align-items:center;padding-block:56px 70px}
 .hero h1 span{display:block;color:var(--gold3)}
+.hero h1{overflow-wrap:break-word}
 .hero-cta{display:flex;gap:12px;flex-wrap:wrap;margin-top:26px}
 .hero-stats{display:flex;gap:26px;margin-top:38px;flex-wrap:wrap}
 .hero-stats b{display:block;font-size:22px}
@@ -83,7 +84,7 @@ nav.main a.active:after{content:"";position:absolute;inset-inline:0;bottom:0;hei
 .float-card.f2{bottom:14%;inset-inline-end:-4px}
 .float-card i{width:9px;height:9px;border-radius:50%;background:var(--gold);display:block}
 @media(max-width:820px){
-  .hero-grid{grid-template-columns:1fr;padding:34px 0 46px}
+  .hero-grid{grid-template-columns:1fr;padding-block:34px 46px}
   .float-card.f1{inset-inline-start:4px}
   .float-card.f2{inset-inline-end:4px}
   .hero-art{overflow:hidden}
@@ -221,7 +222,7 @@ footer.site a:hover{color:var(--gold2)}
   .hd-actions a[href="shop.html"],.hd-actions a[href="account.html#favs"]{display:none}
   .announce{font-size:11px;padding:6px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .hero{padding-top:0}
-  .hero-grid{padding:18px 0 30px;gap:6px}
+  .hero-grid{padding-block:18px 30px;gap:6px}
   .hero-art img{max-width:270px}
   .hero-art .float-card{display:none}
   .hero-stats{gap:16px;margin-top:20px}
@@ -257,7 +258,7 @@ footer.site a:hover{color:var(--gold2)}
   #revGrid,.grid[style*="repeat(3"]{grid-template-columns:1fr!important}
   #favs .grid{grid-template-columns:1fr 1fr!important}
   .hero-art img{max-width:200px}
-  .hero-grid{padding:6px 0 22px}
+  .hero-grid{padding-block:6px 22px}
   #main{gap:18px!important}
   #main h1{font-size:23px}
 }
@@ -267,6 +268,6 @@ footer.site a:hover{color:var(--gold2)}
   .hero-art img{max-width:190px}
   .hero h1{font-size:27px;margin-bottom:6px}
   .hero .lead{font-size:14px}
-  .hero-grid{padding:4px 0 16px}
+  .hero-grid{padding-block:4px 16px}
   .hero-stats{margin-top:14px}
 }
