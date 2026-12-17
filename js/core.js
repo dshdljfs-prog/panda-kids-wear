@@ -256,7 +256,7 @@ const PKW = (() => {
           <div class="f-brand">${logo()} PANDA KIDS WEAR</div>
           <p class="f-note">${S.lang === "ar" ? "ملابس أطفال بتصميم فخم وخامات قطنية مريحة، من أول يوم لطفلك لحد أول يوم مدرسة." : "Premium kids clothing in soft cotton, from baby's first day to the first day of school."}</p>
         </div>
-        <div><h4>${t("shop")}</h4>${S.cats.slice(0, 6).map((c) => `<a href="shop.html?cat=${c.id}">${esc(nm(c, "name"))}</a>`).join("")}</div>
+        <div><h4>${t("shop")}</h4>${S.cats.slice(0, 6).map((c) => `<a href="cat-${c.id}.html">${esc(nm(c, "name"))}</a>`).join("")}</div>
         <div><h4>${S.lang === "ar" ? "روابط" : "Links"}</h4>
           <a href="about.html">${t("about")}</a><a href="contact.html">${t("contact")}</a>
           <a href="returns.html">${S.lang === "ar" ? "سياسة الاستبدال والاسترجاع" : "Returns policy"}</a>
@@ -277,6 +277,17 @@ const PKW = (() => {
       <a href="account.html"><svg style="width:22px;height:22px;color:var(--gold3)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="3.4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg><span>${t("myAccount")}</span></a>
     </div>`;
   }
+
+  function slugify(str) {
+    return String(str || "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  }
+  function productUrl(p) {
+    const sl = slugify(p.name_en || p.nameEn || "");
+    return sl ? sl + ".html" : "product.html?id=" + encodeURIComponent(p.id);
+  }
+  function altText(p) {
+    return ((p.name_ar || "") + " — " + (p.name_en || "")).trim();
+  }
   function card(p) {
     const off = p.oldPrice && Number(p.oldPrice) > Number(p.price);
     const tag = p.badge === "offer" && off ? `<span class="tag offer">-${Math.round((1 - p.price / p.oldPrice) * 100)}%</span>`
@@ -284,12 +295,12 @@ const PKW = (() => {
       : p.badge === "best" ? `<span class="tag">${S.lang === "ar" ? "الأكثر مبيعاً" : "BEST"}</span>` : "";
     const isFav = S.favs.includes(p.id);
     return `<article class="card">
-      <a class="thumb" href="product.html?id=${encodeURIComponent(p.id)}">${tag}
-        <img src="${esc((p.images || [])[0] || "")}" alt="${esc(nm(p, "name"))}" loading="lazy"></a>
+      <a class="thumb" href="${productUrl(p)}">${tag}
+        <img src="${esc((p.images || [])[0] || "")}" alt="${esc(altText(p))}" loading="lazy"></a>
       <button class="fav ${isFav ? "on" : ""}" data-fav="${esc(p.id)}" aria-label="fav">♥</button>
       <div class="body">
         <span class="cat-lbl">${esc(catName(p.cat))}</span>
-        <h3><a href="product.html?id=${encodeURIComponent(p.id)}">${esc(nm(p, "name"))}</a></h3>
+        <h3><a href="${productUrl(p)}">${esc(nm(p, "name"))}</a></h3>
         <div class="rate"><span class="stars">${stars(p.rating)}</span> ${Number(p.rating || 0).toFixed(1)} (${p.ratingCount || 0})</div>
         <div class="price"><b>${money(p.price)}</b>${off ? `<s>${money(p.oldPrice)}</s>` : ""}</div>
         <button class="add" data-add="${esc(p.id)}">${t("add")}</button>

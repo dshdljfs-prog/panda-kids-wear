@@ -82,10 +82,11 @@
    "ratingCount": 26,
    "stock": 18,
    "images": [
-    "assets/photos/pk-b-01-1.jpg",
-    "assets/photos/pk-b-01-2.jpg",
-    "assets/photos/pk-b-01-3.jpg"
-   ]
+    "assets/photos/boys-oversized-cotton-tee-1.jpg",
+    "assets/photos/boys-oversized-cotton-tee-2.jpg",
+    "assets/photos/boys-oversized-cotton-tee-3.jpg"
+   ],
+   "_slug": "boys-oversized-cotton-tee"
   },
   {
    "id": "pk-b-02",
@@ -115,10 +116,11 @@
    "ratingCount": 41,
    "stock": 12,
    "images": [
-    "assets/photos/pk-b-02-1.jpg",
-    "assets/photos/pk-b-02-2.jpg",
-    "assets/photos/pk-b-02-3.jpg"
-   ]
+    "assets/photos/boys-panda-hoodie-1.jpg",
+    "assets/photos/boys-panda-hoodie-2.jpg",
+    "assets/photos/boys-panda-hoodie-3.jpg"
+   ],
+   "_slug": "boys-panda-hoodie"
   },
   {
    "id": "pk-b-03",
@@ -148,10 +150,11 @@
    "ratingCount": 14,
    "stock": 25,
    "images": [
-    "assets/photos/pk-b-03-1.jpg",
-    "assets/photos/pk-b-03-2.jpg",
-    "assets/photos/pk-b-03-3.jpg"
-   ]
+    "assets/photos/boys-jogger-pants-1.jpg",
+    "assets/photos/boys-jogger-pants-2.jpg",
+    "assets/photos/boys-jogger-pants-3.jpg"
+   ],
+   "_slug": "boys-jogger-pants"
   },
   {
    "id": "pk-b-04",
@@ -180,10 +183,11 @@
    "ratingCount": 9,
    "stock": 20,
    "images": [
-    "assets/photos/pk-b-04-1.jpg",
-    "assets/photos/pk-b-04-2.jpg",
-    "assets/photos/pk-b-04-3.jpg"
-   ]
+    "assets/photos/boys-tee-and-shorts-set-1.jpg",
+    "assets/photos/boys-tee-and-shorts-set-2.jpg",
+    "assets/photos/boys-tee-and-shorts-set-3.jpg"
+   ],
+   "_slug": "boys-tee-and-shorts-set"
   },
   {
    "id": "pk-g-01",
@@ -213,10 +217,11 @@
    "ratingCount": 37,
    "stock": 10,
    "images": [
-    "assets/photos/pk-g-01-1.jpg",
-    "assets/photos/pk-g-01-2.jpg",
-    "assets/photos/pk-g-01-3.jpg"
-   ]
+    "assets/photos/girls-tulle-embroidered-dress-1.jpg",
+    "assets/photos/girls-tulle-embroidered-dress-2.jpg",
+    "assets/photos/girls-tulle-embroidered-dress-3.jpg"
+   ],
+   "_slug": "girls-tulle-embroidered-dress"
   },
   {
    "id": "pk-g-02",
@@ -246,10 +251,11 @@
    "ratingCount": 22,
    "stock": 8,
    "images": [
-    "assets/photos/pk-g-02-1.jpg",
-    "assets/photos/pk-g-02-2.jpg",
-    "assets/photos/pk-g-02-3.jpg"
-   ]
+    "assets/photos/girls-occasion-dress-1.jpg",
+    "assets/photos/girls-occasion-dress-2.jpg",
+    "assets/photos/girls-occasion-dress-3.jpg"
+   ],
+   "_slug": "girls-occasion-dress"
   },
   {
    "id": "pk-g-03",
@@ -278,10 +284,11 @@
    "ratingCount": 18,
    "stock": 16,
    "images": [
-    "assets/photos/pk-g-03-1.jpg",
-    "assets/photos/pk-g-03-2.jpg",
-    "assets/photos/pk-g-03-3.jpg"
-   ]
+    "assets/photos/girls-top-and-skirt-set-1.jpg",
+    "assets/photos/girls-top-and-skirt-set-2.jpg",
+    "assets/photos/girls-top-and-skirt-set-3.jpg"
+   ],
+   "_slug": "girls-top-and-skirt-set"
   },
   {
    "id": "pk-g-04",
@@ -311,10 +318,11 @@
    "ratingCount": 11,
    "stock": 22,
    "images": [
-    "assets/photos/pk-g-04-1.jpg",
-    "assets/photos/pk-g-04-2.jpg",
-    "assets/photos/pk-g-04-3.jpg"
-   ]
+    "assets/photos/girls-cotton-summer-dress-1.jpg",
+    "assets/photos/girls-cotton-summer-dress-2.jpg",
+    "assets/photos/girls-cotton-summer-dress-3.jpg"
+   ],
+   "_slug": "girls-cotton-summer-dress"
   },
   {
    "id": "pk-n-01",
@@ -343,10 +351,11 @@
    "ratingCount": 29,
    "stock": 30,
    "images": [
-    "assets/photos/pk-n-01-1.jpg",
-    "assets/photos/pk-n-01-2.jpg",
-    "assets/photos/pk-n-01-3.jpg"
-   ]
+    "assets/photos/newborn-bodysuit-3-pack-1.jpg",
+    "assets/photos/newborn-bodysuit-3-pack-2.jpg",
+    "assets/photos/newborn-bodysuit-3-pack-3.jpg"
+   ],
+   "_slug": "newborn-bodysuit-3-pack"
   },
   {
    "id": "pk-n-02",
@@ -374,10 +383,11 @@
    "ratingCount": 16,
    "stock": 9,
    "images": [
-    "assets/photos/pk-n-02-1.jpg",
-    "assets/photos/pk-n-02-2.jpg",
-    "assets/photos/pk-n-02-3.jpg"
-   ]
+    "assets/photos/newborn-welcome-set-1.jpg",
+    "assets/photos/newborn-welcome-set-2.jpg",
+    "assets/photos/newborn-welcome-set-3.jpg"
+   ],
+   "_slug": "newborn-welcome-set"
   },
   {
    "id": "pk-n-03",
@@ -406,10 +416,11 @@
    "ratingCount": 8,
    "stock": 24,
    "images": [
-    "assets/photos/pk-n-03-1.jpg",
-    "assets/photos/pk-n-03-2.jpg",
-    "assets/photos/pk-n-03-3.jpg"
-   ]
+    "assets/photos/baby-sleep-gown-1.jpg",
+    "assets/photos/baby-sleep-gown-2.jpg",
+    "assets/photos/baby-sleep-gown-3.jpg"
+   ],
+   "_slug": "baby-sleep-gown"
   },
   {
    "id": "pk-n-04",
@@ -436,10 +447,11 @@
    "ratingCount": 12,
    "stock": 40,
    "images": [
-    "assets/photos/pk-n-04-1.jpg",
-    "assets/photos/pk-n-04-2.jpg",
-    "assets/photos/pk-n-04-3.jpg"
-   ]
+    "assets/photos/embroidered-cotton-bib-1.jpg",
+    "assets/photos/embroidered-cotton-bib-2.jpg",
+    "assets/photos/embroidered-cotton-bib-3.jpg"
+   ],
+   "_slug": "embroidered-cotton-bib"
   },
   {
    "id": "pk-s-01",
@@ -468,10 +480,11 @@
    "ratingCount": 33,
    "stock": 7,
    "images": [
-    "assets/photos/pk-s-01-1.jpg",
-    "assets/photos/pk-s-01-2.jpg",
-    "assets/photos/pk-s-01-3.jpg"
-   ]
+    "assets/photos/boys-3-piece-outfit-set-1.jpg",
+    "assets/photos/boys-3-piece-outfit-set-2.jpg",
+    "assets/photos/boys-3-piece-outfit-set-3.jpg"
+   ],
+   "_slug": "boys-3-piece-outfit-set"
   },
   {
    "id": "pk-s-02",
@@ -501,10 +514,11 @@
    "ratingCount": 19,
    "stock": 6,
    "images": [
-    "assets/photos/pk-s-02-1.jpg",
-    "assets/photos/pk-s-02-2.jpg",
-    "assets/photos/pk-s-02-3.jpg"
-   ]
+    "assets/photos/girls-luxury-outfit-set-1.jpg",
+    "assets/photos/girls-luxury-outfit-set-2.jpg",
+    "assets/photos/girls-luxury-outfit-set-3.jpg"
+   ],
+   "_slug": "girls-luxury-outfit-set"
   },
   {
    "id": "pk-s-03",
@@ -533,10 +547,11 @@
    "ratingCount": 7,
    "stock": 11,
    "images": [
-    "assets/photos/pk-s-03-1.jpg",
-    "assets/photos/pk-s-03-2.jpg",
-    "assets/photos/pk-s-03-3.jpg"
-   ]
+    "assets/photos/baby-coming-home-set-1.jpg",
+    "assets/photos/baby-coming-home-set-2.jpg",
+    "assets/photos/baby-coming-home-set-3.jpg"
+   ],
+   "_slug": "baby-coming-home-set"
   },
   {
    "id": "pk-h-01",
@@ -566,10 +581,11 @@
    "ratingCount": 15,
    "stock": 26,
    "images": [
-    "assets/photos/pk-h-01-1.jpg",
-    "assets/photos/pk-h-01-2.jpg",
-    "assets/photos/pk-h-01-3.jpg"
-   ]
+    "assets/photos/boys-cotton-home-set-1.jpg",
+    "assets/photos/boys-cotton-home-set-2.jpg",
+    "assets/photos/boys-cotton-home-set-3.jpg"
+   ],
+   "_slug": "boys-cotton-home-set"
   },
   {
    "id": "pk-h-02",
@@ -598,10 +614,11 @@
    "ratingCount": 6,
    "stock": 13,
    "images": [
-    "assets/photos/pk-h-02-1.jpg",
-    "assets/photos/pk-h-02-2.jpg",
-    "assets/photos/pk-h-02-3.jpg"
-   ]
+    "assets/photos/kids-bath-robe-1.jpg",
+    "assets/photos/kids-bath-robe-2.jpg",
+    "assets/photos/kids-bath-robe-3.jpg"
+   ],
+   "_slug": "kids-bath-robe"
   },
   {
    "id": "pk-p-01",
@@ -631,10 +648,11 @@
    "ratingCount": 24,
    "stock": 20,
    "images": [
-    "assets/photos/pk-p-01-1.jpg",
-    "assets/photos/pk-p-01-2.jpg",
-    "assets/photos/pk-p-01-3.jpg"
-   ]
+    "assets/photos/boys-panda-pyjama-1.jpg",
+    "assets/photos/boys-panda-pyjama-2.jpg",
+    "assets/photos/boys-panda-pyjama-3.jpg"
+   ],
+   "_slug": "boys-panda-pyjama"
   },
   {
    "id": "pk-p-02",
@@ -663,10 +681,11 @@
    "ratingCount": 17,
    "stock": 14,
    "images": [
-    "assets/photos/pk-p-02-1.jpg",
-    "assets/photos/pk-p-02-2.jpg",
-    "assets/photos/pk-p-02-3.jpg"
-   ]
+    "assets/photos/girls-satin-pyjama-1.jpg",
+    "assets/photos/girls-satin-pyjama-2.jpg",
+    "assets/photos/girls-satin-pyjama-3.jpg"
+   ],
+   "_slug": "girls-satin-pyjama"
   },
   {
    "id": "pk-p-03",
@@ -695,10 +714,11 @@
    "ratingCount": 10,
    "stock": 28,
    "images": [
-    "assets/photos/pk-p-03-1.jpg",
-    "assets/photos/pk-p-03-2.jpg",
-    "assets/photos/pk-p-03-3.jpg"
-   ]
+    "assets/photos/baby-footed-pyjama-1.jpg",
+    "assets/photos/baby-footed-pyjama-2.jpg",
+    "assets/photos/baby-footed-pyjama-3.jpg"
+   ],
+   "_slug": "baby-footed-pyjama"
   },
   {
    "id": "pk-sh-01",
@@ -729,10 +749,11 @@
    "ratingCount": 21,
    "stock": 15,
    "images": [
-    "assets/photos/pk-sh-01-1.jpg",
-    "assets/photos/pk-sh-01-2.jpg",
-    "assets/photos/pk-sh-01-3.jpg"
-   ]
+    "assets/photos/kids-white-sneakers-1.jpg",
+    "assets/photos/kids-white-sneakers-2.jpg",
+    "assets/photos/kids-white-sneakers-3.jpg"
+   ],
+   "_slug": "kids-white-sneakers"
   },
   {
    "id": "pk-sh-02",
@@ -758,10 +779,11 @@
    "ratingCount": 9,
    "stock": 12,
    "images": [
-    "assets/photos/pk-sh-02-1.jpg",
-    "assets/photos/pk-sh-02-2.jpg",
-    "assets/photos/pk-sh-02-3.jpg"
-   ]
+    "assets/photos/girls-gold-flats-1.jpg",
+    "assets/photos/girls-gold-flats-2.jpg",
+    "assets/photos/girls-gold-flats-3.jpg"
+   ],
+   "_slug": "girls-gold-flats"
   },
   {
    "id": "pk-ac-01",
@@ -788,10 +810,11 @@
    "ratingCount": 13,
    "stock": 35,
    "images": [
-    "assets/photos/pk-ac-01-1.jpg",
-    "assets/photos/pk-ac-01-2.jpg",
-    "assets/photos/pk-ac-01-3.jpg"
-   ]
+    "assets/photos/kids-panda-cap-1.jpg",
+    "assets/photos/kids-panda-cap-2.jpg",
+    "assets/photos/kids-panda-cap-3.jpg"
+   ],
+   "_slug": "kids-panda-cap"
   },
   {
    "id": "pk-ac-02",
@@ -820,10 +843,11 @@
    "ratingCount": 8,
    "stock": 45,
    "images": [
-    "assets/photos/pk-ac-02-1.jpg",
-    "assets/photos/pk-ac-02-2.jpg",
-    "assets/photos/pk-ac-02-3.jpg"
-   ]
+    "assets/photos/panda-socks-3-pack-1.jpg",
+    "assets/photos/panda-socks-3-pack-2.jpg",
+    "assets/photos/panda-socks-3-pack-3.jpg"
+   ],
+   "_slug": "panda-socks-3-pack"
   }
  ],
  "settings": {

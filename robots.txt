@@ -1,4 +1,8 @@
 User-agent: *
 Allow: /
 Disallow: /admin.html
+Disallow: /cart.html
+Disallow: /checkout.html
+Disallow: /account.html
+
 Sitemap: https://dshdljfs-prog.github.io/panda-kids-wear/sitemap.xml

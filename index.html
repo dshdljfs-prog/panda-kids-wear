@@ -10,11 +10,19 @@
 <meta property="og:description" content="متجر ملابس أطفال فخم: أطقم، بيجامات، أحذية وإكسسوارات بتصميم أنيق وخامات مريحة.">
 <meta property="og:image" content="assets/photos/hero.jpg?v=3">
 <meta property="og:type" content="website">
+<link rel="canonical" href="https://dshdljfs-prog.github.io/panda-kids-wear/">
+<meta property="og:site_name" content="Panda Kids Wear">
+<meta property="og:url" content="https://dshdljfs-prog.github.io/panda-kids-wear/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="باندا لملابس الأطفال | Panda Kids Wear">
+<meta name="twitter:description" content="باندا لملابس الأطفال - متجر ملابس أطفال فخم: أولاد، بنات، حديثي الولادة، أطقم خروج، بيجامات، أحذية وإكسسوارات. خامات قطنية مريحة وتوصيل لكل محافظات مصر.">
+<meta name="twitter:image" content="https://dshdljfs-prog.github.io/panda-kids-wear/assets/photos/hero.jpg">
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Playfair+Display:wght@600;700&family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=8">
+<link rel="stylesheet" href="css/style.css?v=9">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"Store","name":"Panda Kids Wear","alternateName":"باندا لملابس الأطفال","description":"متجر ملابس أطفال فخم في مصر","image":"assets/photos/hero.jpg?v=3","priceRange":"EGP 149 - 1499","currenciesAccepted":"EGP","paymentAccepted":"Cash on delivery, Vodafone Cash"}
 </script>
@@ -120,7 +128,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="js/core.js?v=4"></script>
+<script src="js/core.js?v=5"></script>
 <script>
 const AR = {
  heroLead: "ملابس أطفال بتصميم فخم وخامات قطنية مريحة، مختارة بعناية لكل مرحلة: من أول يوم لحد أول يوم مدرسة.",
@@ -153,7 +161,7 @@ window.pagePaint = function () {
  document.getElementById("stProducts").textContent = S.products.length + "+";
  document.getElementById("catGrid").innerHTML = S.cats.map((c) => {
   const n = S.products.filter((p) => p.cat === c.id).length;
-  return `<a class="cat" href="shop.html?cat=${c.id}"><div class="ico">${CAT_ICON[c.id] || ""}</div><b>${PKW.esc(PKW.nm(c, "name"))}</b><span>${n} ${L("catProducts")}</span></a>`;
+  return `<a class="cat" href="cat-${c.id}.html"><div class="ico">${CAT_ICON[c.id] || ""}</div><b>${PKW.esc(PKW.nm(c, "name"))}</b><span>${n} ${L("catProducts")}</span></a>`;
  }).join("");
  const grid = (el, list) => { document.getElementById(el).innerHTML = list.slice(0, 4).map(PKW.card).join(""); };
  grid("newGrid", S.products.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
