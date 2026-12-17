@@ -1,0 +1,350 @@
+/* Panda Kids Wear — core app layer */
+const PKW = (() => {
+  const FB = {
+    apiKey: "AIzaSyAevwXLWX2g0jbFCuqwTHAJtBE2LgWtVQA",
+    authDomain: "boda-store-44a77.firebaseapp.com",
+    projectId: "boda-store-44a77",
+    storageBucket: "boda-store-44a77.firebasestorage.app",
+    messagingSenderId: "503264801823",
+    appId: "1:503264801823:web:f6300abe7c3ddddddcd12a"
+  };
+  if (!firebase.apps.length) firebase.initializeApp(FB);
+  const db = firebase.firestore();
+  const auth = firebase.auth();
+  try { db.enablePersistence({ synchronizeTabs: true }).catch(() => {}); } catch (e) {}
+
+  const S = {
+    products: [], cats: [], settings: {}, cart: [], favs: [], user: null,
+    lang: localStorage.getItem("pkw_lang") || "ar", ready: false
+  };
+
+  const T = {
+    ar: {
+      home: "الرئيسية", shop: "المتجر", cats: "الأقسام", about: "من نحن", contact: "تواصل معنا",
+      search: "ابحث عن منتج...", cart: "السلة", account: "حسابي", favorites: "المفضلة", admin: "لوحة التحكم",
+      add: "أضف للسلة", added: "تمت الإضافة للسلة", shopNow: "تسوق الآن", newest: "أحدث المنتجات",
+      best: "الأكثر مبيعاً", offers: "العروض والخصومات", viewAll: "عرض الكل", all: "الكل",
+      empty: "مفيش حاجة هنا لسه", total: "الإجمالي", subtotal: "المجموع", shipping: "الشحن",
+      discount: "الخصم", checkout: "إتمام الطلب", continue: "متابعة التسوق", remove: "حذف",
+      qty: "الكمية", size: "المقاس", color: "اللون", price: "السعر", filter: "فلترة", sort: "ترتيب",
+      name: "الاسم بالكامل", phone: "رقم الموبايل", address: "العنوان بالتفصيل", gov: "المحافظة",
+      notes: "ملاحظات (اختياري)", pay: "طريقة الدفع", cod: "الدفع عند الاستلام", wallet: "فودافون كاش / محفظة",
+      coupon: "كود الخصم", apply: "تطبيق", order: "تأكيد الطلب", orderDone: "تم استلام طلبك",
+      track: "متابعة حالة الطلب", trackHint: "ادخل رقم الطلب لمتابعة حالته", code: "رقم الطلب",
+      login: "تسجيل الدخول", signup: "إنشاء حساب", logout: "تسجيل الخروج", email: "البريد الإلكتروني",
+      password: "كلمة السر", myOrders: "طلباتي", myAccount: "حسابي", profile: "البيانات الشخصية",
+      save: "حفظ", reviews: "التقييمات", writeReview: "اكتب تقييمك", send: "إرسال",
+      related: "منتجات مشابهة", outOfStock: "غير متوفر", inStock: "متوفر", stock: "المخزون",
+      freeShip: "شحن مجاني فوق", secure: "دفع آمن", support: "دعم على واتساب", returns: "استبدال واسترجاع",
+      orderStatus: { new: "جديد", confirmed: "تم التأكيد", shipped: "تم الشحن", delivered: "تم التسليم", cancelled: "ملغي" }
+    },
+    en: {
+      home: "Home", shop: "Shop", cats: "Categories", about: "About", contact: "Contact",
+      search: "Search products...", cart: "Cart", account: "Account", favorites: "Favorites", admin: "Admin",
+      add: "Add to cart", added: "Added to cart", shopNow: "Shop now", newest: "New arrivals",
+      best: "Best sellers", offers: "Offers", viewAll: "View all", all: "All",
+      empty: "Nothing here yet", total: "Total", subtotal: "Subtotal", shipping: "Shipping",
+      discount: "Discount", checkout: "Checkout", continue: "Continue shopping", remove: "Remove",
+      qty: "Qty", size: "Size", color: "Colour", price: "Price", filter: "Filters", sort: "Sort",
+      name: "Full name", phone: "Mobile number", address: "Detailed address", gov: "Governorate",
+      notes: "Notes (optional)", pay: "Payment method", cod: "Cash on delivery", wallet: "Vodafone Cash / wallet",
+      coupon: "Coupon code", apply: "Apply", order: "Place order", orderDone: "Order received",
+      track: "Track order", trackHint: "Enter your order number to track it", code: "Order number",
+      login: "Sign in", signup: "Create account", logout: "Sign out", email: "Email",
+      password: "Password", myOrders: "My orders", myAccount: "My account", profile: "Profile",
+      save: "Save", reviews: "Reviews", writeReview: "Write a review", send: "Send",
+      related: "You may also like", outOfStock: "Out of stock", inStock: "In stock", stock: "Stock",
+      freeShip: "Free shipping over", secure: "Secure payment", support: "WhatsApp support", returns: "Returns & exchange",
+      orderStatus: { new: "New", confirmed: "Confirmed", shipped: "Shipped", delivered: "Delivered", cancelled: "Cancelled" }
+    }
+  };
+  const t = (k) => (T[S.lang] || T.ar)[k] ?? k;
+  const nm = (o, base) => (S.lang === "ar" ? (o[base + "_ar"] || o[base + "_en"] || "") : (o[base + "_en"] || o[base + "_ar"] || ""));
+  const money = (n) => {
+    const v = Number(n || 0);
+    return S.lang === "ar" ? v.toLocaleString("ar-EG") + " ج.م" : "EGP " + v.toLocaleString("en-US");
+  };
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const stars = (r) => { const f = Math.round(Number(r || 0)); return "★★★★★".slice(0, f) + "☆☆☆☆☆".slice(0, 5 - f); };
+
+  /* ---------- catalog ---------- */
+  async function loadCatalog(force) {
+    const cached = localStorage.getItem("pkw_catalog_v1");
+    if (cached && !force) {
+      try {
+        const c = JSON.parse(cached);
+        S.products = c.products || []; S.cats = c.cats || []; S.settings = c.settings || {};
+        S.ready = true; paint();
+      } catch (e) {}
+    }
+    try {
+      const [p, c, s] = await Promise.all([
+        db.collection("pkw_products").get(),
+        db.collection("pkw_categories").get(),
+        db.collection("pkw_settings").doc("main").get()
+      ]);
+      S.products = p.docs.map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      S.cats = c.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order || 0) - (b.order || 0));
+      if (s.exists) S.settings = { id: s.id, ...s.data() };
+      S.ready = true;
+      localStorage.setItem("pkw_catalog_v1", JSON.stringify({ products: S.products, cats: S.cats, settings: S.settings, at: Date.now() }));
+    } catch (e) {
+      console.warn("catalog", e);
+    }
+    paint();
+    return S;
+  }
+  const catName = (id) => { const c = S.cats.find((x) => x.id === id); return c ? nm(c, "name") : id; };
+
+  /* ---------- cart ---------- */
+  const CART_KEY = "pkw_cart_v1";
+  function loadCart() { try { S.cart = JSON.parse(localStorage.getItem(CART_KEY) || "[]"); } catch (e) { S.cart = []; } }
+  function saveCart() { localStorage.setItem(CART_KEY, JSON.stringify(S.cart)); paintCartBadge(); }
+  const cartCount = () => S.cart.reduce((n, i) => n + Number(i.qty || 1), 0);
+  const product = (id) => S.products.find((p) => p.id === id);
+  function addToCart(id, size, color, qty) {
+    const p = product(id); if (!p) return false;
+    const key = id + "|" + (size || "") + "|" + (color || "");
+    const line = S.cart.find((l) => l.key === key);
+    if (line) line.qty += Number(qty || 1);
+    else S.cart.push({ key, id, size: size || "", color: color || "", qty: Number(qty || 1) });
+    saveCart(); return true;
+  }
+  function setQty(key, qty) {
+    const l = S.cart.find((x) => x.key === key); if (!l) return;
+    l.qty = Math.max(0, Number(qty)); if (l.qty === 0) S.cart = S.cart.filter((x) => x.key !== key);
+    saveCart();
+  }
+  const removeLine = (key) => { S.cart = S.cart.filter((x) => x.key !== key); saveCart(); };
+  function cartLines() {
+    return S.cart.map((l) => { const p = product(l.id) || {}; return { ...l, p, line: Number(p.price || 0) * l.qty }; });
+  }
+  function cartTotals(coupon) {
+    const lines = cartLines();
+    const sub = lines.reduce((n, l) => n + l.line, 0);
+    const ship = (S.settings.shipping != null ? Number(S.settings.shipping) : 60);
+    const freeOver = Number(S.settings.freeOver || 0);
+    let shipCost = sub === 0 ? 0 : (freeOver && sub >= freeOver ? 0 : ship);
+    let disc = 0;
+    if (coupon) {
+      if (coupon.type === "percent") disc = Math.round(sub * Number(coupon.value) / 100);
+      else disc = Number(coupon.value || 0);
+      disc = Math.min(disc, sub);
+    }
+    return { lines, sub, ship: shipCost, disc, total: Math.max(0, sub + shipCost - disc) };
+  }
+
+  /* ---------- favorites ---------- */
+  const FAV_KEY = "pkw_favs_v1";
+  function loadFavs() {
+    try { S.favs = JSON.parse(localStorage.getItem(FAV_KEY) || "[]"); } catch (e) { S.favs = []; }
+    if (S.user) {
+      db.collection("pkw_users").doc(S.user.uid).get().then((d) => {
+        if (d.exists && Array.isArray(d.data().fav)) { S.favs = d.data().fav; localStorage.setItem(FAV_KEY, JSON.stringify(S.favs)); paint(); }
+      }).catch(() => {});
+    }
+  }
+  function toggleFav(id) {
+    const i = S.favs.indexOf(id);
+    if (i >= 0) S.favs.splice(i, 1); else S.favs.push(id);
+    localStorage.setItem(FAV_KEY, JSON.stringify(S.favs));
+    if (S.user) db.collection("pkw_users").doc(S.user.uid).set({ fav: S.favs }, { merge: true }).catch(() => {});
+    paint();
+  }
+
+  /* ---------- orders ---------- */
+  function orderCode() {
+    const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s = "";
+    for (let i = 0; i < 8; i++) s += A[Math.floor(Math.random() * A.length)];
+    return "PKW-" + s;
+  }
+  async function createOrder(data) {
+    const code = orderCode();
+    const doc = {
+      code, userId: S.user ? S.user.uid : null, customer: {
+        name: data.name, phone: data.phone, address: data.address, gov: data.gov, notes: data.notes || ""
+      },
+      items: data.items, subtotal: data.subtotal, shipping: data.shipping, discount: data.discount,
+      total: data.total, coupon: data.coupon || "", payment: data.payment || "cod",
+      status: "new", createdAt: Date.now(), lang: S.lang
+    };
+    await db.collection("pkw_orders").doc(code).set(doc);
+    return doc;
+  }
+  async function trackOrder(code) {
+    const c = String(code || "").trim().toUpperCase();
+    const d = await db.collection("pkw_orders").doc(c).get();
+    return d.exists ? { id: d.id, ...d.data() } : null;
+  }
+  async function myOrders() {
+    if (!S.user) return [];
+    const q = await db.collection("pkw_orders").where("userId", "==", S.user.uid).get();
+    return q.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  }
+  async function getCoupon(code) {
+    const c = String(code || "").trim().toUpperCase();
+    if (!c) return null;
+    const d = await db.collection("pkw_coupons").doc(c).get();
+    if (!d.exists) return null;
+    const v = d.data();
+    if (v.active === false) return null;
+    if (v.expires && Number(v.expires) < Date.now()) return null;
+    return { id: d.id, ...v };
+  }
+  async function getReviews(pid) {
+    try {
+      const q = await db.collection("pkw_reviews").where("productId", "==", pid).get();
+      return q.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 20);
+    } catch (e) { return []; }
+  }
+  async function addReview(pid, name, rating, text) {
+    await db.collection("pkw_reviews").add({ productId: pid, name, rating: Number(rating), text, createdAt: Date.now(), userId: S.user ? S.user.uid : null });
+  }
+
+  /* ---------- auth ---------- */
+  function onAuth(cb) { auth.onAuthStateChanged((u) => { S.user = u; loadFavs(); paint(); cb && cb(u); }); }
+  const signIn = (email, pass) => auth.signInWithEmailAndPassword(email, pass);
+  const signUp = (email, pass) => auth.createUserWithEmailAndPassword(email, pass);
+  const signInGoogle = () => auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+  const signOut = () => auth.signOut();
+  async function saveProfile(patch) {
+    if (!S.user) return;
+    await db.collection("pkw_users").doc(S.user.uid).set(patch, { merge: true });
+  }
+  async function getProfile() {
+    if (!S.user) return null;
+    const d = await db.collection("pkw_users").doc(S.user.uid).get();
+    return d.exists ? d.data() : null;
+  }
+  const isAdmin = () => !!(S.user && S.user.emailVerified && ["dshdljfs@gmail.com", "bod01276461885@gmail.com"].includes(S.user.email));
+
+  /* ---------- ui ---------- */
+  const logo = (cls) => '<img src="assets/logo.svg" alt="Panda Kids Wear">';
+  const waLink = (msg) => {
+    const n = String(S.settings.whatsapp || "").replace(/[^0-9]/g, "");
+    if (!n) return "";
+    return "https://wa.me/" + n + "?text=" + encodeURIComponent(msg || "");
+  };
+  function header(active) {
+    const el = document.getElementById("app-header"); if (!el) return;
+    const items = [["index.html", t("home")], ["shop.html", t("shop")], ["shop.html#cats", t("cats")], ["about.html", t("about")], ["contact.html", t("contact")]];
+    el.innerHTML = `
+    <div class="announce">${esc(nm(S.settings, "announce") || t("freeShip") + " " + money(S.settings.freeOver || 1500))}</div>
+    <header class="site"><div class="wrap hd">
+      <a class="brand" href="index.html">${logo()}<span>PANDA KIDS<small>KIDS WEAR</small></span></a>
+      <nav class="main" id="nav">${items.map(([h, l]) => `<a href="${h}" class="${active === h ? "active" : ""}">${l}</a>`).join("")}
+        <a href="account.html">${t("myAccount")}</a></nav>
+      <div class="hd-actions">
+        <button class="lang-toggle" id="langBtn">${S.lang === "ar" ? "EN" : "ع"}</button>
+        <a class="icon-btn" href="shop.html" aria-label="${t("search")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></a>
+        <a class="icon-btn" href="account.html#favs" aria-label="${t("favorites")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20s-7-4.4-7-9.3A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 7 3.7C19 15.6 12 20 12 20z"/></svg><span class="badge hide" id="favBadge"></span></a>
+        <a class="icon-btn" href="cart.html" aria-label="${t("cart")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 7h12l-1.2 12H7.2z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg><span class="badge hide" id="cartBadge">0</span></a>
+        <button class="icon-btn menu-btn" id="menuBtn" aria-label="menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      </div>
+    </div></header>`;
+    document.getElementById("menuBtn").onclick = () => document.getElementById("nav").classList.toggle("open");
+    document.getElementById("langBtn").onclick = () => setLang(S.lang === "ar" ? "en" : "ar");
+  }
+  function footer() {
+    const el = document.getElementById("app-footer"); if (!el) return;
+    const wa = waLink(S.lang === "ar" ? "أهلاً، عايز أستفسر عن منتج من باندا كيدز وير" : "Hi, I have a question about Panda Kids Wear");
+    el.innerHTML = `
+    <footer class="site"><div class="wrap">
+      <div class="f-grid">
+        <div>
+          <div class="f-brand">${logo()} PANDA KIDS WEAR</div>
+          <p class="f-note">${S.lang === "ar" ? "ملابس أطفال بتصميم فخم وخامات قطنية مريحة، من أول يوم لطفلك لحد أول يوم مدرسة. أناقتهم تبدأ من هنا 🐼" : "Premium kids clothing in soft cotton, from baby's first day to the first day of school. Their style starts here 🐼"}</p>
+        </div>
+        <div><h4>${t("shop")}</h4>${S.cats.slice(0, 6).map((c) => `<a href="shop.html?cat=${c.id}">${esc(nm(c, "name"))}</a>`).join("")}</div>
+        <div><h4>${S.lang === "ar" ? "روابط" : "Links"}</h4>
+          <a href="about.html">${t("about")}</a><a href="contact.html">${t("contact")}</a>
+          <a href="returns.html">${S.lang === "ar" ? "سياسة الاستبدال والاسترجاع" : "Returns policy"}</a>
+          <a href="account.html">${t("myAccount")}</a><a href="admin.html">${t("admin")}</a></div>
+        <div><h4>${t("contact")}</h4>
+          ${wa ? `<a href="${wa}" target="_blank" rel="noopener">${t("support")}</a>` : ""}
+          <p class="f-note">${S.lang === "ar" ? "شحن لكل محافظات مصر — الدفع عند الاستلام متاح." : "Delivery across Egypt — cash on delivery available."}</p>
+          <div class="pay"><span>${t("cod")}</span><span>Vodafone Cash</span></div>
+        </div>
+      </div>
+      <div class="f-bottom"><span>© ${new Date().getFullYear()} Panda Kids Wear — ${S.lang === "ar" ? "كل الحقوق محفوظة" : "All rights reserved"}</span>
+      <span>${S.lang === "ar" ? "صُنع بحب في مصر 🐼" : "Made with love in Egypt 🐼"}</span></div>
+    </div></footer>
+    <div class="mob-bar">
+      <a href="index.html" class="${location.pathname.endsWith("index.html") || location.pathname.endsWith("/") ? "on" : ""}">🏠<span>${t("home")}</span></a>
+      <a href="shop.html">🛍<span>${t("shop")}</span></a>
+      <a href="cart.html">🛒<span>${t("cart")}</span></a>
+      <a href="account.html">👤<span>${t("myAccount")}</span></a>
+    </div>`;
+  }
+  function card(p) {
+    const off = p.oldPrice && Number(p.oldPrice) > Number(p.price);
+    const tag = p.badge === "offer" && off ? `<span class="tag offer">-${Math.round((1 - p.price / p.oldPrice) * 100)}%</span>`
+      : p.badge === "new" ? `<span class="tag new">${S.lang === "ar" ? "جديد" : "NEW"}</span>`
+      : p.badge === "best" ? `<span class="tag">${S.lang === "ar" ? "الأكثر مبيعاً" : "BEST"}</span>` : "";
+    const isFav = S.favs.includes(p.id);
+    return `<article class="card">
+      <a class="thumb" href="product.html?id=${encodeURIComponent(p.id)}">${tag}
+        <img src="${esc((p.images || [])[0] || "")}" alt="${esc(nm(p, "name"))}" loading="lazy"></a>
+      <button class="fav ${isFav ? "on" : ""}" data-fav="${esc(p.id)}" aria-label="fav">♥</button>
+      <div class="body">
+        <span class="cat-lbl">${esc(catName(p.cat))}</span>
+        <h3><a href="product.html?id=${encodeURIComponent(p.id)}">${esc(nm(p, "name"))}</a></h3>
+        <div class="rate"><span class="stars">${stars(p.rating)}</span> ${Number(p.rating || 0).toFixed(1)} (${p.ratingCount || 0})</div>
+        <div class="price"><b>${money(p.price)}</b>${off ? `<s>${money(p.oldPrice)}</s>` : ""}</div>
+        <button class="add" data-add="${esc(p.id)}">${t("add")}</button>
+      </div></article>`;
+  }
+  function bindCards(root) {
+    (root || document).querySelectorAll("[data-add]").forEach((b) => {
+      b.onclick = (e) => {
+        e.preventDefault();
+        const p = product(b.dataset.add); if (!p) return;
+        const size = (p.sizes || [])[Math.min(1, (p.sizes || []).length - 1)] || "";
+        const color = (p.colors || [])[0] ? p.colors[0].name_ar : "";
+        addToCart(p.id, size, color, 1);
+        toast(t("added") + " ✓");
+      };
+    });
+    (root || document).querySelectorAll("[data-fav]").forEach((b) => {
+      b.onclick = (e) => { e.preventDefault(); toggleFav(b.dataset.fav); };
+    });
+  }
+  function paint() {
+    document.documentElement.lang = S.lang;
+    document.documentElement.dir = S.lang === "ar" ? "rtl" : "ltr";
+    document.body.dir = S.lang === "ar" ? "rtl" : "ltr";
+    paintCartBadge();
+    document.querySelectorAll("[data-t]").forEach((n) => {
+      const v = (T[S.lang] || T.ar)[n.dataset.t];
+      if (v != null && typeof v === "string") n.textContent = v;
+    });
+    if (typeof window.pagePaint === "function") window.pagePaint();
+  }
+  function paintCartBadge() {
+    const b = document.getElementById("cartBadge"); if (!b) return;
+    const n = cartCount(); b.textContent = n; b.classList.toggle("hide", n === 0);
+    const f = document.getElementById("favBadge");
+    if (f) { f.textContent = S.favs.length; f.classList.toggle("hide", !S.favs.length); }
+  }
+  function setLang(l) { S.lang = l; localStorage.setItem("pkw_lang", l); header(document.body.dataset.page === "home" ? "index.html" : (document.body.dataset.page || "") + ".html"); footer(); paint(); }
+  let toastTimer;
+  function toast(msg) {
+    let el = document.querySelector(".toast");
+    if (!el) { el = document.createElement("div"); el.className = "toast"; document.body.appendChild(el); }
+    el.textContent = msg; el.classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
+  }
+  const govs = ["القاهرة","الجيزة","الإسكندرية","الدقهلية","الشرقية","المنوفية","القليوبية","البحيرة","الغربية","بورسعيد","دمياط","الإسماعيلية","السويس","كفر الشيخ","الفيوم","بني سويف","المنيا","أسيوط","سوهاج","قنا","الأقصر","أسوان","البحر الأحمر","الوادي الجديد","مطروح","شمال سيناء","جنوب سيناء"];
+
+  async function boot(page) {
+    loadCart(); loadFavs(); header(page); footer(); paint();
+    await loadCatalog();
+    return S;
+  }
+
+  return { S, t, nm, money, esc, stars, boot, loadCatalog, header, footer, paint, setLang, toast,
+    card, bindCards, product, addToCart, setQty, removeLine, cartLines, cartTotals, cartCount, saveCart,
+    favs: () => S.favs, toggleFav, createOrder, trackOrder, myOrders, getCoupon, getReviews, addReview,
+    onAuth, signIn, signUp, signInGoogle, signOut, saveProfile, getProfile, isAdmin, waLink, govs, catName, db, auth };
+})();

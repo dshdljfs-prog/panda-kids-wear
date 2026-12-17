@@ -1,0 +1,844 @@
+{
+ "categories": [
+  {
+   "id": "boys",
+   "name_ar": "ملابس أولاد",
+   "name_en": "Boys",
+   "order": 0
+  },
+  {
+   "id": "girls",
+   "name_ar": "ملابس بنات",
+   "name_en": "Girls",
+   "order": 1
+  },
+  {
+   "id": "newborn",
+   "name_ar": "ملابس حديثي الولادة",
+   "name_en": "Newborn",
+   "order": 2
+  },
+  {
+   "id": "sets",
+   "name_ar": "أطقم خروج",
+   "name_en": "Outfit sets",
+   "order": 3
+  },
+  {
+   "id": "home",
+   "name_ar": "ملابس منزلية",
+   "name_en": "Loungewear",
+   "order": 4
+  },
+  {
+   "id": "pajamas",
+   "name_ar": "بيجامات",
+   "name_en": "Pyjamas",
+   "order": 5
+  },
+  {
+   "id": "shoes",
+   "name_ar": "أحذية أطفال",
+   "name_en": "Kids shoes",
+   "order": 6
+  },
+  {
+   "id": "accessories",
+   "name_ar": "إكسسوارات أطفال",
+   "name_en": "Accessories",
+   "order": 7
+  }
+ ],
+ "products": [
+  {
+   "id": "pk-b-01",
+   "name_ar": "تيشيرت أولاد قطن أوفر سايز",
+   "name_en": "Boys Oversized Cotton Tee",
+   "cat": "boys",
+   "price": 349,
+   "oldPrice": 449,
+   "sizes": [
+    "2-3",
+    "4-5",
+    "6-7",
+    "8-9"
+   ],
+   "colors": [
+    {
+     "name_ar": "أبيض",
+     "hex": "#FFFFFF"
+    },
+    {
+     "name_ar": "أسود",
+     "hex": "#141414"
+    },
+    {
+     "name_ar": "ذهبي",
+     "hex": "#C9A227"
+    }
+   ],
+   "badge": "offer",
+   "rating": 4.8,
+   "ratingCount": 26,
+   "stock": 18,
+   "images": [
+    "assets/products/pk-b-01-0.svg",
+    "assets/products/pk-b-01-1.svg",
+    "assets/products/pk-b-01-2.svg"
+   ]
+  },
+  {
+   "id": "pk-b-02",
+   "name_ar": "هودي أولاد بطبعة باندا",
+   "name_en": "Boys Panda Hoodie",
+   "cat": "boys",
+   "price": 649,
+   "oldPrice": null,
+   "sizes": [
+    "4-5",
+    "6-7",
+    "8-9",
+    "10-11"
+   ],
+   "colors": [
+    {
+     "name_ar": "أسود",
+     "hex": "#141414"
+    },
+    {
+     "name_ar": "كريمي",
+     "hex": "#F3E9D2"
+    }
+   ],
+   "badge": "best",
+   "rating": 4.9,
+   "ratingCount": 41,
+   "stock": 12,
+   "images": [
+    "assets/products/pk-b-02-0.svg",
+    "assets/products/pk-b-02-1.svg",
+    "assets/products/pk-b-02-2.svg"
+   ]
+  },
+  {
+   "id": "pk-b-03",
+   "name_ar": "بنطلون أولاد جوجر",
+   "name_en": "Boys Jogger Pants",
+   "cat": "boys",
+   "price": 429,
+   "oldPrice": 520,
+   "sizes": [
+    "2-3",
+    "4-5",
+    "6-7",
+    "8-9"
+   ],
+   "colors": [
+    {
+     "name_ar": "كحلي",
+     "hex": "#1B2A4A"
+    },
+    {
+     "name_ar": "أسود",
+     "hex": "#141414"
+    }
+   ],
+   "badge": "offer",
+   "rating": 4.6,
+   "ratingCount": 14,
+   "stock": 25,
+   "images": [
+    "assets/products/pk-b-03-0.svg",
+    "assets/products/pk-b-03-1.svg",
+    "assets/products/pk-b-03-2.svg"
+   ]
+  },
+  {
+   "id": "pk-b-04",
+   "name_ar": "طقم أولاد تيشيرت وشورت",
+   "name_en": "Boys Tee & Shorts Set",
+   "cat": "boys",
+   "price": 599,
+   "oldPrice": null,
+   "sizes": [
+    "2-3",
+    "4-5",
+    "6-7"
+   ],
+   "colors": [
+    {
+     "name_ar": "كريمي",
+     "hex": "#F3E9D2"
+    },
+    {
+     "name_ar": "أبيض",
+     "hex": "#FFFFFF"
+    }
+   ],
+   "badge": "new",
+   "rating": 4.7,
+   "ratingCount": 9,
+   "stock": 20,
+   "images": [
+    "assets/products/pk-b-04-0.svg",
+    "assets/products/pk-b-04-1.svg",
+    "assets/products/pk-b-04-2.svg"
+   ]
+  },
+  {
+   "id": "pk-g-01",
+   "name_ar": "فستان بنات تول مطرز",
+   "name_en": "Girls Tulle Embroidered Dress",
+   "cat": "girls",
+   "price": 899,
+   "oldPrice": 1099,
+   "sizes": [
+    "2-3",
+    "4-5",
+    "6-7",
+    "8-9"
+   ],
+   "colors": [
+    {
+     "name_ar": "كريمي",
+     "hex": "#F3E9D2"
+    },
+    {
+     "name_ar": "أسود",
+     "hex": "#141414"
+    }
+   ],
+   "badge": "offer",
+   "rating": 5.0,
+   "ratingCount": 37,
+   "stock": 10,
+   "images": [
+    "assets/products/pk-g-01-0.svg",
+    "assets/products/pk-g-01-1.svg",
+    "assets/products/pk-g-01-2.svg"
+   ]
+  },
+  {
+   "id": "pk-g-02",
+   "name_ar": "فستان بنات سواريه",
+   "name_en": "Girls Occasion Dress",
+   "cat": "girls",
+   "price": 1249,
+   "oldPrice": null,
+   "sizes": [
+    "4-5",
+    "6-7",
+    "8-9",
+    "10-11"
+   ],
+   "colors": [
+    {
+     "name_ar": "أسود",
+     "hex": "#141414"
+    },
+    {
+     "name_ar": "ذهبي",
+     "hex": "#C9A227"
+    }
+   ],
+   "badge": "best",
+   "rating": 4.9,
+   "ratingCount": 22,
+   "stock": 8,
+   "images": [
+    "assets/products/pk-g-02-0.svg",
+    "assets/products/pk-g-02-1.svg",
+    "assets/products/pk-g-02-2.svg"
+   ]
+  },
+  {
+   "id": "pk-g-03",
+   "name_ar": "طقم بنات توب وشorts",
+   "name_en": "Girls Top & Skirt Set",
+   "cat": "girls",
+   "price": 649,
+   "oldPrice": 780,
+   "sizes": [
+    "2-3",
+    "4-5",
+    "6-7"
+   ],
+   "colors": [
+    {
+     "name_ar": "ذهبي",
+     "hex": "#C9A227"
+    },
+    {
+     "name_ar": "كريمي",
+     "hex": "#F3E9D2"
+    }
+   ],
+   "badge": "offer",
+   "rating": 4.6,
+   "ratingCount": 18,
+   "stock": 16,
+   "images": [
+    "assets/products/pk-g-03-0.svg",
+    "assets/products/pk-g-03-1.svg",
+    "assets/products/pk-g-03-2.svg"
+   ]
+  },
+  {
+   "id": "pk-g-04",
+   "name_ar": "فستان بنات قطن صيفي",
+   "name_en": "Girls Cotton Summer Dress",
+   "cat": "girls",
+   "price": 499,
+   "oldPrice": null,
+   "sizes": [
+    "2-3",
+    "4-5",
+    "6-7",
+    "8-9"
+   ],
+   "colors": [
+    {
+     "name_ar": "أبيض",
+     "hex": "#FFFFFF"
+    },
+    {
+     "name_ar": "كريمي",
+     "hex": "#F3E9D2"
+    }
+   ],
+   "badge": "new",
+   "rating": 4.7,
+   "ratingCount": 11,
+   "stock": 22,
+   "images": [
+    "assets/products/pk-g-04-0.svg",
+    "assets/products/pk-g-04-1.svg",
+    "assets/products/pk-g-04-2.svg"
+   ]
+  },
+  {
+   "id": "pk-n-01",
+   "name_ar": "بادي حديثي الولادة 3 قطع",
+   "name_en": "Newborn Bodysuit 3-Pack",
+   "cat": "newborn",
+   "price": 549,
+   "oldPrice": 699,
+   "sizes": [
+    "0-3",
+    "3-6",
+    "6-9"
+   ],
+   "colors": [
+    {
+     "name_ar": "كريمي",
+     "hex": "#F3E9D2"
+    },
+    {
+     "name_ar": "أبيض",
+     "hex": "#FFFFFF"
+    }
+   ],
+   "badge": "offer",
+   "rating": 4.8,
+   "ratingCount": 29,
+   "stock": 30,
+   "images": [
+    "assets/products/pk-n-01-0.svg",
+    "assets/products/pk-n-01-1.svg",
+    "assets/products/pk-n-01-2.svg"
+   ]
+  },
+  {
+   "id": "pk-n-02",
+   "name_ar": "طقم استقبال مولود",
+   "name_en": "Newborn Welcome Set",
+   "cat": "newborn",
+   "price": 949,
+   "oldPrice": null,
+   "sizes": [
+    "0-3",
+    "3-6"
+   ],
+   "colors": [
+    {
+     "name_ar": "أبيض",
+     "hex": "#FFFFFF"
+    },
+    {
+     "name_ar": "كريمي",
+     "hex": "#F3E9D2"
+    }
+   ],
+   "badge": "best",
+   "rating": 5.0,
+   "ratingCount": 16,
+   "stock": 9,
+   "images": [
+    "assets/products/pk-n-02-0.svg",
+    "assets/products/pk-n-02-1.svg",
+    "assets/products/pk-n-02-2.svg"
+   ]
+  },
+  {
+   "id": "pk-n-03",
+   "name_ar": "بيبي جروف كامل",
+   "name_en": "Baby Sleep Gown",
+   "cat": "newborn",
+   "price": 399,
+   "oldPrice": 480,
+   "sizes": [
+    "0-3",
+    "3-6",
+    "6-9"
+   ],
+   "colors": [
+    {
+     "name_ar": "كحلي",
+     "hex": "#1B2A4A"
+    },
+    {
+     "name_ar": "كريمي",
+     "hex": "#F3E9D2"
+    }
+   ],
+   "badge": "offer",
+   "rating": 4.5,
+   "ratingCount": 8,
+   "stock": 24,
+   "images": [
+    "assets/products/pk-n-03-0.svg",
+    "assets/products/pk-n-03-1.svg",
+    "assets/products/pk-n-03-2.svg"
+   ]
+  },
+  {
+   "id": "pk-n-04",
+   "name_ar": "مريلة قطن مطرزة",
+   "name_en": "Embroidered Cotton Bib",
+   "cat": "newborn",
+   "price": 149,
+   "oldPrice": null,
+   "sizes": [
+    "مقاس واحد"
+   ],
+   "colors": [
+    {
+     "name_ar": "كريمي",
+     "hex": "#F3E9D2"
+    },
+    {
+     "name_ar": "أبيض",
+     "hex": "#FFFFFF"
+    }
+   ],
+   "badge": "new",
+   "rating": 4.6,
+   "ratingCount": 12,
+   "stock": 40,
+   "images": [
+    "assets/products/pk-n-04-0.svg",
+    "assets/products/pk-n-04-1.svg",
+    "assets/products/pk-n-04-2.svg"
+   ]
+  },
+  {
+   "id": "pk-s-01",
+   "name_ar": "طقم خروج أولاد 3 قطع",
+   "name_en": "Boys 3-Piece Outfit Set",
+   "cat": "sets",
+   "price": 1299,
+   "oldPrice": 1599,
+   "sizes": [
+    "4-5",
+    "6-7",
+    "8-9"
+   ],
+   "colors": [
+    {
+     "name_ar": "كحلي",
+     "hex": "#1B2A4A"
+    },
+    {
+     "name_ar": "أسود",
+     "hex": "#141414"
+    }
+   ],
+   "badge": "offer",
+   "rating": 4.9,
+   "ratingCount": 33,
+   "stock": 7,
+   "images": [
+    "assets/products/pk-s-01-0.svg",
+    "assets/products/pk-s-01-1.svg",
+    "assets/products/pk-s-01-2.svg"
+   ]
+  },
+  {
+   "id": "pk-s-02",
+   "name_ar": "طقم خروج بنات فخم",
+   "name_en": "Girls Luxury Outfit Set",
+   "cat": "sets",
+   "price": 1499,
+   "oldPrice": null,
+   "sizes": [
+    "4-5",
+    "6-7",
+    "8-9",
+    "10-11"
+   ],
+   "colors": [
+    {
+     "name_ar": "أسود",
+     "hex": "#141414"
+    },
+    {
+     "name_ar": "ذهبي",
+     "hex": "#C9A227"
+    }
+   ],
+   "badge": "best",
+   "rating": 5.0,
+   "ratingCount": 19,
+   "stock": 6,
+   "images": [
+    "assets/products/pk-s-02-0.svg",
+    "assets/products/pk-s-02-1.svg",
+    "assets/products/pk-s-02-2.svg"
+   ]
+  },
+  {
+   "id": "pk-s-03",
+   "name_ar": "طقم خروج رضع",
+   "name_en": "Baby Coming-Home Set",
+   "cat": "sets",
+   "price": 1099,
+   "oldPrice": null,
+   "sizes": [
+    "0-3",
+    "3-6",
+    "6-9"
+   ],
+   "colors": [
+    {
+     "name_ar": "كريمي",
+     "hex": "#F3E9D2"
+    },
+    {
+     "name_ar": "أبيض",
+     "hex": "#FFFFFF"
+    }
+   ],
+   "badge": "new",
+   "rating": 4.8,
+   "ratingCount": 7,
+   "stock": 11,
+   "images": [
+    "assets/products/pk-s-03-0.svg",
+    "assets/products/pk-s-03-1.svg",
+    "assets/products/pk-s-03-2.svg"
+   ]
+  },
+  {
+   "id": "pk-h-01",
+   "name_ar": "طقم منزلي أولاد قطن",
+   "name_en": "Boys Cotton Home Set",
+   "cat": "home",
+   "price": 499,
+   "oldPrice": 620,
+   "sizes": [
+    "2-3",
+    "4-5",
+    "6-7",
+    "8-9"
+   ],
+   "colors": [
+    {
+     "name_ar": "كريمي",
+     "hex": "#F3E9D2"
+    },
+    {
+     "name_ar": "كحلي",
+     "hex": "#1B2A4A"
+    }
+   ],
+   "badge": "offer",
+   "rating": 4.5,
+   "ratingCount": 15,
+   "stock": 26,
+   "images": [
+    "assets/products/pk-h-01-0.svg",
+    "assets/products/pk-h-01-1.svg",
+    "assets/products/pk-h-01-2.svg"
+   ]
+  },
+  {
+   "id": "pk-h-02",
+   "name_ar": "روب حمام أطفال",
+   "name_en": "Kids Bath Robe",
+   "cat": "home",
+   "price": 699,
+   "oldPrice": null,
+   "sizes": [
+    "2-3",
+    "4-5",
+    "6-7"
+   ],
+   "colors": [
+    {
+     "name_ar": "أبيض",
+     "hex": "#FFFFFF"
+    },
+    {
+     "name_ar": "كريمي",
+     "hex": "#F3E9D2"
+    }
+   ],
+   "badge": "new",
+   "rating": 4.7,
+   "ratingCount": 6,
+   "stock": 13,
+   "images": [
+    "assets/products/pk-h-02-0.svg",
+    "assets/products/pk-h-02-1.svg",
+    "assets/products/pk-h-02-2.svg"
+   ]
+  },
+  {
+   "id": "pk-p-01",
+   "name_ar": "بيجامة أولاد باندا",
+   "name_en": "Boys Panda Pyjama",
+   "cat": "pajamas",
+   "price": 459,
+   "oldPrice": 560,
+   "sizes": [
+    "2-3",
+    "4-5",
+    "6-7",
+    "8-9"
+   ],
+   "colors": [
+    {
+     "name_ar": "كحلي",
+     "hex": "#1B2A4A"
+    },
+    {
+     "name_ar": "أسود",
+     "hex": "#141414"
+    }
+   ],
+   "badge": "offer",
+   "rating": 4.8,
+   "ratingCount": 24,
+   "stock": 20,
+   "images": [
+    "assets/products/pk-p-01-0.svg",
+    "assets/products/pk-p-01-1.svg",
+    "assets/products/pk-p-01-2.svg"
+   ]
+  },
+  {
+   "id": "pk-p-02",
+   "name_ar": "بيجامة بنات ساتان",
+   "name_en": "Girls Satin Pyjama",
+   "cat": "pajamas",
+   "price": 649,
+   "oldPrice": null,
+   "sizes": [
+    "4-5",
+    "6-7",
+    "8-9"
+   ],
+   "colors": [
+    {
+     "name_ar": "أسود",
+     "hex": "#141414"
+    },
+    {
+     "name_ar": "ذهبي",
+     "hex": "#C9A227"
+    }
+   ],
+   "badge": "best",
+   "rating": 4.9,
+   "ratingCount": 17,
+   "stock": 14,
+   "images": [
+    "assets/products/pk-p-02-0.svg",
+    "assets/products/pk-p-02-1.svg",
+    "assets/products/pk-p-02-2.svg"
+   ]
+  },
+  {
+   "id": "pk-p-03",
+   "name_ar": "بيجامة رضع بقدم",
+   "name_en": "Baby Footed Pyjama",
+   "cat": "pajamas",
+   "price": 399,
+   "oldPrice": 470,
+   "sizes": [
+    "0-3",
+    "3-6",
+    "6-9"
+   ],
+   "colors": [
+    {
+     "name_ar": "كريمي",
+     "hex": "#F3E9D2"
+    },
+    {
+     "name_ar": "أبيض",
+     "hex": "#FFFFFF"
+    }
+   ],
+   "badge": "offer",
+   "rating": 4.6,
+   "ratingCount": 10,
+   "stock": 28,
+   "images": [
+    "assets/products/pk-p-03-0.svg",
+    "assets/products/pk-p-03-1.svg",
+    "assets/products/pk-p-03-2.svg"
+   ]
+  },
+  {
+   "id": "pk-sh-01",
+   "name_ar": "سنيكرز أطفال أبيض",
+   "name_en": "Kids White Sneakers",
+   "cat": "shoes",
+   "price": 849,
+   "oldPrice": 999,
+   "sizes": [
+    "24",
+    "26",
+    "28",
+    "30",
+    "32"
+   ],
+   "colors": [
+    {
+     "name_ar": "أبيض",
+     "hex": "#FFFFFF"
+    },
+    {
+     "name_ar": "أسود",
+     "hex": "#141414"
+    }
+   ],
+   "badge": "offer",
+   "rating": 4.7,
+   "ratingCount": 21,
+   "stock": 15,
+   "images": [
+    "assets/products/pk-sh-01-0.svg",
+    "assets/products/pk-sh-01-1.svg",
+    "assets/products/pk-sh-01-2.svg"
+   ]
+  },
+  {
+   "id": "pk-sh-02",
+   "name_ar": "حذاء بنات ذهبي",
+   "name_en": "Girls Gold Flats",
+   "cat": "shoes",
+   "price": 749,
+   "oldPrice": null,
+   "sizes": [
+    "24",
+    "26",
+    "28",
+    "30"
+   ],
+   "colors": [
+    {
+     "name_ar": "ذهبي",
+     "hex": "#C9A227"
+    }
+   ],
+   "badge": "new",
+   "rating": 4.8,
+   "ratingCount": 9,
+   "stock": 12,
+   "images": [
+    "assets/products/pk-sh-02-0.svg",
+    "assets/products/pk-sh-02-1.svg",
+    "assets/products/pk-sh-02-2.svg"
+   ]
+  },
+  {
+   "id": "pk-ac-01",
+   "name_ar": "كاب باندا أطفال",
+   "name_en": "Kids Panda Cap",
+   "cat": "accessories",
+   "price": 249,
+   "oldPrice": 320,
+   "sizes": [
+    "مقاس واحد"
+   ],
+   "colors": [
+    {
+     "name_ar": "أسود",
+     "hex": "#141414"
+    },
+    {
+     "name_ar": "كريمي",
+     "hex": "#F3E9D2"
+    }
+   ],
+   "badge": "offer",
+   "rating": 4.6,
+   "ratingCount": 13,
+   "stock": 35,
+   "images": [
+    "assets/products/pk-ac-01-0.svg",
+    "assets/products/pk-ac-01-1.svg",
+    "assets/products/pk-ac-01-2.svg"
+   ]
+  },
+  {
+   "id": "pk-ac-02",
+   "name_ar": "جوارب باندا 3 أزواج",
+   "name_en": "Panda Socks 3-Pack",
+   "cat": "accessories",
+   "price": 199,
+   "oldPrice": null,
+   "sizes": [
+    "2-3",
+    "4-5",
+    "6-7"
+   ],
+   "colors": [
+    {
+     "name_ar": "كريمي",
+     "hex": "#F3E9D2"
+    },
+    {
+     "name_ar": "أسود",
+     "hex": "#141414"
+    }
+   ],
+   "badge": "new",
+   "rating": 4.5,
+   "ratingCount": 8,
+   "stock": 45,
+   "images": [
+    "assets/products/pk-ac-02-0.svg",
+    "assets/products/pk-ac-02-1.svg",
+    "assets/products/pk-ac-02-2.svg"
+   ]
+  }
+ ],
+ "settings": {
+  "id": "main",
+  "store_ar": "باندا لملابس الأطفال",
+  "store_en": "Panda Kids Wear",
+  "tagline_ar": "أناقتهم تبدأ من هنا 🐼",
+  "tagline_en": "Their style starts here 🐼",
+  "whatsapp": "",
+  "phone": "",
+  "email": "",
+  "shipping": 60,
+  "freeOver": 1500,
+  "currency": "EGP",
+  "announce_ar": "توصيل لكل المحافظات — الدفع عند الاستلام متاح",
+  "announce_en": "Delivery to all governorates — cash on delivery available"
+ }
+}

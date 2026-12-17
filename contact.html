@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>اتصل بنا | Panda Kids Wear</title>
+<meta name="description" content="تواصل مع باندا لملابس الأطفال على واتساب للاستفسار عن المقاسات والطلبات والشحن.">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="contact">
+<div id="app-header"></div>
+<section class="page-head"><div class="wrap"><div class="crumbs"><a href="index.html">الرئيسية</a> / اتصل بنا</div><h1 style="font-size:clamp(24px,3vw,34px)">اتصل بنا</h1></div></section>
+<section class="sec"><div class="wrap" style="display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start">
+  <div class="panel">
+    <h3 style="margin-top:0">ابعتلنا على واتساب</h3>
+    <p class="muted" style="font-size:13.5px">أسرع طريقة للرد: اكتبلنا اسم المنتج ومقاس الطفل، وهنساعدك تختار.</p>
+    <div class="field"><label>اسمك</label><input id="c_name"></div>
+    <div class="field"><label>رسالتك</label><textarea id="c_msg" rows="4" placeholder="عايز أستفسر عن..."></textarea></div>
+    <button class="btn btn-gold" id="c_btn" style="width:100%">إرسال على واتساب</button>
+    <div id="c_note" class="muted" style="font-size:12.5px;margin-top:10px"></div>
+  </div>
+  <div class="panel">
+    <h3 style="margin-top:0">بيانات المتجر</h3>
+    <div style="display:grid;gap:12px;font-size:14px">
+      <div>🕘 <b>مواعيد الرد:</b> كل يوم من 10 ص إلى 10 م</div>
+      <div>🚚 <b>الشحن:</b> 2–5 أيام عمل لكل المحافظات</div>
+      <div>💵 <b>الدفع:</b> عند الاستلام أو فودافون كاش</div>
+      <div>🔄 <b>الاسترجاع:</b> خلال 14 يوم بشرط عدم الاستخدام</div>
+    </div>
+    <p class="muted" style="font-size:12.5px;margin-top:14px">لو محتاج مساعدة في طلب موجود، اكتب رقم الطلب (PKW-XXXXXXXX) في رسالتك.</p>
+  </div>
+</div></section>
+<div id="app-footer"></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="js/core.js"></script>
+<script>
+document.getElementById("c_btn").onclick = () => {
+  const name = document.getElementById("c_name").value.trim();
+  const msg = document.getElementById("c_msg").value.trim();
+  const link = PKW.waLink((name ? "الاسم: " + name + "\n" : "") + msg);
+  if (!link) { document.getElementById("c_note").textContent = "رقم واتساب المتجر هيتضاف قريب — تقدر تراسلنا من صفحة المنتج."; return; }
+  window.open(link, "_blank");
+};
+PKW.boot("contact.html");
+</script>
+</body>
+</html>
