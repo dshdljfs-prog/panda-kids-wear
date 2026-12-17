@@ -223,7 +223,7 @@ footer.site a:hover{color:var(--gold2)}
   .announce{font-size:11px;padding:6px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .hero{padding-top:0}
   .hero-grid{padding-block:18px 30px;gap:6px}
-  .hero-art img{max-width:270px}
+  .hero-art img{max-width:300px}
   .hero-art .float-card{display:none}
   .hero-stats{gap:16px;margin-top:20px}
   .hero-stats b{font-size:18px}
@@ -257,7 +257,7 @@ footer.site a:hover{color:var(--gold2)}
   .wrap > div[style*="grid-template-columns:1.05fr"]{grid-template-columns:1fr!important}
   #revGrid,.grid[style*="repeat(3"]{grid-template-columns:1fr!important}
   #favs .grid{grid-template-columns:1fr 1fr!important}
-  .hero-art img{max-width:200px}
+  .hero-art img{max-width:300px}
   .hero-grid{padding-block:6px 22px}
   #main{gap:18px!important}
   #main h1{font-size:23px}
