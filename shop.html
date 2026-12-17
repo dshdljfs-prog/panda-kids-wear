@@ -52,7 +52,7 @@ function syncURL(push) {
   ["cat", "badge", "q", "size", "color", "price"].forEach((k) => put(k, state[k]));
   q.set("sort", state.sort);
   const next = u.pathname + "?" + q.toString();
-  if (push) history.pushState({ shop: state }, "", next); else history.replaceState({ shop: state }, "", next);
+  if (push) location.href = next; else history.replaceState({ shop: state }, "", next);
 }
 function fromURL() {
   const p = new URLSearchParams(location.search);
