@@ -360,7 +360,7 @@ const PKW = (() => {
   }
 
   return { S, t, nm, money, esc, stars, boot, bootShell, loadCatalog, header, footer, paint, setLang, toast,
-    card, bindCards, product, addToCart, setQty, removeLine, cartLines, cartTotals, cartCount, saveCart,
+    productUrl, altText, card, bindCards, product, addToCart, setQty, removeLine, cartLines, cartTotals, cartCount, saveCart,
     favs: () => S.favs, toggleFav, createOrder, trackOrder, myOrders, getCoupon, getReviews, addReview,
     onAuth, signIn, signUp, signInGoogle, signOut, saveProfile, getProfile, isAdmin, waLink, govs, catName, db, auth };
 })();
