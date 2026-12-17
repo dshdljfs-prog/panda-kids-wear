@@ -280,3 +280,16 @@ footer.site a:hover{color:var(--gold2)}
 @media(max-width:480px){
   .hero-art img{max-width:300px}
 }
+
+/* ---------- welcome panda ---------- */
+.panda-hello{position:fixed;bottom:calc(84px + env(safe-area-inset-bottom));inset-inline-start:14px;z-index:60;display:flex;align-items:flex-end;gap:8px;max-width:min(300px,78vw);animation:phIn .45s ease both}
+@keyframes phIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.panda-hello.hide{display:none}
+.panda-hello .ph-panda{width:64px;height:64px;border-radius:50%;border:2px solid var(--gold);background:#0b0b0b;display:grid;place-items:center;cursor:pointer;flex:0 0 auto;box-shadow:0 10px 24px rgba(11,11,11,.28)}
+.panda-hello .ph-panda img{width:42px;height:42px}
+.panda-hello .ph-bubble{position:relative;background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 14px 10px;box-shadow:0 12px 30px rgba(11,11,11,.12)}
+.panda-hello .ph-bubble:after{content:"";position:absolute;bottom:14px;inset-inline-start:-7px;width:12px;height:12px;background:#fff;border-inline-start:1px solid var(--line);border-bottom:1px solid var(--line);transform:rotate(45deg)}
+.panda-hello p{margin:0 18px 8px 0;font-size:13.5px;font-weight:700;line-height:1.5}
+.panda-hello .ph-x{position:absolute;top:4px;inset-inline-end:6px;border:0;background:transparent;font-size:18px;line-height:1;color:var(--muted);cursor:pointer;padding:4px}
+.panda-hello .ph-play{border:1px solid var(--gold);background:var(--gold);color:#0b0b0b;font-weight:800;font-size:12.5px;padding:7px 12px;border-radius:999px;cursor:pointer;font-family:inherit}
+@media(max-width:760px){.panda-hello{bottom:calc(76px + env(safe-area-inset-bottom));inset-inline-start:10px;gap:6px}.panda-hello .ph-panda{width:56px;height:56px}.panda-hello .ph-panda img{width:36px;height:36px}.panda-hello p{font-size:12.5px}}

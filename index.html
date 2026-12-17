@@ -24,7 +24,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Playfair+Display:wght@600;700&family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=9">
+<link rel="stylesheet" href="css/style.css?v=10">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"Store","name":"Panda Kids Wear","alternateName":"باندا لملابس الأطفال","description":"متجر ملابس أطفال فخم في مصر","image":"assets/photos/hero.jpg?v=3","priceRange":"EGP 149 - 1499","currenciesAccepted":"EGP","paymentAccepted":"Cash on delivery, Vodafone Cash"}
 </script>
@@ -125,6 +125,16 @@
   <div class="grid" style="grid-template-columns:repeat(3,1fr)" id="revGrid"></div>
  </div>
 </section>
+
+
+<div id="pandaHello" class="panda-hello hide" aria-live="polite">
+  <button class="ph-panda" id="phPanda" type="button" aria-label="باندا كيدز وير"><img src="assets/logo.svg" alt="باندا كيدز وير"></button>
+  <div class="ph-bubble">
+    <button class="ph-x" id="phX" type="button" aria-label="إغلاق">×</button>
+    <p id="phText">مرحبًا بيك في باندا!</p>
+    <button class="ph-play" id="phPlay" type="button">استمع للترحيب</button>
+  </div>
+</div>
 
 <div id="app-footer"></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>

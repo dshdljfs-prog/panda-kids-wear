@@ -43,3 +43,48 @@ window.pagePaint = function () {
  PKW.bindCards(document);
 };
 PKW.boot("index.html");
+
+/* ---------- welcome panda (once per visitor) ---------- */
+(function () {
+  var KEY = "pkw_welcome_v1";
+  var el = document.getElementById("pandaHello");
+  if (!el) return;
+  try { if (localStorage.getItem(KEY)) return; } catch (e) {}
+  var isAr = function () { return (PKW.S && PKW.S.lang ? PKW.S.lang : "ar") === "ar"; };
+  var txt = document.getElementById("phText");
+  var btn = document.getElementById("phPlay");
+  var audio = null;
+  function paintText() {
+    if (txt) txt.textContent = isAr() ? "مرحبًا بيك في باندا! أناقتهم تبدأ من هنا." : "Welcome to Panda Kids Wear! Their style starts here.";
+    if (btn) btn.textContent = isAr() ? "استمع للترحيب" : "Play welcome";
+  }
+  function play() {
+    try {
+      if (!audio) {
+        audio = new Audio("assets/audio/welcome-" + (isAr() ? "ar" : "en") + ".mp3");
+        audio.preload = "auto";
+      }
+      audio.currentTime = 0;
+      var pr = audio.play();
+      if (pr && pr.catch) pr.catch(function () {});
+    } catch (e) {}
+  }
+  paintText();
+  setTimeout(function () { el.classList.remove("hide"); paintText(); }, 900);
+  var pd = document.getElementById("phPanda");
+  if (pd) pd.onclick = play;
+  if (btn) btn.onclick = play;
+  var x = document.getElementById("phX");
+  if (x) x.onclick = function () { el.classList.add("hide"); try { localStorage.setItem(KEY, "1"); } catch (e) {} };
+  // autoplay only after a real user gesture
+  var started = false;
+  var kick = function () {
+    if (started) return; started = true;
+    document.removeEventListener("pointerdown", kick);
+    document.removeEventListener("scroll", kick);
+    play();
+  };
+  document.addEventListener("pointerdown", kick, { once: true, passive: true });
+  document.addEventListener("scroll", kick, { once: true, passive: true });
+  window.__pkwWelcome = { play: play, hide: function () { el.classList.add("hide"); } };
+})();
