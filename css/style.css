@@ -77,7 +77,7 @@ nav.main a.active:after{content:"";position:absolute;inset-inline:0;bottom:0;hei
 .hero-stats span{font-size:12.5px;color:var(--muted)}
 .hero-art{position:relative}
 .hero-art .glow{position:absolute;inset:8% 6%;background:radial-gradient(circle,rgba(201,162,39,.28),transparent 68%);filter:blur(12px)}
-.hero-art img{position:relative;width:100%;height:auto;max-width:440px;margin-inline:auto;filter:drop-shadow(0 30px 40px rgba(11,11,11,.16))}
+.hero-art img{position:relative;width:100%;height:auto;max-width:440px;margin-inline:auto;border-radius:24px;box-shadow:0 26px 50px rgba(11,11,11,.16)}
 .float-card{position:absolute;background:#fff;border-radius:14px;box-shadow:var(--shadow);padding:10px 14px;font-size:12.5px;font-weight:800;display:flex;align-items:center;gap:8px}
 .float-card.f1{top:12%;inset-inline-start:-6px}
 .float-card.f2{bottom:14%;inset-inline-end:-4px}
