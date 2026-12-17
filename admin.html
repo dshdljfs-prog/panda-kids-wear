@@ -33,12 +33,12 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="js/core.js"></script>
+<script src="js/core.js?v=3"></script>
 <script>
 /* لوحة التحكم: مفيش أي بيانات بتتحمّل قبل تسجيل دخول صاحب المتجر + كلمة سر اللوحة.
    الحماية الحقيقية في قواعد Firestore: كل الكولكشنز الإدارية مقفولة على الأدمن بس. */
 const DB = PKW.db;
-let tab = "overview", unlocked = false;
+let tab = (location.hash || "#overview").slice(1) || "overview", unlocked = false;
 
 async function sha(t) {
   const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t));
@@ -128,7 +128,7 @@ function shell() {
     </aside>
     <div id="pane"><div class="panel">جاري تحميل بيانات المتجر…</div></div>
   </div>`;
-  document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { tab = b.dataset.tab; shell(); });
+  document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { tab = b.dataset.tab; history.replaceState(null, "", "#" + tab); shell(); });
   document.getElementById("out").onclick = () => { sessionStorage.removeItem("pkw_panel"); PKW.signOut(); };
   PKW.loadCatalog(true).then(() => paintPane()).catch((e) => {
     document.getElementById("pane").innerHTML = `<div class="panel">تعذر تحميل البيانات: ${PKW.esc(e.message)}</div>`;

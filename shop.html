@@ -41,10 +41,26 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="js/core.js"></script>
+<script src="js/core.js?v=3"></script>
 <script>
 const params = new URLSearchParams(location.search);
-let state = { cat: params.get("cat") || "", badge: params.get("badge") || "", q: params.get("q") || "", sort: params.get("sort") || "new", size: "", color: "", price: "" };
+let state = { cat: params.get("cat") || "", badge: params.get("badge") || "", q: params.get("q") || "",
+  sort: params.get("sort") || "new", size: params.get("size") || "", color: params.get("color") || "", price: params.get("price") || "" };
+function syncURL(push) {
+  const u = new URL(location.href), q = u.searchParams;
+  const put = (k, v) => { if (v) q.set(k, v); else q.delete(k); };
+  ["cat", "badge", "q", "size", "color", "price"].forEach((k) => put(k, state[k]));
+  q.set("sort", state.sort);
+  const next = u.pathname + "?" + q.toString();
+  if (push) history.pushState({ shop: state }, "", next); else history.replaceState({ shop: state }, "", next);
+}
+function fromURL() {
+  const p = new URLSearchParams(location.search);
+  state = { cat: p.get("cat") || "", badge: p.get("badge") || "", q: p.get("q") || "",
+    sort: p.get("sort") || "new", size: p.get("size") || "", color: p.get("color") || "", price: p.get("price") || "" };
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  set("q", state.q); set("sort", state.sort); set("sizeF", state.size); set("colorF", state.color); set("priceF", state.price);
+}
 function render() {
   const S = PKW.S;
   document.getElementById("catChips").innerHTML =
@@ -68,7 +84,7 @@ function render() {
   const ct = S.cats.find((c) => c.id === state.cat);
   document.getElementById("shopTitle").textContent = ct ? PKW.nm(ct, "name") : PKW.t("shop");
   PKW.bindCards(document);
-  document.querySelectorAll("[data-cat]").forEach((b) => b.onclick = () => { state.cat = b.dataset.cat; render(); });
+  document.querySelectorAll("[data-cat]").forEach((b) => b.onclick = () => { state.cat = b.dataset.cat; syncURL(true); render(); });
 }
 function fillFilters() {
   const sizes = new Set(), colors = new Map();
@@ -78,14 +94,26 @@ function fillFilters() {
   const cf = document.getElementById("colorF");
   cf.innerHTML = `<option value="">${PKW.S.lang === "ar" ? "كل الألوان" : "All colours"}</option>` + [...colors.keys()].map((k) => `<option value="${k}">${k}</option>`).join("");
 }
-window.pagePaint = function () { if (!PKW.S.products.length) return; fillFilters(); render(); };
+window.pagePaint = function () { if (!PKW.S.products.length) return; fillFilters(); fromURL(); render(); };
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+window.addEventListener("popstate", () => { fromURL(); render(); });
+document.addEventListener("click", (e) => {
+  const a = e.target.closest('a[href*="product.html"]');
+  if (a) sessionStorage.setItem("pkw_shop_scroll", JSON.stringify({ y: window.scrollY, url: location.search }));
+});
+setTimeout(() => {
+  try {
+    const st = JSON.parse(sessionStorage.getItem("pkw_shop_scroll") || "null");
+    if (st && st.url === location.search && document.referrer.includes("product.html")) window.scrollTo(0, st.y);
+  } catch (e) {}
+}, 800);
 document.getElementById("q").value = state.q;
-document.getElementById("q").oninput = (e) => { state.q = e.target.value; render(); };
+let qT; document.getElementById("q").oninput = (e) => { state.q = e.target.value; render(); clearTimeout(qT); qT = setTimeout(() => syncURL(false), 400); };
 document.getElementById("sort").value = state.sort;
-document.getElementById("sort").onchange = (e) => { state.sort = e.target.value; render(); };
-document.getElementById("sizeF").onchange = (e) => { state.size = e.target.value; render(); };
-document.getElementById("colorF").onchange = (e) => { state.color = e.target.value; render(); };
-document.getElementById("priceF").onchange = (e) => { state.price = e.target.value; render(); };
+document.getElementById("sort").onchange = (e) => { state.sort = e.target.value; syncURL(true); render(); };
+document.getElementById("sizeF").onchange = (e) => { state.size = e.target.value; syncURL(true); render(); };
+document.getElementById("colorF").onchange = (e) => { state.color = e.target.value; syncURL(true); render(); };
+document.getElementById("priceF").onchange = (e) => { state.price = e.target.value; syncURL(true); render(); };
 PKW.boot("shop.html");
 </script>
 </body>
