@@ -37,7 +37,15 @@ function render() {
     </div>
     <p class="muted" style="font-size:14.5px">${PKW.esc(PKW.nm(p, "desc") || (PKW.S.lang === "ar" ? "خامة قطنية مريحة، مقاسات دقيقة، وتشطيب ناعم على جلد الطفل." : "Soft cotton fabric, true-to-size fit and a gentle finish on kids' skin."))}</p>
     <div class="field" style="margin-top:18px"><label>${PKW.t("size")}</label>
-      <div class="sizes">${(p.sizes || []).map((s) => `<button class="size-opt ${s === sel.size ? "on" : ""}" data-size="${PKW.esc(s)}">${PKW.esc(s)}</button>`).join("")}</div></div>
+      <div class="sizes">${(p.sizes || []).map((s) => `<button class="size-opt ${s === sel.size ? "on" : ""}" data-size="${PKW.esc(s)}">${PKW.esc(s)}</button>`).join("")}</div>
+      <details style="margin-top:10px">
+        <summary style="cursor:pointer;font-size:13px;font-weight:800;color:var(--gold3)">${PKW.S.lang === "ar" ? "دليل المقاسات" : "Size guide"}</summary>
+        <div class="muted" style="font-size:13px;line-height:1.9;margin-top:8px">
+          ${PKW.S.lang === "ar"
+            ? "المقاسات مكتوبة بالسن التقريبي للطفل (مثال: 3-6 يعني من 3 لـ6 شهور). لو الطفل بين مقاسين، اختار المقاس الأكبر عشان يكفيه مدة أطول. القياسات بالسنتيمتر لكل مقاس بتتحدد من مصدر المنتج، ولو محتاج مساعدة في اختيار المقاس كلّمنا."
+            : "Sizes are given as the child's approximate age (e.g. 3-6 means 3 to 6 months). If the child is between two sizes, take the larger one so it lasts longer. Centimetre measurements per size come from the product supplier; contact us if you need help choosing."}
+        </div>
+      </details></div>
     <div class="field"><label>${PKW.t("color")}</label>
       <div class="colors">${(p.colors || []).map((c) => `<button class="color-opt ${c.name_ar === sel.color ? "on" : ""}" data-color="${PKW.esc(c.name_ar)}"><i style="background:${PKW.esc(c.hex)}"></i>${PKW.esc(c.name_ar)}</button>`).join("")}</div></div>
     <div style="display:flex;align-items:center;gap:14px;margin:18px 0">
