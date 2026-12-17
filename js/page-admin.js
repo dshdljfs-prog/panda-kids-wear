@@ -232,7 +232,7 @@ function productForm(p) {
     <div class="row2"><div class="field"><label>الاسم عربي</label><input id="p_ar" value="${PKW.esc(v.name_ar||"")}"></div>
     <div class="field"><label>Name (EN)</label><input id="p_en" value="${PKW.esc(v.name_en||"")}"></div></div>
     <div class="row2"><div class="field"><label>القسم</label><select id="p_cat">${PKW.S.cats.map((c)=>`<option value="${c.id}" ${v.cat===c.id?"selected":""}>${PKW.esc(PKW.nm(c,"name"))}</option>`).join("")}</select></div>
-    <div class="field"><label>شارة</label><select id="p_badge">${[["","بدون"],["new","جديد"],["best","الأكثر مبيعاً"],["offer","عرض"]].map(([k,l])=>`<option value="${k}" ${v.badge===k?"selected":""}>${l}</option>`).join("")}</select></div></div>
+    <div class="field"><label>شارة</label><select id="p_badge">${[["","بدون"],["new","جديد"],["offer","عرض"]].map(([k,l])=>`<option value="${k}" ${v.badge===k?"selected":""}>${l}</option>`).join("")}</select></div></div>
     <div class="row2"><div class="field"><label>السعر</label><input id="p_price" type="number" value="${Number(v.price||0)}"></div>
     <div class="field"><label>السعر قبل الخصم</label><input id="p_old" type="number" value="${Number(v.oldPrice||0)}"></div></div>
     <div class="row2"><div class="field"><label>المخزون</label><input id="p_stock" type="number" value="${Number(v.stock||0)}"></div>
@@ -270,7 +270,6 @@ function productForm(p) {
       colors: document.getElementById("p_colors").value.split(",").map((s)=>s.trim()).filter(Boolean).map((s)=>{const [n,h]=s.split(":");return {name_ar:n,hex:h||"#111"};}),
       images: document.getElementById("p_imgs").value.split(",").map((s)=>s.trim()).filter(Boolean),
       desc_ar: document.getElementById("p_dar").value, desc_en: document.getElementById("p_den").value,
-      rating: p?(p.rating||5):5, ratingCount: p?(p.ratingCount||0):0,
       createdAt: p?(p.createdAt||Date.now()):Date.now()
     };
     if (!doc.name_ar) return PKW.toast("اكتب اسم المنتج");

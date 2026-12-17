@@ -33,7 +33,6 @@ function render() {
   <div>
     <span class="cat-lbl muted" style="font-size:12px">${PKW.esc(PKW.catName(p.cat))}</span>
     <h1 style="font-size:clamp(22px,3vw,32px);margin:6px 0">${PKW.esc(PKW.nm(p, "name"))}</h1>
-    <div class="stars" style="font-size:15px">${PKW.stars(p.rating)} <span class="muted" style="font-size:12px">${Number(p.rating || 0).toFixed(1)} (${p.ratingCount || 0})</span></div>
     <div style="display:flex;align-items:baseline;gap:12px;margin:16px 0">
       <b style="font-size:28px">${PKW.money(p.price)}</b>
       ${off ? `<s class="muted">${PKW.money(p.oldPrice)}</s><span class="status done">${Math.round((1 - p.price / p.oldPrice) * 100)}% ${PKW.S.lang === "ar" ? "خصم" : "OFF"}</span>` : ""}
