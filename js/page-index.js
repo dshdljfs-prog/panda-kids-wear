@@ -30,7 +30,6 @@ window.pagePaint = function () {
  const grid = (el, list) => { document.getElementById(el).innerHTML = list.slice(0, 4).map(PKW.card).join(""); };
  grid("newGrid", S.products.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
  grid("bestGrid", S.products.filter((p) => p.badge === "best").concat(S.products).slice(0, 4));
- grid("offersGrid", S.products.filter((p) => p.oldPrice && p.oldPrice > p.price).slice(0, 4));
  PKW.bindCards(document);
 };
 PKW.boot("index.html");

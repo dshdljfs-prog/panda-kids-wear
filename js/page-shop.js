@@ -26,7 +26,6 @@ function render() {
     S.cats.map((c) => `<button class="chip ${state.cat === c.id ? "on" : ""}" data-cat="${c.id}">${PKW.esc(PKW.nm(c, "name"))}</button>`).join("");
   let list = S.products.slice();
   if (state.cat) list = list.filter((p) => p.cat === state.cat);
-  if (state.badge === "offer") list = list.filter((p) => p.oldPrice && p.oldPrice > p.price);
   if (state.badge === "new") list = list.filter((p) => p.badge === "new");
   if (state.q) { const q = state.q.toLowerCase(); list = list.filter((p) => (PKW.nm(p, "name") + " " + (p.name_ar || "") + " " + (p.name_en || "")).toLowerCase().includes(q)); }
   if (state.size) list = list.filter((p) => (p.sizes || []).includes(state.size));

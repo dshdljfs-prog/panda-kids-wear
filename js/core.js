@@ -301,10 +301,7 @@ const PKW = (() => {
     return ((p.name_ar || "") + " — " + (p.name_en || "")).trim();
   }
   function card(p) {
-    const off = p.oldPrice && Number(p.oldPrice) > Number(p.price);
-    const tag = p.badge === "offer" && off ? `<span class="tag offer">-${Math.round((1 - p.price / p.oldPrice) * 100)}%</span>`
-      : p.badge === "new" ? `<span class="tag new">${S.lang === "ar" ? "جديد" : "NEW"}</span>`
-      : "";
+    const tag = p.badge === "new" ? `<span class="tag new">${S.lang === "ar" ? "جديد" : "NEW"}</span>` : "";
     const isFav = S.favs.includes(p.id);
     return `<article class="card">
       <a class="thumb" href="${productUrl(p)}">${tag}
@@ -313,7 +310,7 @@ const PKW = (() => {
       <div class="body">
         <span class="cat-lbl">${esc(catName(p.cat))}</span>
         <h3><a href="${productUrl(p)}">${esc(nm(p, "name"))}</a></h3>
-        <div class="price"><b>${money(p.price)}</b>${off ? `<s>${money(p.oldPrice)}</s>` : ""}</div>
+        <div class="price"><b>${money(p.price)}</b></div>
         <button class="add" data-add="${esc(p.id)}">${t("add")}</button>
       </div></article>`;
   }

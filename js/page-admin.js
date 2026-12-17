@@ -227,14 +227,14 @@ async function paintPane() {
 }
 function productForm(p) {
   const el = document.getElementById("editor");
-  const v = p || { name_ar:"", name_en:"", cat:(PKW.S.cats[0]||{}).id||"", price:0, oldPrice:0, stock:0, sizes:[], colors:[], images:[], badge:"", desc_ar:"", desc_en:"" };
+  const v = p || { name_ar:"", name_en:"", cat:(PKW.S.cats[0]||{}).id||"", price:0, stock:0, sizes:[], colors:[], images:[], badge:"", desc_ar:"", desc_en:"" };
   el.innerHTML = `<div class="panel"><h3 style="margin-top:0;font-size:16px">${p?"تعديل منتج":"منتج جديد"}</h3>
     <div class="row2"><div class="field"><label>الاسم عربي</label><input id="p_ar" value="${PKW.esc(v.name_ar||"")}"></div>
     <div class="field"><label>Name (EN)</label><input id="p_en" value="${PKW.esc(v.name_en||"")}"></div></div>
     <div class="row2"><div class="field"><label>القسم</label><select id="p_cat">${PKW.S.cats.map((c)=>`<option value="${c.id}" ${v.cat===c.id?"selected":""}>${PKW.esc(PKW.nm(c,"name"))}</option>`).join("")}</select></div>
-    <div class="field"><label>شارة</label><select id="p_badge">${[["","بدون"],["new","جديد"],["offer","عرض"]].map(([k,l])=>`<option value="${k}" ${v.badge===k?"selected":""}>${l}</option>`).join("")}</select></div></div>
+    <div class="field"><label>شارة</label><select id="p_badge">${[["","بدون"],["new","جديد"]].map(([k,l])=>`<option value="${k}" ${v.badge===k?"selected":""}>${l}</option>`).join("")}</select></div></div>
     <div class="row2"><div class="field"><label>السعر</label><input id="p_price" type="number" value="${Number(v.price||0)}"></div>
-    <div class="field"><label>السعر قبل الخصم</label><input id="p_old" type="number" value="${Number(v.oldPrice||0)}"></div></div>
+
     <div class="row2"><div class="field"><label>المخزون</label><input id="p_stock" type="number" value="${Number(v.stock||0)}"></div>
     <div class="field"><label>المقاسات (بفاصلة)</label><input id="p_sizes" value="${PKW.esc((v.sizes||[]).join(","))}"></div></div>
     <div class="field"><label>الألوان (اسم:كود بفاصلة)</label><input id="p_colors" value="${PKW.esc((v.colors||[]).map((c)=>c.name_ar+":"+c.hex).join(","))}"></div>
@@ -264,7 +264,7 @@ function productForm(p) {
     const doc = {
       name_ar: document.getElementById("p_ar").value.trim(), name_en: document.getElementById("p_en").value.trim(),
       cat: document.getElementById("p_cat").value, badge: document.getElementById("p_badge").value,
-      price: Number(document.getElementById("p_price").value||0), oldPrice: Number(document.getElementById("p_old").value||0)||null,
+      price: Number(document.getElementById("p_price").value||0),
       stock: Number(document.getElementById("p_stock").value||0),
       sizes: document.getElementById("p_sizes").value.split(",").map((s)=>s.trim()).filter(Boolean),
       colors: document.getElementById("p_colors").value.split(",").map((s)=>s.trim()).filter(Boolean).map((s)=>{const [n,h]=s.split(":");return {name_ar:n,hex:h||"#111"};}),

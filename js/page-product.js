@@ -20,7 +20,6 @@ function render() {
   if (!sel.color) sel.color = (p.colors || [])[0] ? p.colors[0].name_ar : "";
   document.getElementById("crumbs").innerHTML = `<a href="index.html">${PKW.t("home")}</a> / <a href="cat-${p.cat}.html">${PKW.esc(PKW.catName(p.cat))}</a> / <span>${PKW.esc(PKW.nm(p, "name"))}</span>`;
   const imgs = p.images || [];
-  const off = p.oldPrice && p.oldPrice > p.price;
   document.getElementById("main").innerHTML = `
   <div>
     <div style="background:#fff;border:1px solid var(--line);border-radius:20px;overflow:hidden">
@@ -35,7 +34,6 @@ function render() {
     <h1 style="font-size:clamp(22px,3vw,32px);margin:6px 0">${PKW.esc(PKW.nm(p, "name"))}</h1>
     <div style="display:flex;align-items:baseline;gap:12px;margin:16px 0">
       <b style="font-size:28px">${PKW.money(p.price)}</b>
-      ${off ? `<s class="muted">${PKW.money(p.oldPrice)}</s><span class="status done">${Math.round((1 - p.price / p.oldPrice) * 100)}% ${PKW.S.lang === "ar" ? "خصم" : "OFF"}</span>` : ""}
     </div>
     <p class="muted" style="font-size:14.5px">${PKW.esc(PKW.nm(p, "desc") || (PKW.S.lang === "ar" ? "خامة قطنية مريحة، مقاسات دقيقة، وتشطيب ناعم على جلد الطفل." : "Soft cotton fabric, true-to-size fit and a gentle finish on kids' skin."))}</p>
     <div class="field" style="margin-top:18px"><label>${PKW.t("size")}</label>
