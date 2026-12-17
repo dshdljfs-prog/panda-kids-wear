@@ -241,3 +241,21 @@ footer.site a:hover{color:var(--gold2)}
 }
 .skel{background:linear-gradient(90deg,#efe7d9,#f8f3ea,#efe7d9);background-size:200% 100%;animation:sh 1.3s infinite;border-radius:12px}
 @keyframes sh{0%{background-position:200% 0}100%{background-position:-200% 0}}
+
+/* ---- mobile: single-column page layouts (inline grids) ---- */
+@media(max-width:820px){
+  .hero-grid,#main,#cartWrap,#wrap,#revWrap,
+  .wrap > div[style*="grid-template-columns:1fr 1.5fr"],
+  .wrap > div[style*="grid-template-columns:1.3fr"],
+  .wrap > div[style*="grid-template-columns:1.4fr"],
+  .wrap > div[style*="grid-template-columns:1.6fr"],
+  .wrap > div[style*="grid-template-columns:1.2fr"],
+  .wrap > div[style*="grid-template-columns:1fr 1fr"],
+  .wrap > div[style*="grid-template-columns:1.05fr"]{grid-template-columns:1fr!important}
+  #revGrid,.grid[style*="repeat(3"]{grid-template-columns:1fr!important}
+  #favs .grid{grid-template-columns:1fr 1fr!important}
+  .hero-art img{max-width:200px}
+  .hero-grid{padding:6px 0 22px}
+  #main{gap:18px!important}
+  #main h1{font-size:23px}
+}
