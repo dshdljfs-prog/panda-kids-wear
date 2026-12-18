@@ -169,6 +169,62 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ---------- PANDA Smart Wardrobe: start (insert inside /documents) ----------
+    function wardrobeId(id) {
+      return id is string && id.matches('^[A-Za-z0-9_-]{1,80}$');
+    }
+    function wardrobeOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+    function ownWardrobeSaveId(key) {
+      return signedIn() && key.split('~').size() == 2 && key.split('~')[0] == request.auth.uid;
+    }
+    function liveWardrobePrice(id, price) {
+      let path = /databases/$(database)/documents/pkw_products/$(id);
+      return price is number && price >= 0 && price <= 100000 && exists(path)
+        && get(path).data.get('hidden', false) != true && get(path).data.price == price;
+    }
+    function validWardrobeSave(key) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['uid', 'productId', 'seenPrice', 'savedAt'])
+        && d.keys().hasAll(['uid', 'productId', 'seenPrice', 'savedAt'])
+        && wardrobeOwner(d.uid) && wardrobeId(d.productId)
+        && key == d.uid + '~' + d.productId && liveWardrobePrice(d.productId, d.seenPrice);
+    }
+    match /pkw_wardrobe_saves/{key} {
+      // Owner can load a save by its stable ID even if it does not exist yet.
+      // Admin access here is read-only for current totals. No private outfit access.
+      allow get: if ownWardrobeSaveId(key) || isAdmin();
+      allow list: if isAdmin() || wardrobeOwner(resource.data.uid);
+      allow create: if ownWardrobeSaveId(key) && validWardrobeSave(key)
+        && request.resource.data.savedAt == request.time;
+      allow update: if ownWardrobeSaveId(key) && validWardrobeSave(key)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenPrice'])
+        && request.resource.data.seenPrice < resource.data.seenPrice;
+      allow delete: if ownWardrobeSaveId(key);
+    }
+    function validWardrobePiece(items, i) {
+      return i >= items.size() || (items[i] is map
+        && items[i].keys().hasOnly(['productId', 'size']) && items[i].keys().hasAll(['productId', 'size'])
+        && wardrobeId(items[i].productId) && isStr(items[i].size, 0, 32));
+    }
+    function validWardrobeOutfit() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['title', 'items', 'updatedAt']) && d.keys().hasAll(['title', 'items', 'updatedAt'])
+        && isStr(d.title, 1, 60) && d.updatedAt == request.time
+        && d.items is list && d.items.size() >= 2 && d.items.size() <= 8
+        && validWardrobePiece(d.items, 0) && validWardrobePiece(d.items, 1)
+        && validWardrobePiece(d.items, 2) && validWardrobePiece(d.items, 3)
+        && validWardrobePiece(d.items, 4) && validWardrobePiece(d.items, 5)
+        && validWardrobePiece(d.items, 6) && validWardrobePiece(d.items, 7);
+    }
+    match /pkw_wardrobes/{account}/outfits/{slot} {
+      allow read: if wardrobeOwner(account);
+      allow create, update: if wardrobeOwner(account) && slot.matches('^(0|[1-9]|1[0-9])$') && validWardrobeOutfit();
+      allow delete: if wardrobeOwner(account);
+    }
+    // ---------- PANDA Smart Wardrobe: end ----------
+
     // ---------- everything else locked ----------
     match /{document=**} {
       allow read, write: if false;
