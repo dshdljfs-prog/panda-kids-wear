@@ -47,12 +47,15 @@
 
 ```bash
 cd worker/admin-bot
-npx wrangler deploy --var OWNER_TELEGRAM_ID:<id>
+npx wrangler deploy
 npx wrangler secret put BOT_TOKEN
 npx wrangler secret put FIREBASE_SERVICE_ACCOUNT
 npx wrangler secret put WEBHOOK_SECRET
-npx wrangler secret put BOT_CLAIM_CODE
 ```
+
+رقم المالك في `wrangler.toml` نفسه (`OWNER_TELEGRAM_ID = "8236923791"`)، فمفيش نشر
+يقدر يفتح البوت على الكل بسبب var فاضي. كود الاستحواذ (`BOT_CLAIM_CODE`) اتشال خلاص:
+مش محتاجينه طول ما الرقم في الملف. لو احتاجه يوم من الأيام، ضيفه من الداشبورد وامسحه بعدها.
 
 ## حساب الخدمة (Firestore)
 

@@ -54,7 +54,7 @@ globalThis.fetch = async (url, init = {}) => {
     const rest = u.slice(u.indexOf(prefix) + prefix.length);
     const [pathPart, query] = rest.split("?");
     if (u.includes(":runAggregationQuery")) {
-      const coll = body.structuredQuery.from[0].collectionId;
+      const coll = (body.structuredAggregationQuery || body).structuredQuery.from[0].collectionId;
       const n = [...store.keys()].filter((p) => p.startsWith(coll + "/") && p.split("/").length === 2).length;
       return new Response(JSON.stringify([{ result: { aggregateFields: { c: { integerValue: String(n) } } } }]), { status: 200 });
     }
@@ -597,6 +597,29 @@ ok("grant revoked");
   await runCron(base + 840000);
   assert.equal(tgCalls.slice(v1b).filter((c) => /زائر جديد/.test(c.body.text || "")).length, 0);
   ok("visitor notified once, not on every visit");
+}
+
+
+/* أول تشغيل بعد النشر: العلامة تتبني من حالة Firestore من غير ما تعيد إشعار آخر طلب */
+{
+  kv.delete("mark:orders");
+  const t1 = Date.now();
+  const st = plain(store.get("pkw_bot/state") || { fields: {} });
+  put("pkw_bot/state", { ...st, lastOrderTs: t1 - 60000 });
+  put("pkw_orders/PKW-C3", { code: "PKW-C3", userId: "u3", customer: { name: "أمير", phone: "01000001111" }, items: [{ name: "طقم", qty: 1, price: 100 }], total: 100, status: "new", createdAt: t1 - 60000 });
+  const base3 = Math.ceil(t1 / 600000) * 600000;
+  const b0 = tgCalls.length;
+  await runCron(base3 + 60000);
+  assert.equal(tgCalls.slice(b0).filter((c) => /طلب جديد/.test(c.body.text || "")).length, 0);
+  ok("first run after deploy does not replay the last order");
+
+  put("pkw_orders/PKW-C4", { code: "PKW-C4", userId: "u4", customer: { name: "أمير", phone: "01000001111" }, items: [{ name: "طقم", qty: 1, price: 120 }], total: 120, status: "new", createdAt: t1 });
+  const b1 = tgCalls.length;
+  await runCron(base3 + 120000);
+  const n = tgCalls.slice(b1).find((c) => /طلب جديد/.test(c.body.text || ""));
+  assert.ok(n, "the order after the seeded marker is announced");
+  assert.match(n.body.text, /PKW-C4/);
+  ok("order after the seeded marker is announced");
 }
 
 console.log("\nALL TESTS PASSED");

@@ -112,7 +112,7 @@ async function fsQuery(env, collection, opts = {}) {
 }
 async function fsCount(env, collection) {
   try {
-    const r = await fetch(`${base(env)}:runAggregationQuery`, { method: "POST", headers: { ...(await auth(env)), "content-type": "application/json" }, body: JSON.stringify({ structuredQuery: { from: [{ collectionId: collection }] }, aggregationQuery: { aggregate: { count: { alias: "c" } } } }) });
+    const r = await fetch(`${base(env)}:runAggregationQuery`, { method: "POST", headers: { ...(await auth(env)), "content-type": "application/json" }, body: JSON.stringify({ structuredAggregationQuery: { structuredQuery: { from: [{ collectionId: collection }] }, aggregations: [{ alias: "c", count: {} }] } }) });
     if (!r.ok) throw new Error("fs_count_" + r.status);
     const rows = await r.json();
     const hit = rows.find((x) => x && x.result) || {};
@@ -1698,8 +1698,14 @@ const newVisitText = (v) => `👀 <b>زائر جديد</b>\n${visitLabel(v)}\n${
 
 /* ============================ المهمة الدورية ============================ */
 async function pollOrders(env, owner, st) {
-  let since = await markOf(env, "orders", st.lastOrderTs);
-  if (!since) { await kvPut(env, "mark:orders", Date.now()); await patchState(env, { lastOrderTs: Date.now() }); return; }
+  let since = await markOf(env, "orders", 0);
+  if (!since) {
+    const fromState = Number(st.lastOrderTs) || 0;
+    const start = fromState ? fromState + 1 : Date.now();
+    await kvPut(env, "mark:orders", start);
+    if (!fromState) { await patchState(env, { lastOrderTs: start }); return; }
+    since = start;
+  }
   const seen = await seenOf(env, "orders");
   const orders = await fsQuery(env, "pkw_orders", {
     limit: 20, orderBy: "createdAt", dir: "ASCENDING",
@@ -1719,9 +1725,9 @@ async function pollOrders(env, owner, st) {
 async function pollUsers(env, owner) {
   const count = await fsCount(env, "pkw_users");
   const lastCount = Number(await kvGet(env, "cnt:users")) || 0;
-  if (count != null && count === lastCount) return;
   let since = await markOf(env, "users", 0);
   if (!since) { await kvPut(env, "mark:users", Date.now()); if (count != null) await kvPut(env, "cnt:users", count); return; }
+  if (count != null && count === lastCount) return;
   const seen = await seenOf(env, "users");
   const users = await fsQuery(env, "pkw_users", { limit: 250 });
   let maxC = since;
@@ -1739,9 +1745,9 @@ async function pollUsers(env, owner) {
 async function pollVisits(env, owner) {
   const count = await fsCount(env, "pkw_visits");
   const lastCount = Number(await kvGet(env, "cnt:visits")) || 0;
-  if (count != null && count === lastCount) return;
   let since = await markOf(env, "visits", 0);
   if (!since) { await kvPut(env, "mark:visits", Date.now()); if (count != null) await kvPut(env, "cnt:visits", count); return; }
+  if (count != null && count === lastCount) return;
   const seen = await seenOf(env, "visits");
   const rows = await fsQuery(env, "pkw_visits", { limit: 60, orderBy: "firstSeenAt", dir: "DESCENDING" });
   let maxT = since;
