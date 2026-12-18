@@ -144,59 +144,24 @@ PKW.boot("index.html");
   }).catch(function () {});
 })();
 
-/* الباندا 3D + الكتابة بالقلم: نفس قيمة التقدم بتحرك الدراع وتكشف الحروف */
+/* اسم المتجر بيكتب نفسه مرة واحدة في الزيارة (من غير باندا 3D) */
 (function () {
-  var host = document.getElementById("heroPanda");
   var band = document.getElementById("mascotBand");
   var name = document.getElementById("mbName");
-  if (!host || !band || !name) return;
-
+  if (!band || !name) return;
   var RM = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var seen = false;
   try { seen = sessionStorage.getItem("pkw_name_written") === "1"; } catch (e) {}
-  var skipWrite = RM || seen;
-  if (skipWrite) { band.classList.add("static"); }
-
-  var mod = null, mounted = false, started = false;
-
-  function mount() {
-    if (mounted) return Promise.resolve(mod);
-    mounted = true;
-    return import("./panda-3d.js?v=9").then(function (m) {
-      mod = m; m.mount(host);
-      if (m.setWord) m.setWord(name.textContent.trim());
-      return m;
-    }).catch(function () { band.classList.add("no3d"); return null; });
-  }
-
-  function write() {
-    if (started) return;
-    started = true;
-    mount().then(function (m) {
-      var t0 = performance.now(), DUR = 2300;
-      function frame(now) {
-        var p = Math.min(1, (now - t0) / DUR);
-        var eased = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
-        if (m && m.writeTo) m.writeTo(eased);
-        if (p < 1) requestAnimationFrame(frame);
-        else {
-          band.classList.add("written");
-          if (m && m.endWrite) m.endWrite();
-          try { sessionStorage.setItem("pkw_name_written", "1"); } catch (e) {}
-        }
-      }
-      requestAnimationFrame(frame);
-    });
-  }
-
+  if (RM || seen) { band.classList.add("static"); return; }
   if ("IntersectionObserver" in window) {
     new IntersectionObserver(function (entries) {
       entries.forEach(function (e) {
         if (!e.isIntersecting) return;
-        mount();
-        if (!skipWrite) write();
+        band.classList.add("write");
+        try { sessionStorage.setItem("pkw_name_written", "1"); } catch (err) {}
       });
-    }, { threshold: 0.3 }).observe(band);
-  } else { mount(); if (!skipWrite) write(); }
+    }, { threshold: 0.4 }).observe(band);
+  } else band.classList.add("write");
 })();
+
 
