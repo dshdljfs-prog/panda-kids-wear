@@ -652,6 +652,6 @@ body[data-page="product"] .wa-fab{display:none}
 .gift-fab:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
 @keyframes gfBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
 @keyframes gfShine{0%{left:-70%}55%{left:120%}100%{left:120%}}
-@media(max-width:760px){body.has-gift .panda-hello{bottom:calc(160px + env(safe-area-inset-bottom))}}
+@media(max-width:760px){body.has-gift .panda-hello{max-width:calc(100vw - 96px)}.panda-hello{bottom:calc(76px + env(safe-area-inset-bottom));max-width:calc(100vw - 24px)}}
 @media(min-width:761px){.gift-fab{inset-inline-start:22px;bottom:22px;width:58px;height:58px}.gift-fab svg{width:30px;height:30px}}
 @media(prefers-reduced-motion:reduce){.gift-fab{animation:none}.gift-fab:before{animation:none;opacity:0}}
