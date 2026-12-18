@@ -437,5 +437,39 @@ ok("grant revoked");
   ok("VAPID JWT signature verifies");
 }
 
+
+/* صفر مشتركين: رسالة واضحة، مفيش خطوة معلقة، مفيش سجل ولا حد للوقت */
+{
+  for (const k of [...store.keys()].filter((x) => x.startsWith("pkw_push_subs/"))) store.delete(k);
+  put("pkw_bot/state", { ...plain(store.get("pkw_bot/state") || { fields: {} }), lastPushAt: 0 });
+  const logsBefore = [...store.keys()].filter((k) => k.startsWith("pkw_logs/")).length;
+  const stBefore = plain(store.get("pkw_bot/state") || { fields: {} });
+  await post(cb("n:h"));
+  assert.match(lastEdit().body.text, /محدش فعّل الإشعارات/);
+  await post(cb("n:new"));
+  assert.match(lastSend().body.text, /محدش فعّل الإشعارات/);
+  assert.equal((plain(store.get("pkw_bot/state") || { fields: {} }).flow || {}).kind, undefined);
+  ok("zero subscribers: honest message, no flow");
+
+  /* جهاز واحد → المعاينة بتقول العدد، وبعدها الجهاز يختفي قبل الإرسال */
+  const b64u = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const d64 = (x) => Buffer.from(String(x).replace(/-/g, "+").replace(/_/g, "/"), "base64");
+  const kp = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const j = kp.publicKey.export({ format: "jwk" });
+  put("pkw_push_subs/only1", { endpoint: "https://push.example/good/only1", keys: { p256dh: b64u(Buffer.concat([Buffer.from([4]), d64(j.x), d64(j.y)])), auth: b64u(crypto.randomBytes(16)) }, uid: "u1", createdAt: Date.now() });
+  await post(cb("n:new"));
+  await post(msg("عنوان"));
+  await post(msg("نص"));
+  await post(msg("-"));
+  await post(cb("n:aud:all"));
+  assert.match(lastSend().body.text, /هيبعت لـ <b>1<\/b> جهاز/);
+  store.delete("pkw_push_subs/only1");
+  await post(cb("n:ok"));
+  assert.match(lastSend().body.text, /محدش فعّل الإشعارات/);
+  assert.equal([...store.keys()].filter((k) => k.startsWith("pkw_logs/")).length, logsBefore);
+  assert.equal(plain(store.get("pkw_bot/state") || { fields: {} }).lastPushAt, stBefore.lastPushAt);
+  ok("zero-target send: no log, no rate-limit stamp");
+}
+
 console.log("\nALL TESTS PASSED");
 await realFetch;

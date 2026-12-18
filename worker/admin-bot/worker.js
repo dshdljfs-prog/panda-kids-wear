@@ -869,18 +869,31 @@ async function pushSubs(env) {
   out.push(...page);
   return out;
 }
+const NO_SUBS = "محدش فعّل الإشعارات لسه.\nعشان الإشعارات توصل، العميل لازم يفتح المتجر ← حسابي ← «فعّل الإشعارات» ويوافق. بعد ما أول جهاز يشترك، ارجع هنا وابعت.";
 async function notifyScreen(env, chatId, messageId) {
   const subs = await pushSubs(env);
   const last = await getState(env);
+  if (!subs.length) {
+    return edit(env, chatId, messageId, `🔔 <b>إشعارات الموقع</b>\nأجهزة مشتركة: <b>0</b>\n\n${NO_SUBS}`,
+      kb([[{ text: "🔄 تحديث", callback_data: "n:h" }], [back("m:home", "🏠 القائمة")]]));
+  }
   return edit(env, chatId, messageId,
     `🔔 <b>إشعارات الموقع</b>\nأجهزة مشتركة: <b>${subs.length}</b>` +
     (last.lastPushAt ? `\nآخر إرسال: ${new Date(Number(last.lastPushAt)).toLocaleString("en-GB")} — ${Number(last.lastPushOk) || 0} وصل` : ""),
     kb([[{ text: "✏️ رسالة جديدة", callback_data: "n:new" }], [back("m:home", "🏠 القائمة")]]));
 }
+async function pushAudienceCount(env, audience, uid) {
+  const subs = await pushSubs(env);
+  return audience === "one" ? subs.filter((s) => s.uid === uid).length : subs.length;
+}
 async function pushPreview(env, chatId, f) {
   const d = f.data || {};
+  const n = await pushAudienceCount(env, d.audience, d.uid);
+  if (!n) {
+    return send(env, chatId, NO_SUBS, kb([[{ text: "🔔 الإشعارات", callback_data: "n:h" }], [back("m:home", "🏠 القائمة")]]));
+  }
   return send(env, chatId,
-    `هيبعت للـ <b>${d.audience === "one" ? "حساب واحد" : "كل المسجلين"}</b>:\n\n<b>${esc(d.title)}</b>\n${esc(d.body)}` +
+    `هيبعت لـ <b>${n}</b> جهاز — ${d.audience === "one" ? "حساب واحد" : "كل المسجلين"}:\n\n<b>${esc(d.title)}</b>\n${esc(d.body)}` +
     (d.url ? `\n🔗 ${esc(d.url)}` : ""),
     kb([[{ text: "✅ ابعت", callback_data: "n:ok" }, { text: "إلغاء", callback_data: "n:no" }]]));
 }
@@ -890,7 +903,10 @@ async function pushSend(env, fromId, chatId, messageId, d) {
   if (Date.now() - lastAt < 60 * 1000) return send(env, chatId, "استنى دقيقة بين كل إرسال والتاني.");
   let subs = await pushSubs(env);
   if (d.audience === "one" && d.uid) subs = subs.filter((s) => s.uid === d.uid);
-  if (!subs.length) return send(env, chatId, "مفيش أجهزة مشتركة تبع الحساب ده.");
+  if (!subs.length) {
+    await flowClear(env, chatId);
+    return send(env, chatId, NO_SUBS, kb([[{ text: "🔔 الإشعارات", callback_data: "n:h" }], [back("m:home", "🏠 القائمة")]]));
+  }
   const payload = { title: d.title, body: d.body, url: d.url || "/", tag: "panda-" + Date.now(), at: Date.now() };
   let ok = 0, dead = 0, fail = 0;
   for (const s of subs) {
@@ -1142,7 +1158,12 @@ async function onCallback(env, cq, fromId) {
 
     /* الإشعارات */
     if (d === "n:h") return notifyScreen(env, chatId, messageId);
-    if (d === "n:new") { await flowSet(env, chatId, { kind: "notif", step: "title", data: {} }); return ask(env, chatId, "عنوان الإشعار (سطر قصير):", "خصم النهاردة"); }
+    if (d === "n:new") {
+      const subs = await pushSubs(env);
+      if (!subs.length) return send(env, chatId, NO_SUBS, kb([[{ text: "🔔 الإشعارات", callback_data: "n:h" }], [back("m:home", "🏠 القائمة")]]));
+      await flowSet(env, chatId, { kind: "notif", step: "title", data: {} });
+      return ask(env, chatId, `عنوان الإشعار (هيبعت لـ ${subs.length} جهاز):`, "خصم النهاردة");
+    }
     if (d === "n:no") { await flowClear(env, chatId); return notifyScreen(env, chatId, messageId); }
     if (d === "n:aud:all") {
       const f = await flowTake(env, chatId, "notif");
