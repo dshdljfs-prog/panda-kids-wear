@@ -557,3 +557,12 @@ body[data-page="contact"] .wa-fab{display:none}
 .rep-cols h4{margin:0 0 8px;font-size:13.5px}
 .rep-row{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:6px 0;border-bottom:1px solid var(--line)}
 @media(max-width:520px){.rep-cols{grid-template-columns:1fr}}
+
+/* جدول دليل المقاسات */
+.size-table{width:100%;border-collapse:collapse;font-size:12.5px;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.size-table th,.size-table td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:center}
+.size-table th{background:var(--cream2);font-weight:800;font-size:11.5px}
+.size-edit{width:100%;border-collapse:collapse;font-size:12.5px}
+.size-edit th{font-size:11px;color:var(--muted);font-weight:800;padding:4px}
+.size-edit td{padding:3px}
+.size-edit input{width:100%;padding:7px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:12.5px}

@@ -2,7 +2,7 @@
    الحماية الحقيقية في قواعد Firestore: المالك (allowlist) أو موظف مسجّل في pkw_staff بصلاحيات محددة. */
 const DB = PKW.db;
 const ALL = ["dashboard", "products", "orders", "customers", "coupons", "banners", "settings", "staff", "logs"];
-const BUILD = "2026-12-18 12:34";
+const BUILD = "2026-12-18 12:36";
 let tab = ((location.hash || "").slice(1)) || sessionStorage.getItem("pkw_tab") || "dashboard";
 let unlocked = false;
 let ME = { owner: false, staff: false, perms: [], email: "" };
@@ -26,7 +26,7 @@ function gateView(msg) {
     <div class="field"><input id="p" type="password" placeholder="كلمة السر" autocomplete="current-password"></div>
     <button class="btn btn-dark" id="go" style="width:100%">دخول</button>
     <div id="err" class="muted" style="font-size:12.5px;margin-top:10px;text-align:center">${PKW.esc(msg || "")}</div>
-    <div class="build-mark" style="text-align:center;margin-top:12px">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v34</span></div>
+    <div class="build-mark" style="text-align:center;margin-top:12px">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v35</span></div>
   </div></div>`;
   document.getElementById("g").onclick = () => {
     document.getElementById("err").textContent = "جاري فتح تسجيل الدخول…";
@@ -143,7 +143,7 @@ function shell() {
       <button id="out" style="color:#b03a2e">تسجيل الخروج</button></aside>
     <div id="pane"><div class="panel">جاري تحميل بيانات المتجر…</div></div>
   </div>
-  <div class="build-mark">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v34</span></div>`;
+  <div class="build-mark">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v35</span></div>`;
   document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { setTab(b.dataset.tab); });
   document.getElementById("out").onclick = () => { sessionStorage.removeItem("pkw_panel"); PKW.signOut(); };
   const rp = document.getElementById("reopen");
@@ -837,6 +837,15 @@ function settingsPane(pane) {
       <div class="muted" style="font-size:12px;margin-top:4px">الخصم بيتطبق فعليًا في السلة من خلال الكوبون ده — مفيش خصم بيتحسب في المتصفح من غير كوبون حقيقي.</div>
       <div id="of_stats" class="muted" style="font-size:12px;margin-top:8px">جاري قراءة إحصائيات الاستخدام…</div>
     </div>
+    <div class="field"><label>دليل المقاسات</label>
+      <div class="muted" style="font-size:12px;margin-bottom:8px">الجدول ده بيظهر في صفحة المنتج. تقدر تعمله لقسم معين، أو تسيبه كقالب عام لكل الأقسام.</div>
+      <select id="sgCat" class="adm-sel" style="max-width:100%">
+        <option value="">قالب عام (كل الأقسام)</option>
+        ${PKW.S.cats.map((c) => `<option value="${PKW.esc(c.id)}">${PKW.esc(PKW.nm(c, "name"))}</option>`).join("")}
+      </select>
+      <div id="sgTable" style="margin-top:10px"></div>
+      <div id="sgState" class="muted" style="font-size:12px;margin-top:6px"></div>
+    </div>
     <div class="field"><label>تنسيق الأطقم — أي منتج يتجوز مع أي</label>
       <div class="muted" style="font-size:12px;margin-bottom:8px">من غير أي تخصيص، المتجر بيختار لوحده (نفس القسم/اللون/السعر/السن). لو حددت منتج هنا، الاقتراحات بتتحصر في اللي تختاره.</div>
       <select id="pairBase" class="adm-sel" style="max-width:100%">
@@ -880,6 +889,62 @@ function settingsPane(pane) {
     <div class="field"><label>نص صفحة "من نحن"</label><textarea id="s_about" rows="4">${PKW.esc(s.aboutText || "")}</textarea></div>
     <div class="field"><label>نص صفحة "الاستبدال والاسترجاع"</label><textarea id="s_ret" rows="4">${PKW.esc(s.returnsText || "")}</textarea></div>
     <button class="btn btn-dark btn-sm" id="ptsave">حفظ النصوص</button></div>`;
+
+  /* ---------- محرر دليل المقاسات ---------- */
+  (function sizeGuideEditor() {
+    const sel = document.getElementById("sgCat");
+    const box = document.getElementById("sgTable");
+    const st = document.getElementById("sgState");
+    if (!sel) return;
+    const g = JSON.parse(JSON.stringify((PKW.S.settings || {}).sizeGuide || {}));
+    g.byCat = g.byCat || {};
+    const rowsFor = (cat) => (cat ? (g.byCat[cat] || []) : (g.default || []));
+    const paint = () => {
+      const cat = sel.value;
+      const rows = rowsFor(cat);
+      box.innerHTML = `<table class="size-edit"><thead><tr><th>المقاس</th><th>الطول</th><th>الصدر</th><th>الوسط</th><th>الوزن</th><th></th></tr></thead>
+        <tbody>${rows.map((r, i) => `<tr>
+          <td><input data-sgf="${i}" data-k="size" value="${PKW.esc(r.size || "")}" placeholder="3-6"></td>
+          <td><input data-sgf="${i}" data-k="len" value="${PKW.esc(r.len || "")}" inputmode="decimal"></td>
+          <td><input data-sgf="${i}" data-k="chest" value="${PKW.esc(r.chest || "")}" inputmode="decimal"></td>
+          <td><input data-sgf="${i}" data-k="waist" value="${PKW.esc(r.waist || "")}" inputmode="decimal"></td>
+          <td><input data-sgf="${i}" data-k="weight" value="${PKW.esc(r.weight || "")}" inputmode="decimal"></td>
+          <td><button class="btn btn-ghost btn-sm" data-sgdel="${i}" style="color:#b03a2e">×</button></td>
+        </tr>`).join("") || `<tr><td colspan="6" class="muted">مفيش صفوف — المنتج هيوري الدليل العام.</td></tr>`}</tbody></table>
+        <button class="btn btn-line btn-sm" id="sgAdd" style="margin-top:8px">+ صف</button>
+        <button class="btn btn-gold btn-sm" id="sgSave" style="margin-top:8px">حفظ الدليل</button>`;
+      box.querySelectorAll("[data-sgf]").forEach((el) => el.oninput = () => {
+        const i = Number(el.dataset.sgf);
+        const target = cat ? (g.byCat[cat] = g.byCat[cat] || []) : (g.default = g.default || []);
+        target[i] = target[i] || {};
+        target[i][el.dataset.k] = el.value.trim();
+      });
+      box.querySelectorAll("[data-sgdel]").forEach((el) => el.onclick = () => {
+        const i = Number(el.dataset.sgdel);
+        if (cat) g.byCat[cat].splice(i, 1); else g.default.splice(i, 1);
+        paint();
+      });
+      document.getElementById("sgAdd").onclick = () => {
+        const target = cat ? (g.byCat[cat] = g.byCat[cat] || []) : (g.default = g.default || []);
+        target.push({ size: "", len: "", chest: "", waist: "", weight: "" });
+        paint();
+      };
+      document.getElementById("sgSave").onclick = async () => {
+        const clean = (arr) => (arr || []).filter((r) => r && String(r.size || "").trim());
+        g.default = clean(g.default);
+        Object.keys(g.byCat).forEach((k) => { g.byCat[k] = clean(g.byCat[k]); if (!g.byCat[k].length) delete g.byCat[k]; });
+        try {
+          await DB.collection("pkw_public").doc("config").set({ sizeGuide: { default: g.default || [], byCat: g.byCat } }, { merge: true });
+          await log("حفظ دليل المقاسات", cat || "قالب عام");
+          st.textContent = "اتحفظ — بيظهر في صفحة المنتج فورًا";
+          st.style.color = "#1c7a4a";
+          await PKW.loadCatalog(true);
+        } catch (e) { st.textContent = "تعذر الحفظ: " + (e.message || e); st.style.color = "#8f2f22"; }
+      };
+    };
+    sel.onchange = paint;
+    paint();
+  })();
 
   /* ---------- محرر شريط الأخبار ---------- */
   (function newsEditor() {

@@ -1,4 +1,22 @@
 
+
+/* دليل المقاسات: مقاسات القسم لو متحددة، وإلا القالب العام، وإلا دليل عام معقول */
+function sizeGuideHTML(p) {
+  const ar = PKW.S.lang === "ar";
+  const g = (PKW.S.settings || {}).sizeGuide || {};
+  const rows = (g.byCat && g.byCat[p.cat]) || g.default || [];
+  const fallback = ar
+    ? "المقاسات مكتوبة بالسن التقريبي للطفل (مثال: 3-6 يعني من 3 لـ6 شهور). لو الطفل بين مقاسين، اختار المقاس الأكبر عشان يكفيه مدة أطول، وأي قياسات تفصيلية اطلبها مننا على واتساب."
+    : "Sizes are given as the child's approximate age (e.g. 3-6 means 3 to 6 months). If the child is between two sizes, take the larger one, and ask us on WhatsApp for detailed measurements.";
+  if (!rows.length) return `<div class="muted" style="font-size:13px;line-height:1.9;margin-top:8px">${fallback}</div>`;
+  const head = ar ? ["المقاس", "الطول سم", "الصدر سم", "الوسط سم", "الوزن كجم"] : ["Size", "Length cm", "Chest cm", "Waist cm", "Weight kg"];
+  return `<div style="overflow-x:auto;margin-top:8px"><table class="size-table">
+    <thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map((r) => `<tr><td>${PKW.esc(r.size || "")}</td><td>${PKW.esc(r.len || "")}</td><td>${PKW.esc(r.chest || "")}</td><td>${PKW.esc(r.waist || "")}</td><td>${PKW.esc(r.weight || "")}</td></tr>`).join("")}</tbody>
+  </table></div>
+  <div class="muted" style="font-size:12px;margin-top:6px">${ar ? "القياسات تقريبية ±2 سم." : "Measurements are approximate ±2 cm."}</div>`;
+}
+
 const id = document.body.dataset.pid || new URLSearchParams(location.search).get("id");
 let sel = { img: 0, size: "", color: "", qty: 1 };
 function render() {
@@ -42,11 +60,7 @@ function render() {
       <div class="sizes">${(p.sizes || []).map((s) => `<button class="size-opt ${s === sel.size ? "on" : ""}" data-size="${PKW.esc(s)}">${PKW.esc(s)}</button>`).join("")}</div>
       <details style="margin-top:10px">
         <summary style="cursor:pointer;font-size:13px;font-weight:800;color:var(--gold3)">${PKW.S.lang === "ar" ? "دليل المقاسات" : "Size guide"}</summary>
-        <div class="muted" style="font-size:13px;line-height:1.9;margin-top:8px">
-          ${PKW.S.lang === "ar"
-            ? "المقاسات مكتوبة بالسن التقريبي للطفل (مثال: 3-6 يعني من 3 لـ6 شهور). لو الطفل بين مقاسين، اختار المقاس الأكبر عشان يكفيه مدة أطول. القياسات بالسنتيمتر لكل مقاس بتتحدد من مصدر المنتج، ولو محتاج مساعدة في اختيار المقاس كلّمنا."
-            : "Sizes are given as the child's approximate age (e.g. 3-6 means 3 to 6 months). If the child is between two sizes, take the larger one so it lasts longer. Centimetre measurements per size come from the product supplier; contact us if you need help choosing."}
-        </div>
+        ${sizeGuideHTML(p)}
       </details></div>
     <div class="field"><label>${PKW.t("color")}</label>
       <div class="colors">${(p.colors || []).map((c) => `<button class="color-opt ${c.name_ar === sel.color ? "on" : ""}" data-color="${PKW.esc(c.name_ar)}"><i style="background:${PKW.esc(c.hex)}"></i>${PKW.esc(c.name_ar)}</button>`).join("")}</div></div>
