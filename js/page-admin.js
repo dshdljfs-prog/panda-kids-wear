@@ -587,18 +587,20 @@ function productsPane(pane) {
   const lowN = all.filter((p) => Number(p.stock) > 0 && Number(p.stock) <= 5).length;
   const outN = all.filter((p) => Number(p.stock) === 0).length;
   const hidN = all.filter((p) => !!p.hidden).length;
+  const demN = all.filter((p) => !!p.demo).length;
   const list = all.filter((p) => prodFilter === "low" ? (Number(p.stock) > 0 && Number(p.stock) <= 5)
     : prodFilter === "out" ? Number(p.stock) === 0
-    : prodFilter === "hidden" ? !!p.hidden : true);
+    : prodFilter === "hidden" ? !!p.hidden
+    : prodFilter === "demo" ? !!p.demo : true);
   const chip = (k, label, n) => `<button class="adm-chip${prodFilter === k ? " on" : ""}" data-pf="${k}">${label} <b class="nw">${n}</b></button>`;
   pane.innerHTML = `<div class="panel">
     <div class="ph-row"><h3 class="ph">المنتجات (${all.length})</h3><button class="btn btn-gold btn-sm" id="newp">+ منتج جديد</button></div>
-    <div class="adm-chips" style="margin-bottom:12px">${chip("all", "الكل", all.length)}${chip("low", "قارب يخلص", lowN)}${chip("out", "خلص", outN)}${chip("hidden", "مخفي", hidN)}</div>
+    <div class="adm-chips" style="margin-bottom:12px">${chip("all", "الكل", all.length)}${chip("low", "قارب يخلص", lowN)}${chip("out", "خلص", outN)}${chip("hidden", "مخفي", hidN)}${demN ? chip("demo", "تجريبي", demN) : ""}</div>
     <div class="adm-list">${list.map((p) => `<div class="adm-card">
       <img src="${PKW.esc((p.images || [])[0] || "")}" alt="">
       <div class="adm-card-body">
         <b>${PKW.esc(p.name_ar)}</b>
-        <small class="muted">${PKW.esc(PKW.catName(p.cat))}${p.hidden ? " · مخفي" : ""}${p.badge === "new" ? " · جديد" : p.badge === "best" ? " · الأكثر مبيعًا" : p.badge === "offer" ? " · عرض" : ""}</small>
+        <small class="muted">${PKW.esc(PKW.catName(p.cat))}${p.hidden ? " · مخفي" : ""}${p.demo ? " · تجريبي" : ""}${p.badge === "new" ? " · جديد" : p.badge === "best" ? " · الأكثر مبيعًا" : p.badge === "offer" ? " · عرض" : ""}</small>
         <div class="adm-nums"><span class="nw">${PKW.money(p.price)}</span><span class="nw"${Number(p.stock) === 0 ? ' style="color:#b3261e;font-weight:900"' : Number(p.stock) <= 5 ? ' style="color:#8a6a00;font-weight:900"' : ""}>المخزون ${Number(p.stock || 0)}</span></div>
         <div class="adm-actions">
           <button class="btn btn-ghost btn-sm" data-edit="${PKW.esc(p.id)}">تعديل</button>
