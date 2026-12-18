@@ -566,3 +566,18 @@ body[data-page="contact"] .wa-fab{display:none}
 .size-edit th{font-size:11px;color:var(--muted);font-weight:800;padding:4px}
 .size-edit td{padding:3px}
 .size-edit input{width:100%;padding:7px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:12.5px}
+
+/* الهيرو: صورة المتجر الأصلية بدون نص فوقها */
+.hero-grid{align-items:center}
+.hero-art{position:relative}
+.hero-art .hero-photo{width:100%;height:auto;aspect-ratio:1/1;object-fit:cover;object-position:50% 42%;border-radius:22px;display:block;box-shadow:0 30px 70px -40px rgba(11,11,11,.55)}
+.hero-copy{display:grid;gap:14px;align-content:center}
+.hero-line{font-size:clamp(20px,2.6vw,28px);line-height:1.5;margin:0;font-weight:800}
+.hero-copy .hero-cta{margin-top:2px}
+@media(max-width:900px){
+  .hero-grid{grid-template-columns:1fr!important}
+  .hero-art{order:1}
+  .hero-copy{order:2;text-align:center;justify-items:center;padding-top:6px}
+  .hero-line{font-size:clamp(18px,4.6vw,22px)}
+  .hero-art .hero-photo{object-position:50% 38%}
+}
