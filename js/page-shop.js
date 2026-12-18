@@ -67,7 +67,7 @@ function fillFilters() {
   const cf = document.getElementById("colorF");
   cf.innerHTML = `<option value="">${PKW.S.lang === "ar" ? "كل الألوان" : "All colours"}</option>` + [...colors.keys()].map((k) => `<option value="${k}">${k}</option>`).join("");
 }
-window.pagePaint = function () { if (!PKW.S.products.length) return; fillFilters(); fromURL(); render(); restoreShopScroll(); };
+window.pagePaint = function () { fillFilters(); fromURL(); render(); restoreShopScroll(); };
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 window.addEventListener("popstate", () => { fromURL(); render(); });
 document.addEventListener("click", (e) => {
