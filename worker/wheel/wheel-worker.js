@@ -389,10 +389,23 @@ async function configRoute(env) {
   });
 }
 
+/* A banned account (pkw_bans/{uid}, written by the Telegram admin bot) cannot spin:
+   Firestore rules never see this Worker, so the check has to live here. */
+const BAN_MSG_AR = "حسابك موقوف — كلّمنا على واتساب";
+async function banOf(env, uid) {
+  if (!uid) return null;
+  let d = null;
+  try { d = await fsGet(env, "pkw_bans", docId(uid)); } catch (e) { return null; }
+  if (!d) return null;
+  const until = Number((d.data || {}).until) || 0;
+  return !until || until > now() ? (d.data || {}) : null;
+}
+
 async function stateRoute(req, env) {
   const body = await req.json().catch(() => ({}));
   const id = await identityOf(req, env, body);
   if (id.error) return id.error;
+  if (await banOf(env, id.uid)) return json({ error: "banned", banned: true, msg: BAN_MSG_AR }, 403);
   const cfgDoc = await fsGet(env, C(env).config, "main");
   const cfg = mergeConfig(cfgDoc ? cfgDoc.data : null);
   const win = periodWindow(cfg);
@@ -430,6 +443,7 @@ async function spinRoute(req, env) {
   const id = await identityOf(req, env, body);
   if (id.error) return id.error;
   const guestOut = id.kind === "guest" ? id.guestT : null;
+  if (await banOf(env, id.uid)) return json({ error: "banned", banned: true, paused: true, msg: BAN_MSG_AR, guest: guestOut }, 403);
 
   const cfgDoc = await fsGet(env, col.config, "main");
   const cfg = mergeConfig(cfgDoc ? cfgDoc.data : null);
