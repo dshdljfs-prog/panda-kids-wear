@@ -190,8 +190,8 @@ export function mount(el) {
 
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 20);
-  camera.position.set(0, 0.05, 4.1);
-  camera.lookAt(0, -0.1, 0);
+  camera.position.set(0, -0.08, 3.25);
+  camera.lookAt(0, -0.22, 0);
 
   scene.add(new THREE.HemisphereLight(0xfff6e0, 0x2a2620, 1.15));
   const key = new THREE.DirectionalLight(0xffffff, 1.25);
