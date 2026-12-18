@@ -55,7 +55,10 @@ service cloud.firestore {
  // ---------- reviews (public create, one per product per visitor, admin moderation) ----------
  match /pkw_reviews/{id} {
  allow read: if true;
- allow create: if request.resource.data.keys().hasOnly(['productId', 'name', 'rating', 'text', 'createdAt', 'uid'])
+ // verified/orderId: شيب «شراء موثق» — بوليان ورقم طلب، ومفيش أي بيانات اتصال في المراجعة
+ allow create: if request.resource.data.keys().hasOnly(['productId', 'name', 'rating', 'text', 'createdAt', 'uid', 'verified', 'orderId'])
+ && (!('verified' in request.resource.data) || request.resource.data.verified is bool)
+ && (!('orderId' in request.resource.data) || (request.resource.data.orderId is string && request.resource.data.orderId.size() <= 40))
  && isStr(request.resource.data.productId, 1, 40)
  && isStr(request.resource.data.name, 1, 60)
  && isStr(request.resource.data.text, 1, 800)

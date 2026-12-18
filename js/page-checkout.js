@@ -121,6 +121,16 @@ document.getElementById("submit").onclick = async () => {
  const T = PKW.cartTotals(coupon);
  if (coupon && coupon.type === "shipping") { T.ship = 0; T.total = Math.max(0, T.sub - T.disc); }
  if (!T.lines.length) return PKW.toast("السلة فاضية");
+ const outLines = T.lines.filter((l) => Number((l.p || {}).stock || 0) <= 0);
+ if (outLines.length) {
+  const nm = PKW.nm(outLines[0].p, "name");
+  return PKW.toast(PKW.S.lang === "ar" ? "«" + nm + "» خلص من المخزون — شيله من السلة عشان تكمل" : nm + " is sold out - remove it from the cart to continue");
+ }
+ const overLines = T.lines.filter((l) => Number((l.p || {}).stock || 0) > 0 && l.qty > Number(l.p.stock));
+ if (overLines.length) {
+  const l0 = overLines[0];
+  return PKW.toast(PKW.S.lang === "ar" ? "المتاح من «" + PKW.nm(l0.p, "name") + "» " + PKW.arNum(Number(l0.p.stock)) + " بس" : "Only " + Number(l0.p.stock) + " of " + PKW.nm(l0.p, "name") + " available");
+ }
  const demoInCart = demoLines(T.lines);
  if (demoInCart.length) {
   render();

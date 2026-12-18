@@ -109,15 +109,27 @@ const PKW = (() => {
   const product = (id) => S.products.find((p) => p.id === id);
   function addToCart(id, size, color, qty) {
     const p = product(id); if (!p) return false;
+    if (soldOut(p)) { toast(S.lang === "ar" ? "المنتج ده خلص من المخزون" : "This item is sold out"); return false; }
     const key = id + "|" + (size || "") + "|" + (color || "");
     const line = S.cart.find((l) => l.key === key);
-    if (line) line.qty += Number(qty || 1);
+    const stock = Number(p.stock || 0);
+    const want = (line ? line.qty : 0) + Number(qty || 1);
+    if (stock > 0 && want > stock) {
+      toast(S.lang === "ar" ? "المتاح من المنتج ده " + arNum(stock) + " بس" : "Only " + stock + " available");
+      if (line) line.qty = stock; else S.cart.push({ key, id, size: size || "", color: color || "", qty: stock });
+      saveCart(); return false;
+    }
+    if (line) line.qty = want;
     else S.cart.push({ key, id, size: size || "", color: color || "", qty: Number(qty || 1) });
     saveCart(); return true;
   }
   function setQty(key, qty) {
     const l = S.cart.find((x) => x.key === key); if (!l) return;
-    l.qty = Math.max(0, Number(qty)); if (l.qty === 0) S.cart = S.cart.filter((x) => x.key !== key);
+    const p = product(l.id) || {};
+    const stock = Number(p.stock || 0);
+    let q = Math.max(0, Number(qty));
+    if (stock > 0 && q > stock) { q = stock; toast(S.lang === "ar" ? "المتاح من المنتج ده " + arNum(stock) + " بس" : "Only " + stock + " available"); }
+    l.qty = q; if (l.qty === 0) S.cart = S.cart.filter((x) => x.key !== key);
     saveCart();
   }
   const removeLine = (key) => { S.cart = S.cart.filter((x) => x.key !== key); saveCart(); };
@@ -226,14 +238,26 @@ const PKW = (() => {
     const key = "pkw_rv_" + docId;
     const last = Number(localStorage.getItem(key) || 0);
     if (Date.now() - last < 60000) throw new Error("استنى شوية قبل ما تبعت تقييم تاني");
-    await db.collection("pkw_reviews").doc(docId).set({
+    // «شراء موثق»: بنحسبها من طلبات نفس الحساب اللي فيها المنتج — مش بيانات اتصال، ومفيش تليفون أو عنوان في المراجعة
+    let verified = false, orderId = "";
+    if (S.user) {
+      try {
+        const mine = await myOrders();
+        const hit = mine.find((o) => (o.items || []).some((i) => i.id === pid));
+        if (hit) { verified = true; orderId = String(hit.code || hit.id || "").slice(0, 40); }
+      } catch (e) {}
+    }
+    const doc = {
       productId: String(pid).slice(0, 40),
       name: String(name).slice(0, 60),
       rating: Math.max(1, Math.min(5, Number(rating) || 5)),
       text: String(text).slice(0, 800),
       createdAt: Date.now(),
       uid: (S.user && S.user.uid) || null,
-    });
+      verified: verified,
+    };
+    if (orderId) doc.orderId = orderId;
+    await db.collection("pkw_reviews").doc(docId).set(doc);
     localStorage.setItem(key, String(Date.now()));
   }
   function visitorId() {
@@ -546,8 +570,19 @@ const PKW = (() => {
   function altText(p) {
     return ((p.name_ar || "") + " — " + (p.name_en || "")).trim();
   }
+  // حالة المخزون: صفر أو أقل = خلص، من ١ لـ٥ = آخر كام قطعة، غير كده متوفر من غير أرقام
+  const arNum = (n) => (S.lang === "ar" ? String(n).replace(/[0-9]/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]) : String(n));
+  function soldOut(p) { return Number((p || {}).stock || 0) <= 0; }
+  function stockLabel(p) {
+    const n = Number((p || {}).stock || 0);
+    if (n <= 0) return S.lang === "ar" ? "خلص من المخزون" : "Sold out";
+    if (n <= 5) return S.lang === "ar" ? "آخر " + arNum(n) + (n === 1 ? " قطعة" : " قطع") : "Only " + n + " left";
+    return t("inStock");
+  }
   function card(p) {
-    const tag = p.badge === "new" ? `<span class="tag new">${S.lang === "ar" ? "جديد" : "NEW"}</span>` : "";
+    const out = soldOut(p);
+    const tag = out ? `<span class="tag sold">${S.lang === "ar" ? "خلص من المخزون" : "SOLD OUT"}</span>`
+      : (p.badge === "new" ? `<span class="tag new">${S.lang === "ar" ? "جديد" : "NEW"}</span>` : "");
     const isFav = S.favs.includes(p.id);
     return `<article class="card">
       <a class="thumb" href="${productUrl(p)}">${tag}
@@ -557,7 +592,7 @@ const PKW = (() => {
         <span class="cat-lbl">${esc(catName(p.cat))}</span>
         <h3><a href="${productUrl(p)}">${esc(nm(p, "name"))}</a></h3>
         <div class="price"><b>${money(p.price)}</b></div>
-        <button class="add" data-add="${esc(p.id)}">${t("add")}</button>
+        <button class="add" data-add="${esc(p.id)}"${out ? " disabled" : ""}>${out ? (S.lang === "ar" ? "خلص من المخزون" : "Sold out") : t("add")}</button>
       </div></article>`;
   }
   function bindCards(root) {
@@ -659,7 +694,7 @@ const PKW = (() => {
   }
 
   return { S, t, nm, money, esc, stars, boot, bootShell, loadCatalog, header, footer, paint, setLang, toast,
-    productUrl, altText, card, bindCards, product, addToCart, setQty, removeLine, cartLines, cartTotals, cartCount, saveCart, loadWheelState, wheelOn,
+    productUrl, altText, card, bindCards, product, addToCart, setQty, removeLine, cartLines, cartTotals, cartCount, saveCart, loadWheelState, wheelOn, stockLabel, soldOut, arNum,
     favs: () => S.favs, toggleFav, createOrder, trackOrder, myOrders, getCoupon, getReviews, addReview,
     onAuth, signIn, signUp, signInGoogle, googleRedirectResult, signOut, saveProfile, getProfile, getShip, saveShip, clearShip, isAdmin, waLink, waGeneral, waProduct, waOrder, waNum, isStaff, govs, catName, db, auth };
 })();

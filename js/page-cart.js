@@ -9,8 +9,9 @@ function render() {
         <a href="${PKW.productUrl(l.p)}" style="font-weight:800;font-size:14px">${PKW.esc(PKW.nm(l.p, "name"))}</a>
         <div class="muted" style="font-size:12px">${PKW.t("size")}: ${PKW.esc(l.size || "-")} · ${PKW.t("color")}: ${PKW.esc(l.color || "-")}</div>
         <div style="font-weight:800;margin-top:4px">${PKW.money(l.p.price)}</div>
+        ${PKW.soldOut(l.p) ? `<div class="line-out">${PKW.S.lang === "ar" ? "المنتج ده خلص من المخزون — شيله عشان تكمل الطلب" : "This item is sold out - remove it to continue"}</div>` : (Number(l.p.stock || 0) <= 5 ? `<div class="line-low">${PKW.stockLabel(l.p)}</div>` : "")}
       </div>
-      <div class="qty"><button data-dec="${l.key}">−</button><span>${l.qty}</span><button data-inc="${l.key}">+</button></div>
+      <div class="qty"><button data-dec="${l.key}">−</button><span>${l.qty}</span><button data-inc="${l.key}"${Number(l.p.stock || 0) > 0 && l.qty >= Number(l.p.stock) ? " disabled" : ""}>+</button></div>
       <button data-del="${l.key}" style="color:#b03a2e;font-size:13px;font-weight:800">${PKW.t("remove")}</button>
     </div>`).join("") : "";
   document.getElementById("summary").innerHTML = `
@@ -26,6 +27,8 @@ function render() {
   document.getElementById("empty").classList.toggle("hide", L.length > 0);
   document.getElementById("cartWrap").classList.toggle("hide", L.length === 0);
   document.querySelectorAll("[data-inc]").forEach((b) => b.onclick = () => { const l = S.cart.find((x) => x.key === b.dataset.inc); PKW.setQty(l.key, l.qty + 1); render(); });
+  // سقف الكمية على المخزون، وأي سطر بقى فوق المخزون بيتظبط لوحده
+  S.cart.forEach((l) => { const p = PKW.product(l.id) || {}; const st = Number(p.stock || 0); if (st > 0 && l.qty > st) PKW.setQty(l.key, st); });
   document.querySelectorAll("[data-dec]").forEach((b) => b.onclick = () => { const l = S.cart.find((x) => x.key === b.dataset.dec); PKW.setQty(l.key, l.qty - 1); render(); });
   document.querySelectorAll("[data-del]").forEach((b) => b.onclick = () => { PKW.removeLine(b.dataset.del); render(); });
   const cb = document.getElementById("cpBtn");

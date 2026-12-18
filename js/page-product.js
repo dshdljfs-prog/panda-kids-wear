@@ -65,14 +65,18 @@ function render() {
       </details></div>
     <div class="field"><label>${PKW.t("color")}</label>
       <div class="colors">${(p.colors || []).map((c) => `<button class="color-opt ${c.name_ar === sel.color ? "on" : ""}" data-color="${PKW.esc(c.name_ar)}"><i style="background:${PKW.esc(c.hex)}"></i>${PKW.esc(c.name_ar)}</button>`).join("")}</div></div>
-    <div style="display:flex;align-items:center;gap:14px;margin:18px 0">
+    ${PKW.soldOut(p)
+      ? `<div class="soldout-box"><b>${PKW.S.lang === "ar" ? "خلص من المخزون" : "Sold out"}</b><span>${PKW.S.lang === "ar" ? "المنتج ده خلص دلوقتي. كلّمنا على واتساب ونقولك أول ما يرجع." : "This item is sold out. Message us and we will tell you when it is back."}</span></div>`
+      : `<div style="display:flex;align-items:center;gap:14px;margin:18px 0">
       <div class="qty"><button id="dec">−</button><span id="q">${sel.qty}</span><button id="inc">+</button></div>
-      <span class="status ${Number(p.stock) > 0 ? "done" : "cancel"}">${Number(p.stock) > 0 ? PKW.t("inStock") + " (" + p.stock + ")" : PKW.t("outOfStock")}</span>
-    </div>
+      <span class="status done">${PKW.stockLabel(p)}</span>
+    </div>`}
     <div class="act">
-      <button class="btn btn-gold act-primary" id="add" ${Number(p.stock) === 0 ? "disabled" : ""}>${PKW.t("add")}</button>
+      ${PKW.soldOut(p)
+        ? `<button class="btn btn-gold act-primary" id="soldBtn" disabled>${PKW.S.lang === "ar" ? "خلص من المخزون" : "Sold out"}</button>`
+        : `<button class="btn btn-gold act-primary" id="add">${PKW.t("add")}</button>`}
       <div class="act-row">
-        <button class="btn btn-dark act-sec" id="buyNow" ${Number(p.stock) === 0 ? "disabled" : ""}>${PKW.S.lang === "ar" ? "اشتري دلوقتي" : "Buy now"}</button>
+        <button class="btn btn-dark act-sec" id="buyNow" ${PKW.soldOut(p) ? "disabled" : ""}>${PKW.S.lang === "ar" ? "اشتري دلوقتي" : "Buy now"}</button>
         <a class="btn btn-line act-sec" href="style.html?o=${encodeURIComponent(p.id)}">${PKW.S.lang === "ar" ? "نسّق معاها" : "Style it"}</a>
       </div>
       <div class="act-row act-quiet">
@@ -88,11 +92,13 @@ function render() {
   document.querySelectorAll("[data-img]").forEach((b) => b.onclick = () => { sel.img = Number(b.dataset.img); render(); });
   document.querySelectorAll("[data-size]").forEach((b) => b.onclick = () => { sel.size = b.dataset.size; render(); });
   document.querySelectorAll("[data-color]").forEach((b) => b.onclick = () => { sel.color = b.dataset.color; render(); });
-  document.getElementById("inc").onclick = () => { sel.qty++; render(); };
-  document.getElementById("dec").onclick = () => { sel.qty = Math.max(1, sel.qty - 1); render(); };
-  document.getElementById("add").onclick = () => { PKW.addToCart(p.id, sel.size, sel.color, sel.qty); PKW.toast(PKW.t("added") + " ✓"); };
+  const incEl = document.getElementById("inc"), decEl = document.getElementById("dec");
+  if (incEl) incEl.onclick = () => { const stock = Number(p.stock || 0); if (stock > 0 && sel.qty >= stock) { PKW.toast(PKW.S.lang === "ar" ? "المتاح " + PKW.arNum(stock) + " بس" : "Only " + stock + " available"); return; } sel.qty++; render(); };
+  if (decEl) decEl.onclick = () => { sel.qty = Math.max(1, sel.qty - 1); render(); };
+  const addEl = document.getElementById("add");
+  if (addEl) addEl.onclick = () => { if (PKW.addToCart(p.id, sel.size, sel.color, sel.qty)) PKW.toast(PKW.t("added") + " ✓"); };
   const bn = document.getElementById("buyNow");
-  if (bn) bn.onclick = () => { PKW.addToCart(p.id, sel.size, sel.color, sel.qty); location.href = "checkout.html"; };
+  if (bn && !PKW.soldOut(p)) bn.onclick = () => { if (PKW.addToCart(p.id, sel.size, sel.color, sel.qty)) location.href = "checkout.html"; };
   document.getElementById("waAsk").onclick = () => window.open(PKW.waProduct(p), "_blank");
   document.getElementById("fav").onclick = () => { PKW.toggleFav(p.id); render(); };
   const rel = PKW.S.products.filter((x) => x.cat === p.cat && x.id !== p.id).slice(0, 4);
@@ -103,9 +109,28 @@ function render() {
 }
 async function loadReviews(pid) {
   const revs = await PKW.getReviews(pid);
+  const ar = PKW.S.lang === "ar";
+  const chip = (r) => r.verified === true
+    ? `<span class="vchip ok">${ar ? "شراء موثق" : "Verified purchase"}</span>`
+    : `<span class="vchip">${ar ? "زائر" : "Visitor"}</span>`;
+  if (revs.length) {
+    const total = revs.length;
+    const avg = revs.reduce((a, r) => a + Number(r.rating || 0), 0) / total;
+    const rows = [5, 4, 3, 2, 1].map((s) => {
+      const n = revs.filter((r) => Number(r.rating) === s).length;
+      const w = total ? Math.round((n / total) * 100) : 0;
+      return `<div class="hrow"><span>${PKW.arNum(s)}</span><i><b style="width:${w}%"></b></i><em>${PKW.arNum(n)}</em></div>`;
+    }).join("");
+    const stats = `<div class="panel revstats"><div class="rbig"><b>${PKW.arNum(avg.toFixed(1))}</b><span class="stars">${PKW.stars(avg)}</span><em>${PKW.arNum(total)} ${ar ? "تقييم" : "reviews"}</em></div><div class="hbars">${rows}</div></div>`;
+    const holder = document.getElementById("revList");
+    const box = document.getElementById("revStats") || (() => { const d = document.createElement("div"); d.id = "revStats"; holder.parentNode.insertBefore(d, holder); return d; })();
+    box.innerHTML = stats;
+  } else {
+    const box = document.getElementById("revStats"); if (box) box.innerHTML = "";
+  }
   document.getElementById("revList").innerHTML = revs.length ? revs.map((r) => `
     <div class="panel" style="margin-bottom:12px">
-      <div style="display:flex;justify-content:space-between"><b style="font-size:13.5px">${PKW.esc(r.name || "عميل")}</b><span class="stars">${PKW.stars(r.rating)}</span></div>
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="font-size:13.5px">${PKW.esc(r.name || "عميل")}</b><span style="display:flex;gap:8px;align-items:center">${chip(r)}<span class="stars">${PKW.stars(r.rating)}</span></span></div>
       <p style="margin:8px 0 0;font-size:13.5px" class="muted">${PKW.esc(r.text)}</p></div>`).join("")
     : `<div class="panel muted">${PKW.S.lang === "ar" ? "لسه مفيش تقييمات على المنتج ده — كن أول واحد يقيّمه." : "No reviews yet — be the first to review it."}</div>`;
   let canReview = false;

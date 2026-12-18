@@ -655,3 +655,26 @@ body[data-page="product"] .wa-fab{display:none}
 @media(max-width:760px){body.has-gift .panda-hello{max-width:calc(100vw - 96px)}.panda-hello{bottom:calc(76px + env(safe-area-inset-bottom));max-width:calc(100vw - 24px)}}
 @media(min-width:761px){.gift-fab{inset-inline-start:22px;bottom:22px;width:58px;height:58px}.gift-fab svg{width:30px;height:30px}}
 @media(prefers-reduced-motion:reduce){.gift-fab{animation:none}.gift-fab:before{animation:none;opacity:0}}
+
+/* sold-out state */
+.tag.sold{background:#7a1f1f;color:#fff;border-color:#7a1f1f}
+.soldout-box{margin:18px 0;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--cream2);display:grid;gap:4px}
+.soldout-box b{font-size:15px;color:#7a1f1f}
+.soldout-box span{font-size:13px;color:var(--muted);line-height:1.7}
+.line-out{margin-top:6px;font-size:12px;font-weight:800;color:#b3261e}
+.line-low{margin-top:6px;font-size:12px;font-weight:800;color:#8a6a00}
+button.add[disabled]{opacity:.85;background:#efe9dc;color:#7a1f1f;border-color:#e2d7c2;cursor:not-allowed}
+.sold-chk{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12.5px;font-weight:800;color:#7a1f1f}
+
+/* reviews: verified chip + star histogram */
+.vchip{font-size:11px;font-weight:900;padding:4px 9px;border-radius:999px;border:1px solid var(--line);background:var(--cream2);color:var(--muted);white-space:nowrap}
+.vchip.ok{background:linear-gradient(180deg,#dcb955,#c9a227);border-color:#c9a227;color:#151310}
+.revstats{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.revstats .rbig{display:grid;gap:2px;min-width:110px}
+.revstats .rbig b{font-size:34px;line-height:1;font-family:"Playfair Display",serif}
+.revstats .rbig em{font-size:12px;color:var(--muted);font-style:normal}
+.hbars{flex:1 1 200px;display:grid;gap:6px;min-width:180px}
+.hrow{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.hrow i{flex:1;height:7px;border-radius:999px;background:#ece4d5;overflow:hidden;display:block}
+.hrow i b{display:block;height:100%;background:linear-gradient(90deg,#dcb955,#c9a227);border-radius:999px}
+.hrow em{font-style:normal;min-width:18px;text-align:end}

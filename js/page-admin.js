@@ -603,7 +603,7 @@ function productsPane(pane) {
       <div class="adm-card-body">
         <b>${PKW.esc(p.name_ar)}</b>
         <small class="muted">${PKW.esc(PKW.catName(p.cat))}${p.hidden ? " · مخفي" : ""}${p.demo ? " · تجريبي" : ""}${p.badge === "new" ? " · جديد" : p.badge === "best" ? " · الأكثر مبيعًا" : p.badge === "offer" ? " · عرض" : ""}</small>
-        <div class="adm-nums"><span class="nw">${PKW.money(p.price)}</span><span class="nw"${Number(p.stock) === 0 ? ' style="color:#b3261e;font-weight:900"' : Number(p.stock) <= 5 ? ' style="color:#8a6a00;font-weight:900"' : ""}>المخزون ${Number(p.stock || 0)}</span></div>
+        <div class="adm-nums">${Number(p.stock || 0) <= 0 ? '<span class="status cancel">خلص</span>' : ""}<span class="nw">${PKW.money(p.price)}</span><span class="nw"${Number(p.stock) === 0 ? ' style="color:#b3261e;font-weight:900"' : Number(p.stock) <= 5 ? ' style="color:#8a6a00;font-weight:900"' : ""}>المخزون ${Number(p.stock || 0)}</span></div>
         <div class="adm-actions">
           <button class="btn btn-ghost btn-sm" data-edit="${PKW.esc(p.id)}">تعديل</button>
           <button class="btn btn-ghost btn-sm" data-hide="${PKW.esc(p.id)}">${p.hidden ? "إظهار" : "إخفاء"}</button>
@@ -1328,7 +1328,8 @@ function productForm(p) {
       <div class="field"><label>الظهور في المتجر</label><select id="p_hidden"><option value="" ${!v.hidden?"selected":""}>ظاهر</option><option value="1" ${v.hidden?"selected":""}>مخفي</option></select></div>
     </div>
     <div class="row2">
-      <div class="field"><label>المخزون</label><input id="p_stock" type="number" inputmode="numeric" value="${Number(v.stock||0)}"></div>
+      <div class="field"><label>المخزون</label><input id="p_stock" type="number" inputmode="numeric" value="${Number(v.stock||0)}">
+        <label class="sold-chk"><input type="checkbox" id="p_soldout" ${Number(v.stock||0) === 0 ? "checked" : ""}> خلص من المخزون (يخلي المخزون صفر)</label></div>
       <div class="field"><label>شارة</label><select id="p_badge">${[["","بدون"],["new","جديد"],["best","الأكثر مبيعًا"],["offer","عرض"]].map(([k,l])=>`<option value="${k}" ${v.badge===k?"selected":""}>${l}</option>`).join("")}</select></div>
     </div>
 
@@ -1413,7 +1414,7 @@ function productForm(p) {
       cat: document.getElementById("p_cat").value,
       badge: document.getElementById("p_badge").value,
       price: Number(document.getElementById("p_price").value||0),
-      stock: Number(document.getElementById("p_stock").value||0),
+      stock: document.getElementById("p_soldout").checked ? 0 : Number(document.getElementById("p_stock").value||0),
       cost: Number(document.getElementById("p_cost").value||0),
       hidden: document.getElementById("p_hidden").value === "1",
       sizes: Array.from(new Set(sizes.concat(free))),
@@ -1431,7 +1432,14 @@ function productForm(p) {
     const btn = document.getElementById("p_save");
     btn.disabled = true; btn.textContent = "جاري الحفظ…";
     try {
-      await DB.collection("pkw_products").doc(id).set(doc, { merge: true });
+      // تعديل منتج موجود: بنكتب الحقول اللي اتغيرت بس، عشان تاب قديم ميرجّعش قيم قديمة
+      let payload = doc;
+      if (p) {
+        payload = {};
+        Object.keys(doc).forEach((k) => { if (JSON.stringify(doc[k]) !== JSON.stringify(p[k])) payload[k] = doc[k]; });
+        if (!Object.keys(payload).length) { PKW.toast("مفيش تغييرات"); btn.disabled = false; btn.textContent = "حفظ المنتج"; return; }
+      }
+      await DB.collection("pkw_products").doc(id).set(payload, { merge: true });
       await PKW.loadCatalog(true);
       PKW.toast("تم حفظ المنتج");
       el.innerHTML = "";
