@@ -158,6 +158,7 @@ async function loadReviews(pid) {
   document.getElementById("rs").onclick = async () => {
     const name = document.getElementById("rn").value.trim(), rating = document.getElementById("rr").value, text = document.getElementById("rt").value.trim();
     if (!name || !text) return PKW.toast(PKW.S.lang === "ar" ? "اكتب اسمك ورأيك" : "Add your name and review");
+    if (PKW.bans) { const b = await PKW.bans.blocked(); if (b.banned) return PKW.toast(b.message); }
     try { await PKW.addReview(pid, name, rating, text); PKW.toast(PKW.S.lang === "ar" ? "شكراً على تقييمك ✓" : "Thanks for your review ✓"); loadReviews(pid); }
     catch (e) { PKW.toast(PKW.S.lang === "ar" ? "حصلت مشكلة، جرب تاني" : "Something went wrong"); }
   };

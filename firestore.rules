@@ -17,6 +17,7 @@ service cloud.firestore {
  function can(p) {
  return isAdmin() || (isStaff() && p in staffDoc().perms);
  }
+ function bannedKey(k) { return exists(/databases/$(database)/documents/pkw_bans/$(k)); }
  function isStr(v, min, max) {
  return v is string && v.size() >= min && v.size() <= max;
  }
@@ -56,7 +57,8 @@ service cloud.firestore {
  match /pkw_reviews/{id} {
  allow read: if true;
  // verified/orderId: شيب «شراء موثق» — بوليان ورقم طلب، ومفيش أي بيانات اتصال في المراجعة
- allow create: if request.resource.data.keys().hasOnly(['productId', 'name', 'rating', 'text', 'createdAt', 'uid', 'verified', 'orderId'])
+ allow create: if !(signedIn() && bannedKey(request.auth.uid))
+ && request.resource.data.keys().hasOnly(['productId', 'name', 'rating', 'text', 'createdAt', 'uid', 'verified', 'orderId'])
  && (!('verified' in request.resource.data) || request.resource.data.verified is bool)
  && (!('orderId' in request.resource.data) || (request.resource.data.orderId is string && request.resource.data.orderId.size() <= 40))
  && isStr(request.resource.data.productId, 1, 40)
@@ -128,6 +130,8 @@ service cloud.firestore {
  allow create: if request.resource.data.keys().hasOnly([
  'code', 'userId', 'customer', 'items', 'subtotal', 'shipping', 'discount',
  'total', 'coupon', 'payment', 'status', 'createdAt', 'lang', 'email'])
+ && !(signedIn() && bannedKey(request.auth.uid))
+ && !bannedKey(request.resource.data.customer.phone)
  && request.resource.data.code == code
  && isStr(request.resource.data.code, 4, 24)
  && request.resource.data.customer is map
@@ -154,7 +158,8 @@ service cloud.firestore {
  && request.resource.data.createdAt is number
  && request.resource.data.createdAt > 1600000000000
  && (!('coupon' in request.resource.data) || request.resource.data.coupon == null || isStr(request.resource.data.coupon, 0, 24))
- && (!('email' in request.resource.data) || request.resource.data.email == null || isStr(request.resource.data.email, 0, 120))
+ && (!('email' in request.resource.data) || request.resource.data.email == null
+   || (isStr(request.resource.data.email, 0, 120) && !bannedKey(request.resource.data.email.lower())))
  && (!('userId' in request.resource.data) || request.resource.data.userId == null
  || (signedIn() && request.resource.data.userId == request.auth.uid));
  allow update, delete: if can('orders');
@@ -347,6 +352,29 @@ service cloud.firestore {
         && request.resource.data.createdAt is number;
       allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
+    // ---------- bans (store): the bot writes the rows, the site enforces them ----------
+    match /pkw_bans/{id} {
+      allow get: if signedIn() && request.auth.uid == id;
+      allow read, write: if can('settings');
+    }
+
+    // ---------- visits: one row per device, nobody reads them from the client ----------
+    match /pkw_visits/{id} {
+      allow read: if false;
+      allow create: if request.resource.data.keys().hasOnly(['deviceId', 'uid', 'firstSeenAt', 'lastSeenAt', 'visits', 'ua'])
+        && request.resource.data.deviceId == id
+        && request.resource.data.visits == 1
+        && request.resource.data.firstSeenAt is number
+        && request.resource.data.lastSeenAt is number
+        && (!('uid' in request.resource.data) || request.resource.data.uid == null
+          || (signedIn() && request.resource.data.uid == request.auth.uid));
+      allow update: if resource.data.deviceId == id
+        && request.resource.data.visits == resource.data.visits + 1
+        && request.resource.data.firstSeenAt == resource.data.firstSeenAt
+        && (!('uid' in request.resource.data) || request.resource.data.uid == null
+          || !signedIn() || request.resource.data.uid == request.auth.uid);
+    }
+
     // ---------- everything else locked ----------
  match /{document=**} {
  allow read, write: if false;

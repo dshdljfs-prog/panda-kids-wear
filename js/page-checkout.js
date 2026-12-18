@@ -179,7 +179,8 @@ document.getElementById("submit").onclick = async () => {
   window.scrollTo({ top: 0, behavior: "smooth" });
  } catch (e) {
   console.error(e);
-  PKW.toast("حصلت مشكلة في إرسال الطلب، جرب تاني");
+  if (e && e.banMessage) PKW.toast(e.banMessage);
+  else PKW.toast("حصلت مشكلة في إرسال الطلب، جرب تاني");
   btn.disabled = false; btn.textContent = "تأكيد الطلب";
  }
 };

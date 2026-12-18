@@ -146,6 +146,16 @@ async function userView() {
     </div>
   </div>`;
   if (PKW.push) PKW.push.render(document.getElementById("pushBox"));
+  if (PKW.bans) PKW.bans.self().then((b) => {
+    if (!b) return;
+    const box = document.getElementById("pushBox");
+    const note = document.createElement("div");
+    note.className = "panel";
+    note.style.cssText = "margin-top:16px;border:1.5px solid #b03a2e;background:#fdf3f1";
+    note.innerHTML = '<b style="color:#b03a2e;font-size:14px">' + PKW.bans.message + '</b>' +
+      (b.reason ? '<p class="muted" style="margin:6px 0 0;font-size:12.5px">' + PKW.esc(b.reason) + '</p>' : "");
+    if (box && box.parentNode) box.parentNode.insertBefore(note, box);
+  });
   document.getElementById("psave").onclick = async () => {
     await PKW.saveProfile({
       name: document.getElementById("p_name").value.trim(),

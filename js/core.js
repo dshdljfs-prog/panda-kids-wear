@@ -196,7 +196,16 @@ const PKW = (() => {
       total: data.total, coupon: data.coupon || "", payment: data.payment || "cod",
       status: "new", createdAt: Date.now(), lang: S.lang
     };
-    await db.collection("pkw_orders").doc(code).set(doc);
+    try {
+      await db.collection("pkw_orders").doc(code).set(doc);
+    } catch (e) {
+      if (e && e.code === "permission-denied") {
+        const ban = new Error("banned");
+        ban.banMessage = "حسابك موقوف — كلّمنا على واتساب";
+        throw ban;
+      }
+      throw e;
+    }
     return doc;
   }
   async function trackOrder(code) {
