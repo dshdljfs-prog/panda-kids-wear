@@ -22,6 +22,8 @@
     needLogin: L("سجّل دخول الأول عشان نربط الإشعارات بحسابك.", "Sign in first so we can tie notifications to your account."),
     failed: L("مش قادرين نفعّل الإشعارات دلوقتي. جرب تاني بعد شوية.", "We could not turn notifications on right now. Please try again."),
     offNow: L("الإشعارات اتقفلت.", "Notifications are off."),
+    ask: L("عايزين نبلّغك أول ما ينزل جديد أو عرض؟", "Want a heads up when something new or on offer lands?"),
+    later: L("مش دلوقتي", "Not now"),
     iosHome: L("على الآيفون الإشعارات بتشتغل بعد ما تضيف المتجر للشاشة الرئيسية: من سفاري اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية»، وبعدها افتحه من الأيقونة وفعّل الإشعارات من هنا.", "On iPhone, notifications need the store added to your Home Screen: in Safari tap Share, then Add to Home Screen, open it from the icon and turn notifications on here.")
   };
 
@@ -182,6 +184,71 @@
       render(box);
     };
   }
+
+
+  /* أول زيارة: سؤال لطيف مش نافذة إذن من أول ثانية */
+  const ASK_KEY = "pkw_push_ask";
+  const ASK_DAYS = 30;
+
+  function askDismissed() {
+    try {
+      const v = Number(localStorage.getItem(ASK_KEY) || 0);
+      return !!v && Date.now() - v < ASK_DAYS * 86400000;
+    } catch (e) { return false; }
+  }
+  function markAskDismissed() { try { localStorage.setItem(ASK_KEY, String(Date.now())); } catch (e) {} }
+
+  function canAsk() {
+    if (!supported() || !CFG.keyUrl) return false;
+    if (Notification.permission !== "default") return false;
+    if (askDismissed()) return false;
+    const page = (document.body && document.body.getAttribute("data-page")) || "";
+    if (["cart", "checkout", "admin", "account", "wheel"].indexOf(page) >= 0) return false;
+    if (/checkout\.html|cart\.html|admin\.html|wheel\.html/.test(location.pathname)) return false;
+    const a = document.activeElement;
+    if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return false;
+    return true;
+  }
+
+  function closeAsk(el) { if (el && el.parentNode) el.parentNode.removeChild(el); }
+
+  function showAsk() {
+    if (!canAsk()) return;
+    const el = document.createElement("div");
+    el.className = "push-ask";
+    el.setAttribute("role", "dialog");
+    el.innerHTML = '<div class="push-ask-txt">' + T.ask + "</div>" +
+      '<div class="push-ask-btns">' +
+      '<button type="button" class="push-ask-on">' + T.on + "</button>" +
+      '<button type="button" class="push-ask-off">' + T.later + "</button></div>";
+    document.body.appendChild(el);
+    el.querySelector(".push-ask-off").onclick = () => { markAskDismissed(); closeAsk(el); };
+    el.querySelector(".push-ask-on").onclick = async () => {
+      const btn = el.querySelector(".push-ask-on");
+      btn.disabled = true;
+      if (!PKW.S.user) {
+        PKW.toast(T.needLogin);
+        markAskDismissed();
+        closeAsk(el);
+        setTimeout(() => { location.href = "account.html"; }, 900);
+        return;
+      }
+      const ok = await enable();
+      if (ok) { PKW.toast(T.enabled); closeAsk(el); }
+      else btn.disabled = false;
+    };
+  }
+
+  function scheduleAsk() {
+    if (!canAsk()) return;
+    let shown = false;
+    const go = () => { if (!shown && canAsk()) { shown = true; showAsk(); } };
+    setTimeout(go, 6000);
+    window.addEventListener("scroll", () => { if (window.scrollY > 240) go(); }, { passive: true });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", scheduleAsk);
+  else scheduleAsk();
 
   window.PKW = window.PKW || {};
   PKW.push = { render: render, enable: enable, disable: disable, supported: supported, setKeyUrl: (u) => { CFG.keyUrl = u; }, keyUrl: () => CFG.keyUrl };

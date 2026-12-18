@@ -685,3 +685,13 @@ button.add[disabled]{opacity:.85;background:#efe9dc;color:#7a1f1f;border-color:#
 .hrow i{flex:1;height:7px;border-radius:999px;background:#ece4d5;overflow:hidden;display:block}
 .hrow i b{display:block;height:100%;background:linear-gradient(90deg,#dcb955,#c9a227);border-radius:999px}
 .hrow em{font-style:normal;min-width:18px;text-align:end}
+
+/* سؤال الإشعارات في أول زيارة — شريط أسود/ذهبي مش نافذة إذن */
+.push-ask{position:fixed;inset-inline:14px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:76;background:linear-gradient(160deg,#201f1c,#0b0b0a);border:1px solid rgba(201,162,39,.6);border-radius:18px;padding:14px 14px 12px;box-shadow:0 18px 34px -16px rgba(11,11,11,.6);color:#f6efe2;animation:paIn .35s ease both}
+@keyframes paIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.push-ask-txt{font-size:13.5px;font-weight:800;line-height:1.8;margin-bottom:10px;text-align:center}
+.push-ask-btns{display:flex;gap:8px}
+.push-ask-btns button{flex:1;padding:11px 10px;border-radius:12px;font:inherit;font-size:13px;font-weight:900;cursor:pointer;border:1.5px solid transparent}
+.push-ask-on{background:linear-gradient(160deg,#e8d9a8,#c9a227);color:#0b0b0a;border-color:rgba(201,162,39,.9)}
+.push-ask-off{background:transparent;color:#cfc7b8;border-color:rgba(207,199,184,.35)}
+@media(min-width:761px){.push-ask{inset-inline:auto;inset-inline-start:22px;width:340px;bottom:22px}}
