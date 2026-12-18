@@ -580,10 +580,19 @@ function exportOrdersCSV(orders) {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
+let prodFilter = "all";
 function productsPane(pane) {
-  const list = PKW.S.allProducts;
+  const all = PKW.S.allProducts;
+  const lowN = all.filter((p) => Number(p.stock) > 0 && Number(p.stock) <= 5).length;
+  const outN = all.filter((p) => Number(p.stock) === 0).length;
+  const hidN = all.filter((p) => !!p.hidden).length;
+  const list = all.filter((p) => prodFilter === "low" ? (Number(p.stock) > 0 && Number(p.stock) <= 5)
+    : prodFilter === "out" ? Number(p.stock) === 0
+    : prodFilter === "hidden" ? !!p.hidden : true);
+  const chip = (k, label, n) => `<button class="adm-chip${prodFilter === k ? " on" : ""}" data-pf="${k}">${label} <b class="nw">${n}</b></button>`;
   pane.innerHTML = `<div class="panel">
-    <div class="ph-row"><h3 class="ph">المنتجات (${list.length})</h3><button class="btn btn-gold btn-sm" id="newp">+ منتج جديد</button></div>
+    <div class="ph-row"><h3 class="ph">المنتجات (${all.length})</h3><button class="btn btn-gold btn-sm" id="newp">+ منتج جديد</button></div>
+    <div class="adm-chips" style="margin-bottom:12px">${chip("all", "الكل", all.length)}${chip("low", "قارب يخلص", lowN)}${chip("out", "خلص", outN)}${chip("hidden", "مخفي", hidN)}</div>
     <div class="adm-list">${list.map((p) => `<div class="adm-card">
       <img src="${PKW.esc((p.images || [])[0] || "")}" alt="">
       <div class="adm-card-body">
@@ -596,19 +605,19 @@ function productsPane(pane) {
           <button class="btn btn-ghost btn-sm" data-dup="${PKW.esc(p.id)}">نسخة</button>
           <button class="btn btn-ghost btn-sm" data-del="${PKW.esc(p.id)}" style="color:#b03a2e">حذف</button>
         </div>
-      </div></div>`).join("") || '<div class="muted">مفيش منتجات</div>'}</div>
+      </div></div>`).join("") || '<div class="muted">مفيش منتجات مطابقة للفلتر ده</div>'}</div>
   </div>
   <div class="panel danger-zone" style="margin-top:16px;border-color:#e6c9c4;background:#fdf7f6">
     <h3 class="ph" style="margin-top:0;color:#8f2f22">مسح كل المنتجات</h3>
-    <p class="muted" style="font-size:12.5px;margin-top:0">هيحذف <b>${list.length}</b> منتج من كتالوج المتجر. الطلبات القديمة مش بتتأثر: كل طلب محتفظ باسم وسعر كل قطعة وقت الشراء.</p>
+    <p class="muted" style="font-size:12.5px;margin-top:0">هيحذف <b>${all.length}</b> منتج من كتالوج المتجر. الطلبات القديمة مش بتتأثر: كل طلب محتفظ باسم وسعر كل قطعة وقت الشراء.</p>
     <div class="danger-steps">
       <div class="danger-step"><b>1. خد نسخة احتياطية الأول</b>
         <button class="btn btn-line btn-sm" id="bkExport">تنزيل نسخة JSON من كل المنتجات</button>
         <span class="muted" style="font-size:12px" id="bkState">مفيش نسخة متاخدة في الجلسة دي</span>
       </div>
-      <div class="danger-step"><b>2. اكتب عدد المنتجات (${list.length}) للتأكيد</b>
+      <div class="danger-step"><b>2. اكتب عدد المنتجات (${all.length}) للتأكيد</b>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-          <input id="bkConfirm" inputmode="numeric" placeholder="${list.length}" style="max-width:120px;padding:10px;border:1.5px solid var(--line);border-radius:10px;font-family:inherit">
+          <input id="bkConfirm" inputmode="numeric" placeholder="${all.length}" style="max-width:120px;padding:10px;border:1.5px solid var(--line);border-radius:10px;font-family:inherit">
           <button class="btn btn-gold btn-sm" id="bkDelete" disabled style="background:#8f2f22;color:#fff">امسح كل المنتجات</button>
         </div>
         <div id="bkProgress" class="muted" style="font-size:12px"></div>
@@ -626,7 +635,8 @@ function productsPane(pane) {
   </div>
   <div id="editor" style="margin-top:16px"></div>`;
   document.getElementById("newp").onclick = () => productForm(null);
-  wireDangerZone(pane, list);
+  pane.querySelectorAll("[data-pf]").forEach((b) => b.onclick = () => { prodFilter = b.dataset.pf; productsPane(pane); });
+  wireDangerZone(pane, all);
   pane.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => productForm(PKW.S.allProducts.find((x) => x.id === b.dataset.edit)));
   pane.querySelectorAll("[data-hide]").forEach((b) => b.onclick = async () => {
     const p = PKW.S.allProducts.find((x) => x.id === b.dataset.hide);
@@ -694,42 +704,55 @@ async function customersPane(pane) {
     return { ...u, orders: mine.length, spent: mine.reduce((n, o) => n + Number(o.total || 0), 0) };
   }).sort((a, b) => b.spent - a.spent);
   pane.innerHTML = `<div class="panel"><h3 class="ph">العملاء (${rows.length})</h3>
-    <div class="adm-list" style="margin-top:12px">${rows.map((u) => `<div class="adm-card">
+    <input id="custSearch" type="search" autocomplete="off" placeholder="ابحث بالاسم أو الإيميل أو الموبايل"
+      style="width:100%;margin:10px 0 12px;padding:11px 13px;border:1.5px solid var(--line);border-radius:12px;font-family:inherit;font-size:13.5px">
+    <div class="adm-list" id="custList"></div></div>`;
+  const listEl = document.getElementById("custList");
+  const draw = (q) => {
+    const qq = String(q || "").trim().toLowerCase();
+    const shown = qq ? rows.filter((u) => [u.name, u.email, u.phone].some((v) => String(v || "").toLowerCase().indexOf(qq) >= 0)) : rows;
+    listEl.innerHTML = shown.map((u) => `<div class="adm-card">
       <div class="adm-avatar">${PKW.esc((u.name || u.email || "?").trim().charAt(0))}</div>
       <div class="adm-card-body">
         <b>${PKW.esc(u.name || "بدون اسم")}${u.blocked ? ' <span class="status cancel">محظور</span>' : ""}</b>
-        <small class="muted">${PKW.esc(u.email || "")}</small>
+        <small class="muted">${PKW.esc(u.email || "")}${u.phone ? " · " + PKW.esc(u.phone) : ""}</small>
         <div class="adm-nums"><span class="nw">${u.orders} طلب</span><span class="nw">${PKW.money(u.spent)}</span></div>
         <div class="adm-actions">
           <button class="btn btn-ghost btn-sm" data-cust="${PKW.esc(u.id)}">التفاصيل</button>
           <button class="btn btn-ghost btn-sm" data-block="${PKW.esc(u.id)}">${u.blocked ? "إلغاء الحظر" : "حظر"}</button>
         </div>
         <div id="cbox_${PKW.esc(u.id)}" class="hide"></div>
-      </div></div>`).join("") || '<div class="muted">مفيش عملاء مسجلين</div>'}</div></div>`;
-  pane.querySelectorAll("[data-block]").forEach((b) => b.onclick = async () => {
-    const u = rows.find((x) => x.id === b.dataset.block);
-    await DB.collection("pkw_users").doc(u.id).set({ blocked: !u.blocked }, { merge: true });
-    await log(u.blocked ? "إلغاء حظر عميل" : "حظر عميل", u.email || u.id);
-    customersPane(pane);
-  });
-  pane.querySelectorAll("[data-cust]").forEach((b) => b.onclick = async () => {
-    const u = rows.find((x) => x.id === b.dataset.cust);
-    const box = document.getElementById("cbox_" + u.id);
-    if (!box.classList.contains("hide")) return box.classList.add("hide");
-    const mine = orders.filter((o) => o.userId === u.id);
-    box.innerHTML = `<div class="adm-detail">
-      <div class="muted" style="font-size:12.5px">${PKW.esc(u.phone || "بدون موبايل")} · ${PKW.esc(u.gov || "")} · ${PKW.esc(u.address || "")}</div>
-      <div style="margin-top:8px">${mine.length ? mine.map((o) => `<div class="row-line"><span class="nw">${PKW.esc(o.code)}</span><span class="muted nw">${PKW.money(o.total)}</span></div>`).join("") : '<span class="muted">مفيش طلبات</span>'}</div>
-      <div class="field" style="margin-top:10px"><label>ملاحظات خاصة (مش بتظهر للعميل)</label>
-        <textarea id="note_${PKW.esc(u.id)}" rows="2">${PKW.esc(u.adminNote || "")}</textarea></div>
-      <button class="btn btn-dark btn-sm" data-note="${PKW.esc(u.id)}">حفظ الملاحظة</button>
-    </div>`;
-    box.classList.remove("hide");
-    box.querySelector("[data-note]").onclick = async () => {
-      await DB.collection("pkw_users").doc(u.id).set({ adminNote: document.getElementById("note_" + u.id).value.trim() }, { merge: true });
-      await log("حفظ ملاحظة عميل", u.email || u.id); PKW.toast("تم حفظ الملاحظة");
-    };
-  });
+      </div></div>`).join("") || `<div class="muted">${qq ? "مفيش عميل مطابق للبحث" : "مفيش عملاء مسجلين"}</div>`;
+    wire();
+  };
+  const wire = () => {
+    listEl.querySelectorAll("[data-block]").forEach((b) => b.onclick = async () => {
+      const u = rows.find((x) => x.id === b.dataset.block);
+      await DB.collection("pkw_users").doc(u.id).set({ blocked: !u.blocked }, { merge: true });
+      await log(u.blocked ? "إلغاء حظر عميل" : "حظر عميل", u.email || u.id);
+      customersPane(pane);
+    });
+    listEl.querySelectorAll("[data-cust]").forEach((b) => b.onclick = async () => {
+      const u = rows.find((x) => x.id === b.dataset.cust);
+      const box = document.getElementById("cbox_" + u.id);
+      if (!box.classList.contains("hide")) return box.classList.add("hide");
+      const mine = orders.filter((o) => o.userId === u.id);
+      box.innerHTML = `<div class="adm-detail">
+        <div class="muted" style="font-size:12.5px">${PKW.esc(u.phone || "بدون موبايل")} · ${PKW.esc(u.gov || "")} · ${PKW.esc(u.address || "")}</div>
+        <div style="margin-top:8px">${mine.length ? mine.map((o) => `<div class="row-line"><span class="nw">${PKW.esc(o.code)}</span><span class="muted nw">${PKW.money(o.total)}</span></div>`).join("") : '<span class="muted">مفيش طلبات</span>'}</div>
+        <div class="field" style="margin-top:10px"><label>ملاحظات خاصة (مش بتظهر للعميل)</label>
+          <textarea id="note_${PKW.esc(u.id)}" rows="2">${PKW.esc(u.adminNote || "")}</textarea></div>
+        <button class="btn btn-dark btn-sm" data-note="${PKW.esc(u.id)}">حفظ الملاحظة</button>
+      </div>`;
+      box.classList.remove("hide");
+      box.querySelector("[data-note]").onclick = async () => {
+        await DB.collection("pkw_users").doc(u.id).set({ adminNote: document.getElementById("note_" + u.id).value.trim() }, { merge: true });
+        await log("حفظ ملاحظة عميل", u.email || u.id); PKW.toast("تم حفظ الملاحظة");
+      };
+    });
+  };
+  document.getElementById("custSearch").oninput = (e) => draw(e.target.value);
+  draw("");
 }
 
 async function couponsPane(pane) {
@@ -1284,7 +1307,7 @@ function productForm(p) {
         إضافة صور
         <input type="file" id="p_file" accept="image/*" multiple style="display:none">
       </label>
-      <div class="muted" style="font-size:12px;margin-top:6px">أول صورة هي الصورة الرئيسية. الصور بتتصغّر أوتوماتيك عشان ترفع بسرعة على النت الضعيف.</div>
+      <div class="muted" style="font-size:12px;margin-top:6px">الصورة الأولى هي الرئيسية اللي بتظهر في المتجر — رتّبهم بـ«قدّم» و«أخّر» أو اضغط «خليها رئيسية». الصور بتتصغّر أوتوماتيك عشان ترفع بسرعة على النت الضعيف.</div>
     </div>
 
     <div class="field"><label>اسم المنتج بالعربي *</label><input id="p_ar" value="${PKW.esc(v.name_ar||"")}" placeholder="مثال: طقم قطن بناتي"></div>
@@ -1321,13 +1344,33 @@ function productForm(p) {
   </div>`;
 
   function paintThumbs() {
-    document.getElementById("p_thumbs").innerHTML = imgs.map((src, i) => `
-      <div style="position:relative;width:76px;height:76px;border-radius:12px;overflow:hidden;border:1.5px solid ${i===0?"var(--gold)":"var(--line)"}">
-        <img src="${PKW.esc(src)}" alt="صورة المنتج" style="width:100%;height:100%;object-fit:cover">
-        <button data-rm="${i}" style="position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:13px;line-height:1;cursor:pointer">×</button>
-        ${i===0?'<span style="position:absolute;bottom:0;right:0;left:0;background:rgba(201,162,39,.95);color:#111;font-size:9px;text-align:center;font-weight:800">رئيسية</span>':""}
+    const box = document.getElementById("p_thumbs");
+    box.innerHTML = imgs.map((src, i) => `
+      <div style="width:86px">
+        <div style="position:relative;width:86px;height:86px;border-radius:12px;overflow:hidden;border:1.5px solid ${i===0?"var(--gold)":"var(--line)"}">
+          <img src="${PKW.esc(src)}" alt="صورة المنتج" style="width:100%;height:100%;object-fit:cover">
+          <button data-rm="${i}" aria-label="حذف الصورة" style="position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:13px;line-height:1;cursor:pointer">×</button>
+          ${i===0?'<span style="position:absolute;bottom:0;right:0;left:0;background:rgba(201,162,39,.95);color:#111;font-size:9px;text-align:center;font-weight:800">رئيسية</span>':""}
+        </div>
+        <div style="display:flex;gap:4px;margin-top:4px">
+          <button class="btn btn-ghost btn-sm" data-up="${i}" ${i===0?"disabled":""} style="flex:1;padding:3px 0;font-size:11px" aria-label="قدّم الصورة">قدّم</button>
+          <button class="btn btn-ghost btn-sm" data-down="${i}" ${i===imgs.length-1?"disabled":""} style="flex:1;padding:3px 0;font-size:11px" aria-label="أخّر الصورة">أخّر</button>
+        </div>
+        ${i>0?`<button class="btn btn-line btn-sm" data-cover="${i}" style="width:100%;margin-top:4px;padding:3px 0;font-size:11px">خليها رئيسية</button>`:""}
       </div>`).join("") || '<span class="muted" style="font-size:12.5px">لسه مفيش صور</span>';
-    document.querySelectorAll("[data-rm]").forEach((b) => b.onclick = () => { imgs.splice(Number(b.dataset.rm), 1); paintThumbs(); });
+    box.querySelectorAll("[data-rm]").forEach((b) => b.onclick = () => { imgs.splice(Number(b.dataset.rm), 1); paintThumbs(); });
+    box.querySelectorAll("[data-up]").forEach((b) => b.onclick = () => {
+      const i = Number(b.dataset.up); if (i < 1) return;
+      const t = imgs[i - 1]; imgs[i - 1] = imgs[i]; imgs[i] = t; paintThumbs();
+    });
+    box.querySelectorAll("[data-down]").forEach((b) => b.onclick = () => {
+      const i = Number(b.dataset.down); if (i >= imgs.length - 1) return;
+      const t = imgs[i + 1]; imgs[i + 1] = imgs[i]; imgs[i] = t; paintThumbs();
+    });
+    box.querySelectorAll("[data-cover]").forEach((b) => b.onclick = () => {
+      const i = Number(b.dataset.cover); if (i < 1) return;
+      const pick = imgs.splice(i, 1)[0]; imgs.unshift(pick); paintThumbs();
+    });
   }
   function paintSizes() {
     const all = Array.from(new Set(SIZE_PRESETS.concat(sizes)));
