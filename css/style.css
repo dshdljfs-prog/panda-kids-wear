@@ -614,7 +614,7 @@ body[data-page="product"] .wa-fab{display:none}
 
 /* ---- شريط الأخبار المتحرك ---- */
 .announce.ticker{padding:0;height:42px;overflow:hidden;display:flex;align-items:center;background:linear-gradient(90deg,#0b0b0a,#141310 45%,#0b0b0a);border-bottom:1px solid rgba(201,162,39,.28)}
-.announce.ticker .ann-viewport{overflow:hidden;height:42px;display:flex;align-items:center;flex:1;min-width:0;
+.announce.ticker .ann-viewport{direction:ltr;overflow:hidden;height:42px;display:flex;align-items:center;flex:1;min-width:0;
   -webkit-mask-image:linear-gradient(to right,transparent 0,#000 26px,#000 calc(100% - 26px),transparent 100%);
   mask-image:linear-gradient(to right,transparent 0,#000 26px,#000 calc(100% - 26px),transparent 100%)}
 .announce.ticker .ann-badge{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;padding:0 12px 0 10px;height:100%;background:rgba(201,162,39,.10);border-inline-end:1px solid rgba(201,162,39,.28)}
