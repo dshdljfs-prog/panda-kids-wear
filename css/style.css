@@ -628,7 +628,7 @@ body[data-page="product"] .wa-fab{display:none}
 .announce.ticker.still .ann-move{animation:none}
 .announce.ticker.still .ann-viewport{justify-content:center}
 @media(max-width:339px){.announce.ticker .ann-badge b{display:none}}
-@keyframes annMove{from{transform:translateX(0)}to{transform:translateX(calc(-1 * var(--shift,50%)))}}
+@keyframes annMove{from{transform:translateX(calc(-1 * var(--shift,50%)))}to{transform:translateX(0)}}
 @media(max-width:430px){
   .announce.ticker,.announce.ticker .ann-viewport{height:42px}
   .announce.ticker .ann-badge{padding:0 9px}
