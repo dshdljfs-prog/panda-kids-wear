@@ -1,0 +1,14 @@
+name = "panda-admin-bot"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+# لوحة تحكم متجر Panda Kids Wear على تليجرام — للمالك فقط.
+# Secrets (Dashboard → Settings → Variables and Secrets): BOT_TOKEN, FIREBASE_SERVICE_ACCOUNT,
+# WEBHOOK_SECRET, BOT_CLAIM_CODE — مش في الريبو.
+[vars]
+PROJECT_ID = "boda-store-44a77"
+WORKER_URL = "https://panda-admin-bot.bod01276461885.workers.dev"
+OWNER_TELEGRAM_ID = ""
+
+[triggers]
+crons = ["* * * * *"]
