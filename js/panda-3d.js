@@ -204,7 +204,7 @@ export function mount(el) {
 
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 20);
-  camera.position.set(0, 0.02, 3.95);
+  camera.position.set(0, 0.06, 4.35);
   camera.lookAt(0, -0.18, 0);
 
   scene.add(new THREE.HemisphereLight(0xfffaf0, 0x3a342a, 1.45));

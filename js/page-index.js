@@ -152,7 +152,7 @@ PKW.boot("index.html");
   function start() {
     if (started) return;
     started = true;
-    import("./panda-3d.js").then(function (m) { mod = m; m.mount(host); }).catch(function () {});
+    import("./panda-3d.js?v=4").then(function (m) { mod = m; m.mount(host); }).catch(function () {});
   }
   if ("IntersectionObserver" in window) {
     new IntersectionObserver(function (entries) {
