@@ -8,5 +8,16 @@
 const r = Date.now();
 document.getElementById("f320").src = "index.html?cb=" + r;
 document.getElementById("f360").src = "index.html?cb=" + (r + 1);
+setTimeout(() => {
+  const txt = "خصم 10% على أول طلب — الشحن بيتأكد معاك قبل التسليم وكل حاجة بتوصل لباب البيت في القاهرة والجيزة وكل المحافظات";
+  ["f320","f360"].forEach((id) => {
+    const w = document.getElementById(id).contentWindow;
+    if (!w.PKW) return;
+    w.PKW.S.settings.announce = txt;
+    w.PKW.S.settings.announceOn = true;
+    w.PKW.S.settings.announceLink = "shop.html";
+    w.PKW.header("index.html");
+  });
+}, 3500);
 </script>
 </body></html>
