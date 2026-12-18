@@ -1,233 +1,329 @@
 rules_version = '2';
 service cloud.firestore {
-  match /databases/{database}/documents {
+ match /databases/{database}/documents {
 
-    function signedIn() { return request.auth != null; }
-    function verified() { return signedIn() && request.auth.token.email_verified == true; }
-    function isAdmin() {
-      return verified() && request.auth.token.email in ['dshdljfs@gmail.com', 'bod01276461885@gmail.com'];
-    }
-    function staffDoc() {
-      return get(/databases/$(database)/documents/pkw_staff/$(request.auth.token.email.lower())).data;
-    }
-    function isStaff() {
-      return verified() && exists(/databases/$(database)/documents/pkw_staff/$(request.auth.token.email.lower()))
-        && staffDoc().active == true;
-    }
-    function can(p) {
-      return isAdmin() || (isStaff() && p in staffDoc().perms);
-    }
-    function isStr(v, min, max) {
-      return v is string && v.size() >= min && v.size() <= max;
-    }
-    function isMoney(v) { return v is number && v >= 0 && v <= 500000; }
+ function signedIn() { return request.auth != null; }
+ function verified() { return signedIn() && request.auth.token.email_verified == true; }
+ function isAdmin() {
+ return verified() && request.auth.token.email in ['dshdljfs@gmail.com', 'bod01276461885@gmail.com'];
+ }
+ function staffDoc() {
+ return get(/databases/$(database)/documents/pkw_staff/$(request.auth.token.email.lower())).data;
+ }
+ function isStaff() {
+ return verified() && exists(/databases/$(database)/documents/pkw_staff/$(request.auth.token.email.lower()))
+ && staffDoc().active == true;
+ }
+ function can(p) {
+ return isAdmin() || (isStaff() && p in staffDoc().perms);
+ }
+ function isStr(v, min, max) {
+ return v is string && v.size() >= min && v.size() <= max;
+ }
+ function isMoney(v) { return v is number && v >= 0 && v <= 500000; }
 
-    // ---------- catalog (public read, admin write) ----------
-    match /pkw_products/{id} {
-      allow read: if true;
-      allow create, update: if can('products')
-        && isStr(request.resource.data.name_ar, 1, 120)
-        && isStr(request.resource.data.name_en, 0, 120)
-        && isStr(request.resource.data.cat, 1, 40)
-        && request.resource.data.price is number
-        && request.resource.data.price >= 0 && request.resource.data.price <= 100000;
-      allow delete: if can('products');
-    }
+ // ---------- catalog (public read, admin write) ----------
+ match /pkw_products/{id} {
+ allow read: if true;
+ allow create, update: if can('products')
+ && isStr(request.resource.data.name_ar, 1, 120)
+ && isStr(request.resource.data.name_en, 0, 120)
+ && isStr(request.resource.data.cat, 1, 40)
+ && request.resource.data.price is number
+ && request.resource.data.price >= 0 && request.resource.data.price <= 100000;
+ allow delete: if can('products');
+ }
 
-    match /pkw_categories/{id} {
-      allow read: if true;
-      allow write: if can('settings') && isStr(request.resource.data.name_ar, 1, 80) && isStr(request.resource.data.name_en, 0, 80);
-    }
+ match /pkw_categories/{id} {
+ allow read: if true;
+ allow write: if can('settings') && isStr(request.resource.data.name_ar, 1, 80) && isStr(request.resource.data.name_en, 0, 80);
+ }
 
-    match /pkw_public/{id} {
+ match /pkw_public/{id} {
+ allow read: if true;
+ allow write: if can('settings');
+ }
+
+ match /pkw_settings/{id} { allow read, write: if can('settings'); }
+ match /pkw_admin/{id} { allow read, write: if isAdmin(); }
+
+ match /pkw_coupons/{id} {
+ allow read: if true;
+ allow write: if can('coupons') && isStr(request.resource.data.code, 1, 24);
+ }
+
+ // ---------- reviews (public create, one per product per visitor, admin moderation) ----------
+ match /pkw_reviews/{id} {
+ allow read: if true;
+ allow create: if request.resource.data.keys().hasOnly(['productId', 'name', 'rating', 'text', 'createdAt', 'uid'])
+ && isStr(request.resource.data.productId, 1, 40)
+ && isStr(request.resource.data.name, 1, 60)
+ && isStr(request.resource.data.text, 1, 800)
+ && request.resource.data.rating is number
+ && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
+ && request.resource.data.createdAt is number
+ // مش مسموح يكتب تاريخ قديم أو مستقبلي (حماية من الملء بتاريخ وهمي)
+ && request.resource.data.createdAt <= request.time.toMillis() + 120000
+ && request.resource.data.createdAt >= request.time.toMillis() - 900000
+ // مراجعة واحدة لكل منتج لكل زائر: الـid نفسه بيبقى productId + بصمة الزائر
+ && id.size() <= 80
+ && id.matches('^[A-Za-z0-9_-]+$')
+ && id.split('_')[0] == request.resource.data.productId
+ && (!('uid' in request.resource.data) || request.resource.data.uid == null
+ || (signedIn() && request.resource.data.uid == request.auth.uid));
+ allow update, delete: if isAdmin();
+ }
+
+ // ---------- ready-made outfits (public read, admin write) ----------
+ match /pkw_outfits/{id} {
+ allow read: if true;
+ allow write: if can('settings');
+ }
+
+ // ---------- outfit builder events (write-only from the client, admin reads) ----------
+ match /pkw_outfit_events/{id} {
+ allow read: if can('settings') || can('dashboard');
+ allow create: if request.resource.data.keys().hasOnly(['type', 'at', 'items', 'total', 'uid', 'added'])
+ && request.resource.data.type in ['add_all', 'share', 'view']
+ && isStr(request.resource.data.at, 10, 40)
+ && request.resource.data.items is list
+ && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 12
+ && isMoney(request.resource.data.total)
+ && (!('uid' in request.resource.data) || request.resource.data.uid == null
+ || (signedIn() && request.resource.data.uid == request.auth.uid));
+ allow update, delete: if isAdmin();
+ }
+
+ // ---------- banners (public read, staff with banners permission) ----------
+ match /pkw_banners/{id} {
+ allow read: if true;
+ allow write: if can('banners');
+ }
+
+ // ---------- notifications (own or broadcast, sent by staff with access) ----------
+ match /pkw_notifications/{id} {
+ allow read: if signedIn() && (resource.data.to == 'all' || resource.data.to == request.auth.uid);
+ allow create, update, delete: if can('customers') || can('settings');
+ }
+
+ // ---------- staff accounts (owner only) ----------
+ match /pkw_staff/{email} {
+ allow read: if isAdmin() || (verified() && request.auth.token.email.lower() == email);
+ allow write: if isAdmin();
+ }
+
+ // ---------- admin action log ----------
+ match /pkw_logs/{id} {
+ allow read: if can('logs');
+ allow create: if can('dashboard') || can('products') || can('orders') || can('customers') || can('coupons') || can('banners') || can('settings');
+ allow update, delete: if isAdmin();
+ }
+
+ // ---------- orders (public checkout, owner or admin read, admin update) ----------
+ match /pkw_orders/{code} {
+ allow read: if can('orders') || (signedIn() && resource.data.userId == request.auth.uid);
+ allow create: if request.resource.data.keys().hasOnly([
+ 'code', 'userId', 'customer', 'items', 'subtotal', 'shipping', 'discount',
+ 'total', 'coupon', 'payment', 'status', 'createdAt', 'lang', 'email'])
+ && request.resource.data.code == code
+ && isStr(request.resource.data.code, 4, 24)
+ && request.resource.data.customer is map
+ && request.resource.data.customer.keys().hasOnly(['name', 'phone', 'address', 'gov', 'notes'])
+ && isStr(request.resource.data.customer.name, 3, 60)
+ && request.resource.data.customer.phone is string
+ && request.resource.data.customer.phone.matches('^01[0-9]{9}$')
+ && isStr(request.resource.data.customer.address, 8, 300)
+ && isStr(request.resource.data.customer.gov, 1, 40)
+ && (!('notes' in request.resource.data.customer)
+ || request.resource.data.customer.notes == null
+ || isStr(request.resource.data.customer.notes, 0, 300))
+ && request.resource.data.items is list
+ && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 30
+ && isMoney(request.resource.data.subtotal)
+ && isMoney(request.resource.data.shipping)
+ && isMoney(request.resource.data.discount)
+ && isMoney(request.resource.data.total)
+ && request.resource.data.total <= request.resource.data.subtotal + request.resource.data.shipping
+ && request.resource.data.payment in ['cod', 'wallet']
+ && request.resource.data.status == 'new'
+ && request.resource.data.createdAt is number
+ && request.resource.data.createdAt > 1600000000000
+ && (!('coupon' in request.resource.data) || request.resource.data.coupon == null || isStr(request.resource.data.coupon, 0, 24))
+ && (!('email' in request.resource.data) || request.resource.data.email == null || isStr(request.resource.data.email, 0, 120))
+ && (!('userId' in request.resource.data) || request.resource.data.userId == null
+ || (signedIn() && request.resource.data.userId == request.auth.uid));
+ allow update, delete: if can('orders');
+ }
+
+ // ---------- customer profiles (owner only, admin may read) ----------
+ match /pkw_users/{uid} {
+ allow read: if can('customers') || (signedIn() && request.auth.uid == uid);
+ allow write: if signedIn() && request.auth.uid == uid
+ && (!('name' in request.resource.data) || request.resource.data.name == null || isStr(request.resource.data.name, 0, 60))
+ && (!('phone' in request.resource.data) || request.resource.data.phone == null || isStr(request.resource.data.phone, 0, 20))
+ && (!('fav' in request.resource.data) || request.resource.data.fav == null || (request.resource.data.fav is list && request.resource.data.fav.size() <= 100));
+ allow update: if can('customers')
+ && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['adminNote', 'blocked']);
+ allow delete: if isAdmin();
+ }
+
+ // ---------- PANDA Smart Wardrobe: start (insert inside /documents) ----------
+ function wardrobeId(id) {
+ return id is string && id.matches('^[A-Za-z0-9_-]{1,80}$');
+ }
+ function wardrobeOwner(uid) {
+ return signedIn() && request.auth.uid == uid;
+ }
+ function ownWardrobeSaveId(key) {
+ return signedIn() && key.split('~').size() == 2 && key.split('~')[0] == request.auth.uid;
+ }
+ function liveWardrobePrice(id, price) {
+ let path = /databases/$(database)/documents/pkw_products/$(id);
+ return price is number && price >= 0 && price <= 100000 && exists(path)
+ && get(path).data.get('hidden', false) != true && get(path).data.price == price;
+ }
+ function validWardrobeSave(key) {
+ let d = request.resource.data;
+ return d.keys().hasOnly(['uid', 'productId', 'seenPrice', 'savedAt'])
+ && d.keys().hasAll(['uid', 'productId', 'seenPrice', 'savedAt'])
+ && wardrobeOwner(d.uid) && wardrobeId(d.productId)
+ && key == d.uid + '~' + d.productId && liveWardrobePrice(d.productId, d.seenPrice);
+ }
+ match /pkw_wardrobe_saves/{key} {
+ // Owner can load a save by its stable ID even if it does not exist yet.
+ // Admin access here is read-only for current totals. No private outfit access.
+ allow get: if ownWardrobeSaveId(key) || isAdmin();
+ allow list: if isAdmin() || wardrobeOwner(resource.data.uid);
+ allow create: if ownWardrobeSaveId(key) && validWardrobeSave(key)
+ && request.resource.data.savedAt == request.time;
+ allow update: if ownWardrobeSaveId(key) && validWardrobeSave(key)
+ && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenPrice'])
+ && request.resource.data.seenPrice < resource.data.seenPrice;
+ allow delete: if ownWardrobeSaveId(key);
+ }
+ function validWardrobePiece(items, i) {
+ return i >= items.size() || (items[i] is map
+ && items[i].keys().hasOnly(['productId', 'size']) && items[i].keys().hasAll(['productId', 'size'])
+ && wardrobeId(items[i].productId) && isStr(items[i].size, 0, 32));
+ }
+ function validWardrobeOutfit() {
+ let d = request.resource.data;
+ return d.keys().hasOnly(['title', 'items', 'updatedAt']) && d.keys().hasAll(['title', 'items', 'updatedAt'])
+ && isStr(d.title, 1, 60) && d.updatedAt == request.time
+ && d.items is list && d.items.size() >= 2 && d.items.size() <= 8
+ && validWardrobePiece(d.items, 0) && validWardrobePiece(d.items, 1)
+ && validWardrobePiece(d.items, 2) && validWardrobePiece(d.items, 3)
+ && validWardrobePiece(d.items, 4) && validWardrobePiece(d.items, 5)
+ && validWardrobePiece(d.items, 6) && validWardrobePiece(d.items, 7);
+ }
+ match /pkw_wardrobes/{account}/outfits/{slot} {
+ allow read: if wardrobeOwner(account);
+ allow create, update: if wardrobeOwner(account) && slot.matches('^(0|[1-9]|1[0-9])$') && validWardrobeOutfit();
+ allow delete: if wardrobeOwner(account);
+ }
+ // ---------- PANDA Smart Wardrobe: end ----------
+
+ // ---------- PANDA Lucky Wheel: start (settings + prizes by staff, draws by the wheel Worker only) ----------
+    function isWheelService() {
+      return signedIn() && request.auth.uid == 'eKLjM9JWMebAy7gAuGeis2IxcGq2';
+    }
+    match /wheel_config/{id} {
       allow read: if true;
       allow write: if can('settings');
     }
-
-    match /pkw_settings/{id} { allow read, write: if can('settings'); }
-    match /pkw_admin/{id} { allow read, write: if isAdmin(); }
-
-    match /pkw_coupons/{id} {
-      allow read: if true;
-      allow write: if can('coupons') && isStr(request.resource.data.code, 1, 24);
-    }
-
-    // ---------- reviews (public create, one per product per visitor, admin moderation) ----------
-    match /pkw_reviews/{id} {
-      allow read: if true;
-      allow create: if request.resource.data.keys().hasOnly(['productId', 'name', 'rating', 'text', 'createdAt', 'uid'])
-        && isStr(request.resource.data.productId, 1, 40)
-        && isStr(request.resource.data.name, 1, 60)
-        && isStr(request.resource.data.text, 1, 800)
-        && request.resource.data.rating is number
-        && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
-        && request.resource.data.createdAt is number
-        // مش مسموح يكتب تاريخ قديم أو مستقبلي (حماية من الملء بتاريخ وهمي)
-        && request.resource.data.createdAt <= request.time.toMillis() + 120000
-        && request.resource.data.createdAt >= request.time.toMillis() - 900000
-        // مراجعة واحدة لكل منتج لكل زائر: الـid نفسه بيبقى productId + بصمة الزائر
-        && id.size() <= 80
-        && id.matches('^[A-Za-z0-9_-]+$')
-        && id.split('_')[0] == request.resource.data.productId
-        && (!('uid' in request.resource.data) || request.resource.data.uid == null
-            || (signedIn() && request.resource.data.uid == request.auth.uid));
-      allow update, delete: if isAdmin();
-    }
-
-
-
-    // ---------- ready-made outfits (public read, admin write) ----------
-    match /pkw_outfits/{id} {
+    match /wheel_prizes/{id} {
       allow read: if true;
       allow write: if can('settings');
+      // the wheel Worker may only decrement stock when a prize is won
+      allow update: if isWheelService() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock']);
     }
-
-    // ---------- outfit builder events (write-only from the client, admin reads) ----------
-    match /pkw_outfit_events/{id} {
-      allow read: if can('settings') || can('dashboard');
-      allow create: if request.resource.data.keys().hasOnly(['type', 'at', 'items', 'total', 'uid', 'added'])
-        && request.resource.data.type in ['add_all', 'share', 'view']
-        && isStr(request.resource.data.at, 10, 40)
-        && request.resource.data.items is list
-        && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 12
-        && isMoney(request.resource.data.total)
-        && (!('uid' in request.resource.data) || request.resource.data.uid == null
-            || (signedIn() && request.resource.data.uid == request.auth.uid));
-      allow update, delete: if isAdmin();
+    match /wheel_spins/{id} {
+      allow read: if isWheelService() || can('settings') || can('dashboard');
+      allow write: if isWheelService();
     }
-
-    // ---------- banners (public read, staff with banners permission) ----------
-    match /pkw_banners/{id} {
+    match /wheel_state/{id} {
+      allow read, write: if isWheelService();
+    }
+    match /wheel_coupons/{id} {
       allow read: if true;
-      allow write: if can('banners');
+      allow write: if isWheelService() || can('coupons');
     }
-
-    // ---------- notifications (own or broadcast, sent by staff with access) ----------
-    match /pkw_notifications/{id} {
-      allow read: if signedIn() && (resource.data.to == 'all' || resource.data.to == request.auth.uid);
-      allow create, update, delete: if can('customers') || can('settings');
-    }
-
-    // ---------- staff accounts (owner only) ----------
-    match /pkw_staff/{email} {
-      allow read: if isAdmin() || (verified() && request.auth.token.email.lower() == email);
-      allow write: if isAdmin();
-    }
-
-    // ---------- admin action log ----------
-    match /pkw_logs/{id} {
-      allow read: if can('logs');
-      allow create: if can('dashboard') || can('products') || can('orders') || can('customers') || can('coupons') || can('banners') || can('settings');
+    match /wheel_logs/{id} {
+      allow read: if can('settings') || can('logs');
+      allow create: if can('settings');
       allow update, delete: if isAdmin();
     }
-
-    // ---------- orders (public checkout, owner or admin read, admin update) ----------
-    match /pkw_orders/{code} {
-      allow read: if can('orders') || (signedIn() && resource.data.userId == request.auth.uid);
-      allow create: if request.resource.data.keys().hasOnly([
-            'code', 'userId', 'customer', 'items', 'subtotal', 'shipping', 'discount',
-            'total', 'coupon', 'payment', 'status', 'createdAt', 'lang', 'email'])
-        && request.resource.data.code == code
-        && isStr(request.resource.data.code, 4, 24)
-        && request.resource.data.customer is map
-        && request.resource.data.customer.keys().hasOnly(['name', 'phone', 'address', 'gov', 'notes'])
-        && isStr(request.resource.data.customer.name, 3, 60)
-        && request.resource.data.customer.phone is string
-        && request.resource.data.customer.phone.matches('^01[0-9]{9}$')
-        && isStr(request.resource.data.customer.address, 8, 300)
-        && isStr(request.resource.data.customer.gov, 1, 40)
-        && (!('notes' in request.resource.data.customer)
-            || request.resource.data.customer.notes == null
-            || isStr(request.resource.data.customer.notes, 0, 300))
-        && request.resource.data.items is list
-        && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 30
-        && isMoney(request.resource.data.subtotal)
-        && isMoney(request.resource.data.shipping)
-        && isMoney(request.resource.data.discount)
-        && isMoney(request.resource.data.total)
-        && request.resource.data.total <= request.resource.data.subtotal + request.resource.data.shipping
-        && request.resource.data.payment in ['cod', 'wallet']
-        && request.resource.data.status == 'new'
-        && request.resource.data.createdAt is number
-        && request.resource.data.createdAt > 1600000000000
-        && (!('coupon' in request.resource.data) || request.resource.data.coupon == null || isStr(request.resource.data.coupon, 0, 24))
-        && (!('email' in request.resource.data) || request.resource.data.email == null || isStr(request.resource.data.email, 0, 120))
-        && (!('userId' in request.resource.data) || request.resource.data.userId == null
-            || (signedIn() && request.resource.data.userId == request.auth.uid));
-      allow update, delete: if can('orders');
+    // ---------- his own site: users, comments, bans (restored verbatim from the Dec 9 2026 ruleset) ----------
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    // A uid is banned only when a bans/{uid} document exists AND carries a numeric
+    // "until" that is 0 (permanent) or still in the future. A missing or malformed
+    // document fails open so a bad record can never lock a normal visitor out.
+    function banned() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/bans/$(request.auth.uid))
+        && get(/databases/$(database)/documents/bans/$(request.auth.uid)).data.until is number
+        && (get(/databases/$(database)/documents/bans/$(request.auth.uid)).data.until == 0
+            || get(/databases/$(database)/documents/bans/$(request.auth.uid)).data.until > request.time.toMillis());
     }
 
-    // ---------- customer profiles (owner only, admin may read) ----------
-    match /pkw_users/{uid} {
-      allow read: if can('customers') || (signedIn() && request.auth.uid == uid);
-      allow write: if signedIn() && request.auth.uid == uid
-        && (!('name' in request.resource.data) || request.resource.data.name == null || isStr(request.resource.data.name, 0, 60))
-        && (!('phone' in request.resource.data) || request.resource.data.phone == null || isStr(request.resource.data.phone, 0, 20))
-        && (!('fav' in request.resource.data) || request.resource.data.fav == null || (request.resource.data.fav is list && request.resource.data.fav.size() <= 100));
-      allow update: if can('customers')
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['adminNote', 'blocked']);
+    match /comments/{commentId} {
+      allow read: if true;
+      allow create: if signedIn()
+        && !banned()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 1000;
+      allow update, delete: if isOwner(resource.data.uid) || isAdmin();
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create, update: if isOwner(uid) && request.resource.data.uid == uid;
       allow delete: if isAdmin();
     }
 
-    // ---------- PANDA Smart Wardrobe: start (insert inside /documents) ----------
-    function wardrobeId(id) {
-      return id is string && id.matches('^[A-Za-z0-9_-]{1,80}$');
+    match /bans/{uid} {
+      allow read: if isAdmin();
+      allow write: if isAdmin();
     }
-    function wardrobeOwner(uid) {
-      return signedIn() && request.auth.uid == uid;
+    // ---------- PANDA Lucky Wheel (store): start (settings + prizes by staff, draws by the wheel Worker only) ----------
+    match /pkw_wheel_config/{id} {
+      allow read: if true;
+      allow write: if can('settings');
     }
-    function ownWardrobeSaveId(key) {
-      return signedIn() && key.split('~').size() == 2 && key.split('~')[0] == request.auth.uid;
+    match /pkw_wheel_prizes/{id} {
+      allow read: if true;
+      allow write: if can('settings');
+      allow update: if isWheelService() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock']);
     }
-    function liveWardrobePrice(id, price) {
-      let path = /databases/$(database)/documents/pkw_products/$(id);
-      return price is number && price >= 0 && price <= 100000 && exists(path)
-        && get(path).data.get('hidden', false) != true && get(path).data.price == price;
+    match /pkw_wheel_spins/{id} {
+      allow read: if isWheelService() || can('settings') || can('dashboard');
+      allow write: if isWheelService();
     }
-    function validWardrobeSave(key) {
-      let d = request.resource.data;
-      return d.keys().hasOnly(['uid', 'productId', 'seenPrice', 'savedAt'])
-        && d.keys().hasAll(['uid', 'productId', 'seenPrice', 'savedAt'])
-        && wardrobeOwner(d.uid) && wardrobeId(d.productId)
-        && key == d.uid + '~' + d.productId && liveWardrobePrice(d.productId, d.seenPrice);
+    match /pkw_wheel_state/{id} {
+      allow read, write: if isWheelService();
     }
-    match /pkw_wardrobe_saves/{key} {
-      // Owner can load a save by its stable ID even if it does not exist yet.
-      // Admin access here is read-only for current totals. No private outfit access.
-      allow get: if ownWardrobeSaveId(key) || isAdmin();
-      allow list: if isAdmin() || wardrobeOwner(resource.data.uid);
-      allow create: if ownWardrobeSaveId(key) && validWardrobeSave(key)
-        && request.resource.data.savedAt == request.time;
-      allow update: if ownWardrobeSaveId(key) && validWardrobeSave(key)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenPrice'])
-        && request.resource.data.seenPrice < resource.data.seenPrice;
-      allow delete: if ownWardrobeSaveId(key);
+    match /pkw_wheel_coupons/{id} {
+      allow read: if true;
+      allow write: if isWheelService() || can('coupons');
     }
-    function validWardrobePiece(items, i) {
-      return i >= items.size() || (items[i] is map
-        && items[i].keys().hasOnly(['productId', 'size']) && items[i].keys().hasAll(['productId', 'size'])
-        && wardrobeId(items[i].productId) && isStr(items[i].size, 0, 32));
+    match /pkw_wheel_logs/{id} {
+      allow read: if can('settings') || can('logs');
+      allow create: if can('settings');
+      allow update, delete: if isAdmin();
     }
-    function validWardrobeOutfit() {
-      let d = request.resource.data;
-      return d.keys().hasOnly(['title', 'items', 'updatedAt']) && d.keys().hasAll(['title', 'items', 'updatedAt'])
-        && isStr(d.title, 1, 60) && d.updatedAt == request.time
-        && d.items is list && d.items.size() >= 2 && d.items.size() <= 8
-        && validWardrobePiece(d.items, 0) && validWardrobePiece(d.items, 1)
-        && validWardrobePiece(d.items, 2) && validWardrobePiece(d.items, 3)
-        && validWardrobePiece(d.items, 4) && validWardrobePiece(d.items, 5)
-        && validWardrobePiece(d.items, 6) && validWardrobePiece(d.items, 7);
+    // the Worker issues coupons into the store's own collection, so checkout reads them unchanged
+    match /pkw_coupons/{id} {
+      allow create: if isWheelService()
+        && request.resource.data.code == id
+        && request.resource.data.source == 'wheel'
+        && isStr(request.resource.data.code, 1, 24);
     }
-    match /pkw_wardrobes/{account}/outfits/{slot} {
-      allow read: if wardrobeOwner(account);
-      allow create, update: if wardrobeOwner(account) && slot.matches('^(0|[1-9]|1[0-9])$') && validWardrobeOutfit();
-      allow delete: if wardrobeOwner(account);
-    }
-    // ---------- PANDA Smart Wardrobe: end ----------
-
     // ---------- everything else locked ----------
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
+ match /{document=**} {
+ allow read, write: if false;
+ }
+ }
 }
+
