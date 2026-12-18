@@ -370,3 +370,21 @@ footer.site a:hover{color:var(--gold2)}
 .offer-card b{font-size:15px;color:var(--ink)}
 .offer-code{font-family:monospace;font-size:13px;font-weight:800;color:var(--gold3);letter-spacing:1px}
 .offer-timer{font-size:12px;font-weight:800;color:#8c2f26}
+
+/* panda chat (hidden until the worker is configured) */
+.panda-chat-btn{position:fixed;inset-inline-end:14px;bottom:calc(156px + env(safe-area-inset-bottom));width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(160deg,#201f1c,#0b0b0a);border:1px solid rgba(201,162,39,.55);color:var(--gold2);z-index:72;box-shadow:0 12px 26px -10px rgba(11,11,11,.45)}
+.panda-chat-btn svg{width:24px;height:24px}
+.panda-chat{position:fixed;inset-inline-end:14px;bottom:calc(156px + env(safe-area-inset-bottom));width:min(360px,92vw);max-height:min(520px,70vh);display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);z-index:73;overflow:hidden}
+.panda-chat.hide{display:none}
+.panda-chat header{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:linear-gradient(160deg,#201f1c,#0b0b0a);color:#fff}
+.panda-chat header b{font-size:13.5px}
+.pc-x{background:transparent;border:0;color:#fff;font-size:20px;line-height:1}
+.pc-body{padding:12px;overflow:auto;display:grid;gap:8px;flex:1}
+.pc-msg{font-size:13px;line-height:1.7;padding:9px 12px;border-radius:12px;max-width:88%;overflow-wrap:anywhere}
+.pc-msg.bot{background:var(--cream);border:1px solid var(--line);justify-self:start}
+.pc-msg.me{background:var(--ink);color:#fff;justify-self:end}
+.pc-wa{display:inline-block;margin-top:4px;font-size:12.5px;font-weight:800;color:var(--gold3)}
+.pc-form{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}
+.pc-form input{flex:1;border:1.5px solid var(--line);border-radius:10px;padding:10px;font-family:inherit;font-size:13px}
+.pc-form button{background:var(--gold);border:0;border-radius:10px;padding:0 14px;font-weight:800;font-family:inherit}
+@media(max-width:760px){.panda-chat-btn{bottom:calc(150px + env(safe-area-inset-bottom));width:48px;height:48px}.panda-chat{inset-inline:8px;width:auto;bottom:calc(150px + env(safe-area-inset-bottom))}}
