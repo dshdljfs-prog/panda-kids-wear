@@ -141,10 +141,18 @@ const PKW = (() => {
   /* ---------- favorites ---------- */
   const FAV_KEY = "pkw_favs_v1";
   function loadFavs() {
-    try { S.favs = JSON.parse(localStorage.getItem(FAV_KEY) || "[]"); } catch (e) { S.favs = []; }
+    let local = [];
+    try { local = JSON.parse(localStorage.getItem(FAV_KEY) || "[]"); } catch (e) { local = []; }
+    S.favs = Array.isArray(local) ? local : [];
     if (S.user) {
       db.collection("pkw_users").doc(S.user.uid).get().then((d) => {
-        if (d.exists && Array.isArray(d.data().fav)) { S.favs = d.data().fav; localStorage.setItem(FAV_KEY, JSON.stringify(S.favs)); paint(); }
+        const server = (d.exists && Array.isArray(d.data().fav)) ? d.data().fav : [];
+        // مفضلة الضيف بتنتقل لحسابه أول ما يسجل، ومفيش فقدان لأي عنصر
+        const merged = Array.from(new Set(server.concat(S.favs)));
+        S.favs = merged;
+        localStorage.setItem(FAV_KEY, JSON.stringify(merged));
+        if (merged.length !== server.length) db.collection("pkw_users").doc(S.user.uid).set({ fav: merged }, { merge: true }).catch(() => {});
+        paint();
       }).catch(() => {});
     }
   }
