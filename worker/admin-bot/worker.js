@@ -1,132 +1,73 @@
 /* ============================================================================
-   Panda Kids Wear — لوحة التحكم في تليجرام (Cloudflare Worker, free plan)
+   Panda Kids Wear — لوحة التحكم الكاملة في تليجرام (Cloudflare Worker)
    ----------------------------------------------------------------------------
-   البوت ده بيدير المتجر من تليجرام: طلبات جديدة + تغيير الحالة، منتجات
-   (المخزون)، عجلة الحظ، كوبونات، وأرقام النهاردة.
+   البوت بيدير المتجر من الموبايل: طلبات، منتجات (إضافة بصورة)، تصنيفات،
+   عملاء، تقييمات، كوبونات، عجلة الحظ، إعدادات، أرقام، وسجل.
 
-   القفل: رقم تليجرام واحد بس هو اللي يشتغل (OWNER_TELEGRAM_ID). أي حد تاني
-   بياخد رفض قصير وبس — مفيش قائمة، مفيش بيانات، مفيش أي تلميح.
+   القفل: رقم تليجرام واحد بس (OWNER_TELEGRAM_ID). كل رسالة وكل زر بيتأكد من
+   from.id قبل أي حاجة. أي حد تاني بياخد «مش مسموح.» وبس.
 
-   البيانات: نفس Firestore بتاع الموقع (boda-store-44a77) عن طريق
-   Google service account (JWT → access token). المفتاح في secret على
-   Cloudflare، مش في الريبو ولا في الصفحة.
-
-   Secrets (Cloudflare → Settings → Variables and Secrets):
-     BOT_TOKEN               توكن البوت من BotFather
-     FIREBASE_SERVICE_ACCOUNT  محتوى ملف JSON للـ service account
-     WEBHOOK_SECRET          نص عشوائي بيتحط في setWebhook وبيتأكد منه كل تحديث
-     BOT_CLAIM_CODE          كود لمرة واحدة عشان البوت يتعلم رقم المالك أول مرة
-   Vars:
-     OWNER_TELEGRAM_ID       رقم تليجرام المالك (لو متسجل، مفيش أي حد تاني)
-     PROJECT_ID              boda-store-44a77
-     WORKER_URL              https://panda-admin-bot.<account>.workers.dev
+   Secrets: BOT_TOKEN, FIREBASE_SERVICE_ACCOUNT, WEBHOOK_SECRET, BOT_CLAIM_CODE
+   Vars: OWNER_TELEGRAM_ID, PROJECT_ID, WORKER_URL
+   KV (اختياري لكن مستحسن): STATE — حالة الخطوات الجارية، تنتهي بعد ١٥ دقيقة.
    ========================================================================== */
 
-const STATUS = {
-  new: "جديد",
-  preparing: "قيد التجهيز",
-  shipped: "تم الشحن",
-  delivered: "تم التسليم",
-  cancelled: "ملغي",
-};
-const NEXT = {
-  new: ["preparing", "shipped", "cancelled"],
-  preparing: ["shipped", "cancelled"],
-  shipped: ["delivered", "cancelled"],
-  delivered: [],
-  cancelled: [],
-};
+const STATUS = { new: "جديد", preparing: "قيد التجهيز", shipped: "تم الشحن", delivered: "تم التسليم", cancelled: "ملغي" };
+const NEXT = { new: ["preparing", "shipped", "cancelled"], preparing: ["shipped", "cancelled"], shipped: ["delivered", "cancelled"], delivered: [], cancelled: [] };
+const PERM = 8; // عدد الصفوف في الصفحة
 
-/* ---------- أدوات عامة ---------- */
-const esc = (s) =>
-  String(s == null ? "" : s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+/* ---------- أدوات ---------- */
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 const money = (n) => (Number(n) || 0).toLocaleString("en-US") + " ج.م";
 const nowSec = () => Math.floor(Date.now() / 1000);
-const b64urlBytes = (bytes) => {
-  let s = "";
-  for (const b of bytes) s += String.fromCharCode(b);
-  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-};
+const b64urlBytes = (bytes) => { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 const b64url = (str) => b64urlBytes(new TextEncoder().encode(str));
+const clip = (s, n) => (String(s || "").length > n ? String(s).slice(0, n - 1) + "…" : String(s || ""));
+const same = (a, b) => { a = String(a || ""); b = String(b || ""); if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
 
 /* ---------- تليجرام ---------- */
 async function tg(env, method, payload) {
   const r = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(payload),
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
   });
   let d = {};
   try { d = await r.json(); } catch (e) { d = { ok: false, description: "bad_json" }; }
   if (!d.ok) console.log("tg_error", method, d.error_code, d.description);
   return d;
 }
-const send = (env, chatId, text, keyboard) =>
-  tg(env, "sendMessage", {
-    chat_id: chatId,
-    text,
-    parse_mode: "HTML",
-    disable_web_page_preview: true,
-    ...(keyboard ? { reply_markup: keyboard } : {}),
-  });
-const edit = (env, chatId, messageId, text, keyboard) =>
-  tg(env, "editMessageText", {
-    chat_id: chatId,
-    message_id: messageId,
-    text,
-    parse_mode: "HTML",
-    disable_web_page_preview: true,
-    ...(keyboard ? { reply_markup: keyboard } : {}),
-  });
+const send = (env, chatId, text, keyboard) => tg(env, "sendMessage", { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true, ...(keyboard ? { reply_markup: keyboard } : {}) });
+const edit = (env, chatId, messageId, text, keyboard) => tg(env, "editMessageText", { chat_id: chatId, message_id: messageId, text, parse_mode: "HTML", disable_web_page_preview: true, ...(keyboard ? { reply_markup: keyboard } : {}) });
 const answer = (env, id, text) => tg(env, "answerCallbackQuery", { callback_query_id: id, ...(text ? { text } : {}) });
 const kb = (rows) => ({ inline_keyboard: rows });
+const ask = (env, chatId, text, placeholder) => tg(env, "sendMessage", { chat_id: chatId, text, parse_mode: "HTML", reply_markup: { force_reply: true, selective: true, input_field_placeholder: placeholder || "" } });
+const back = (to, label) => ({ text: label || "⬅️ رجوع", callback_data: to });
 
-/* ---------- Firestore عبر service account ---------- */
+/* ---------- Firestore ---------- */
 let TOK = { v: null, exp: 0 };
-
 function pemToDer(pem) {
   const body = String(pem).replace(/-----BEGIN [^-]+-----/, "").replace(/-----END [^-]+-----/, "").replace(/\s+/g, "");
-  const bin = atob(body);
-  const out = new Uint8Array(bin.length);
+  const bin = atob(body); const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
-
 async function accessToken(env) {
   const t = nowSec();
   if (TOK.v && TOK.exp > t + 120) return TOK.v;
   const sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT);
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
-  const claims = b64url(
-    JSON.stringify({
-      iss: sa.client_email,
-      scope: "https://www.googleapis.com/auth/datastore",
-      aud: "https://oauth2.googleapis.com/token",
-      iat: t,
-      exp: t + 3600,
-    })
-  );
+  const claims = b64url(JSON.stringify({ iss: sa.client_email, scope: "https://www.googleapis.com/auth/datastore", aud: "https://oauth2.googleapis.com/token", iat: t, exp: t + 3600 }));
   const input = `${header}.${claims}`;
-  const key = await crypto.subtle.importKey(
-    "pkcs8",
-    pemToDer(sa.private_key),
-    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
+  const key = await crypto.subtle.importKey("pkcs8", pemToDer(sa.private_key), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
   const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(input));
-  const jwt = `${input}.${b64urlBytes(new Uint8Array(sig))}`;
   const r = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=" + jwt,
+    method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=" + `${input}.${b64urlBytes(new Uint8Array(sig))}`,
   });
   if (!r.ok) throw new Error("sa_auth_" + r.status);
   const d = await r.json();
   TOK = { v: d.access_token, exp: t + Number(d.expires_in || 3600) };
   return TOK.v;
 }
-
 function enc(v) {
   if (v === null || v === undefined) return { nullValue: null };
   if (typeof v === "boolean") return { booleanValue: v };
@@ -151,9 +92,7 @@ function dec(v) {
 }
 const decFields = (f) => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, dec(v)]));
 const docOf = (d) => ({ id: String(d.name || "").split("/").pop(), ...decFields(d.fields || {}) });
-
-const base = (env) =>
-  `https://firestore.googleapis.com/v1/projects/${env.PROJECT_ID || "boda-store-44a77"}/databases/(default)/documents`;
+const base = (env) => `https://firestore.googleapis.com/v1/projects/${env.PROJECT_ID || "boda-store-44a77"}/databases/(default)/documents`;
 const auth = async (env) => ({ authorization: "Bearer " + (await accessToken(env)) });
 
 async function fsGet(env, path) {
@@ -164,530 +103,1219 @@ async function fsGet(env, path) {
 }
 async function fsQuery(env, collection, opts = {}) {
   const q = { from: [{ collectionId: collection }], limit: opts.limit || 20 };
-  const where = [];
-  if (opts.where) where.push(opts.where);
-  if (where.length) q.where = where.length === 1 ? where[0] : { compositeFilter: { op: "AND", filters: where } };
+  if (opts.where) q.where = opts.where;
   if (opts.orderBy) q.orderBy = [{ field: { fieldPath: opts.orderBy }, direction: opts.dir || "DESCENDING" }];
-  const r = await fetch(`${base(env)}:runQuery`, {
-    method: "POST",
-    headers: { ...(await auth(env)), "content-type": "application/json" },
-    body: JSON.stringify({ structuredQuery: q }),
-  });
+  const r = await fetch(`${base(env)}:runQuery`, { method: "POST", headers: { ...(await auth(env)), "content-type": "application/json" }, body: JSON.stringify({ structuredQuery: q }) });
   if (!r.ok) throw new Error("fs_query_" + r.status);
   const rows = await r.json();
   return rows.filter((x) => x.document).map((x) => docOf(x.document));
 }
 async function fsPatch(env, path, obj) {
   const mask = Object.keys(obj).map((k) => "updateMask.fieldPaths=" + encodeURIComponent(k)).join("&");
-  const r = await fetch(`${base(env)}/${path}?${mask}`, {
-    method: "PATCH",
-    headers: { ...(await auth(env)), "content-type": "application/json" },
-    body: JSON.stringify({ fields: encFields(obj) }),
-  });
+  const r = await fetch(`${base(env)}/${path}?${mask}`, { method: "PATCH", headers: { ...(await auth(env)), "content-type": "application/json" }, body: JSON.stringify({ fields: encFields(obj) }) });
   if (!r.ok) throw new Error("fs_patch_" + r.status);
   return true;
 }
 async function fsCreate(env, path, obj) {
-  const r = await fetch(`${base(env)}/${path}`, {
-    method: "PATCH",
-    headers: { ...(await auth(env)), "content-type": "application/json" },
-    body: JSON.stringify({ fields: encFields(obj) }),
-  });
+  const r = await fetch(`${base(env)}/${path}`, { method: "PATCH", headers: { ...(await auth(env)), "content-type": "application/json" }, body: JSON.stringify({ fields: encFields(obj) }) });
   if (!r.ok) throw new Error("fs_create_" + r.status);
   return true;
 }
+async function fsDelete(env, path) {
+  const r = await fetch(`${base(env)}/${path}`, { method: "DELETE", headers: await auth(env) });
+  if (!r.ok) throw new Error("fs_delete_" + r.status);
+  return true;
+}
 
-/* ---------- حالة البوت ---------- */
+/* ---------- حالة ---------- */
 const STATE = "pkw_bot/state";
-async function getState(env) {
+async function getState(env) { try { return (await fsGet(env, STATE)) || {}; } catch (e) { console.log("state_read_fail", e.message); return {}; } }
+async function patchState(env, obj) { try { await fsPatch(env, STATE, obj); } catch (e) { console.log("state_write_fail", e.message); } }
+
+/* ---------- خطوات جارية (KV، وبديل Firestore) ---------- */
+const FLOW_TTL = 15 * 60 * 1000;
+async function flowGet(env, chatId) {
   try {
-    return (await fsGet(env, STATE)) || {};
-  } catch (e) {
-    console.log("state_read_fail", e.message);
-    return {};
-  }
+    if (env.STATE) { const v = await env.STATE.get("flow:" + chatId); return v ? JSON.parse(v) : null; }
+    const st = await getState(env);
+    return st.flow && String(st.flow.chat) === String(chatId) ? st.flow : null;
+  } catch (e) { return null; }
 }
-async function patchState(env, obj) {
-  try { await fsPatch(env, STATE, obj); } catch (e) { console.log("state_write_fail", e.message); }
+async function flowSet(env, chatId, flow) {
+  const body = { ...flow, chat: String(chatId), at: Date.now() };
+  if (env.STATE) return env.STATE.put("flow:" + chatId, JSON.stringify(body), { expirationTtl: 900 });
+  return patchState(env, { flow: body });
+}
+async function flowClear(env, chatId) {
+  if (env.STATE) return env.STATE.delete("flow:" + chatId);
+  return patchState(env, { flow: null });
+}
+async function flowTake(env, chatId, kind) {
+  const f = await flowGet(env, chatId);
+  if (!f || (kind && f.kind !== kind)) return null;
+  if (Date.now() - Number(f.at || 0) > FLOW_TTL) { await flowClear(env, chatId); return null; }
+  return f;
 }
 
-/* ---------- القفل ---------- */
+/* ---------- المالك ---------- */
 async function ownerId(env, state) {
   if (env.OWNER_TELEGRAM_ID) return String(env.OWNER_TELEGRAM_ID).trim();
   const st = state || (await getState(env));
   return st.ownerTelegramId ? String(st.ownerTelegramId) : "";
 }
-const same = (a, b) => {
-  a = String(a || ""); b = String(b || "");
-  if (a.length !== b.length) return false;
-  let d = 0;
-  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return d === 0;
-};
 
-/* ---------- سجل العمليات (نفس مجموعة اللوحة) ---------- */
+/* ---------- صلاحيات ---------- */
+const PERMS = { orders: "الطلبات", products: "المنتجات", coupons: "الكوبونات", wheel: "العجلة", reviews: "التقييمات", settings: "الإعدادات" };
+async function adminDoc(env, id) {
+  try { return await fsGet(env, "pkw_bot_admins/" + id); } catch (e) { return null; }
+}
+async function permsOf(env, fromId) {
+  if (same(fromId, await ownerId(env))) return { owner: true, perms: Object.keys(PERMS) };
+  const a = await adminDoc(env, fromId);
+  if (!a || a.active === false) return { owner: false, perms: [] };
+  return { owner: false, perms: Array.isArray(a.perms) ? a.perms.filter((x) => PERMS[x]) : [] };
+}
+async function allowed(env, fromId, perm) {
+  const p = await permsOf(env, fromId);
+  if (p.owner) return true;
+  if (!perm) return true;
+  return p.perms.includes(perm);
+}
+function permFor(data) {
+  if (data.startsWith("ad:")) return "owner";
+  if (data.startsWith("lg:")) return "owner";
+  if (data.startsWith("o:") || data.startsWith("os:") || data.startsWith("oc:") || data.startsWith("cu:") || data.startsWith("cuo:") || data.startsWith("st:")) return "orders";
+  if (data.startsWith("p:") || data.startsWith("pf:") || data.startsWith("pc:") || data.startsWith("pcat:") || data.startsWith("ph:") || data.startsWith("pd:") || data.startsWith("pa:") || data.startsWith("px:") || data.startsWith("cat:")) return "products";
+  if (data.startsWith("rv:")) return "reviews";
+  if (data.startsWith("c:")) return "coupons";
+  if (data.startsWith("w:") || data.startsWith("wg:")) return "wheel";
+  if (data.startsWith("s:")) return "settings";
+  return null;
+}
+
+/* ---------- سجل ---------- */
 async function audit(env, fromId, action, target) {
   const line = { by: "bot:" + fromId, action, target: target || "", at: Date.now(), via: "telegram" };
-  try { await fsCreate(env, `pkw_logs/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, line); }
-  catch (e) { console.log("audit_fail", e.message); }
-}
-
-/* ---------- الشاشات ---------- */
-function menuKb() {
-  return kb([
-    [{ text: "🛒 الطلبات", callback_data: "m:orders" }, { text: "🏷️ المنتجات", callback_data: "m:products" }],
-    [{ text: "🎡 عجلة الحظ", callback_data: "m:wheel" }, { text: "🎟️ الكوبونات", callback_data: "m:coupons" }],
-    [{ text: "📊 أرقام النهاردة", callback_data: "m:today" }],
-  ]);
-}
-async function showMenu(env, chatId, messageId) {
-  const text = "لوحة تحكم <b>Panda Kids Wear</b> 🐼\nاختار من تحت:";
-  if (messageId) return edit(env, chatId, messageId, text, menuKb());
-  return send(env, chatId, text, menuKb());
-}
-
-async function showOrders(env, chatId, messageId) {
-  const orders = await fsQuery(env, "pkw_orders", { limit: 10, orderBy: "createdAt", dir: "DESCENDING" });
-  if (!orders.length) {
-    return edit(env, chatId, messageId, "مفيش طلبات لسه.", kb([[{ text: "رجوع", callback_data: "m:home" }]]));
+  try { await fsCreate(env, `pkw_logs/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, line); } catch (e) { console.log("audit_fail", e.message); }
+  const owner = await ownerId(env);
+  if (owner && !same(fromId, owner)) {
+    const a = await adminDoc(env, fromId);
+    try { await send(env, owner, `👤 <b>${esc((a && a.name) || fromId)}</b> · ${esc(action)}${target ? " · " + esc(clip(target, 60)) : ""}`); } catch (e) {}
   }
-  const rows = orders.map((o) => {
-    const name = (o.customer || {}).name || "";
-    const label = `${o.id} · ${name.slice(0, 14)} · ${Number(o.total || 0)}ج · ${STATUS[o.status] || o.status || "جديد"}`;
-    return [{ text: label.slice(0, 60), callback_data: "o:" + o.id }];
-  });
-  rows.push([{ text: "🔄 تحديث", callback_data: "m:orders" }, { text: "رجوع", callback_data: "m:home" }]);
-  return edit(env, chatId, messageId, "آخر ١٠ طلبات:", kb(rows));
+}
+const done = async (env, fromId, chatId, text, keyboard) => send(env, chatId, "✅ " + text, keyboard);
+
+/* ---------- تحقق ---------- */
+function num(v, min, max) {
+  const raw = String(v == null ? "" : v).trim();
+  if (/^-/.test(raw) || /[٠-٩]*-/.test(raw)) return null;
+  const s = String(v == null ? "" : v).replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[,٬\s]/g, "").replace(/[^\d.]/g, "");
+  const n = Number(s);
+  if (!s || !Number.isFinite(n)) return null;
+  if (n < min || n > max) return null;
+  return n;
+}
+const text1 = (v, max) => { const s = String(v || "").trim(); return s.length >= 1 && s.length <= max ? s : null; };
+
+/* ============================ القائمة ============================ */
+function menuKb(p) {
+  const has = (k) => p.owner || p.perms.includes(k);
+  const rows = [];
+  const line = [];
+  if (has("orders")) line.push({ text: "🛒 الطلبات", callback_data: "o:l::0" });
+  if (has("products")) line.push({ text: "🏷️ المنتجات", callback_data: "p:l:all:0" });
+  if (line.length) rows.push(line);
+  const line2 = [];
+  if (has("products")) line2.push({ text: "🗂️ التصنيفات", callback_data: "cat:l" });
+  if (has("orders")) line2.push({ text: "👥 العملاء", callback_data: "cu:l:0" });
+  if (line2.length) rows.push(line2);
+  const line3 = [];
+  if (has("reviews")) line3.push({ text: "⭐ التقييمات", callback_data: "rv:l" });
+  if (has("coupons")) line3.push({ text: "🎟️ الكوبونات", callback_data: "c:l" });
+  if (line3.length) rows.push(line3);
+  const line4 = [];
+  if (has("wheel")) line4.push({ text: "🎡 عجلة الحظ", callback_data: "w:h" });
+  if (has("settings")) line4.push({ text: "⚙️ الإعدادات", callback_data: "s:h" });
+  if (line4.length) rows.push(line4);
+  const line5 = [];
+  if (has("orders")) line5.push({ text: "📊 الأرقام", callback_data: "st:h" });
+  if (p.owner) line5.push({ text: "📋 السجل", callback_data: "lg:l" });
+  if (line5.length) rows.push(line5);
+  if (p.owner) rows.push([{ text: "👤 الإدمنز", callback_data: "ad:l" }]);
+  if (!rows.length) rows.push([{ text: "مفيش صلاحيات لسه", callback_data: "m:home" }]);
+  return kb(rows);
+}
+async function showMenu(env, chatId, messageId, fromId) {
+  const p = await permsOf(env, fromId || "");
+  const text = "لوحة تحكم <b>Panda Kids Wear</b> 🐼\nاختار القسم:" + (p.owner ? "" : "\n" + esc(p.perms.map((k) => PERMS[k]).join(" · ") || "بدون صلاحيات"));
+  if (messageId) { await edit(env, chatId, messageId, text, menuKb(p)); return; }
+  await send(env, chatId, text, menuKb(p));
 }
 
-async function showOrder(env, chatId, messageId, code) {
+/* ============================ الطلبات ============================ */
+async function ordersScreen(env, chatId, messageId, status, page) {
+  const orders = await fsQuery(env, "pkw_orders", { limit: 300, orderBy: "createdAt", dir: "DESCENDING" });
+  const list = status ? orders.filter((o) => (o.status || "new") === status) : orders;
+  const pages = Math.max(1, Math.ceil(list.length / PERM));
+  const p = Math.min(Math.max(0, Number(page) || 0), pages - 1);
+  const slice = list.slice(p * PERM, p * PERM + PERM);
+  const rows = slice.map((o) => {
+    const c = o.customer || {};
+    return [{ text: clip(`${o.id} · ${c.name || ""} · ${Number(o.total || 0)}ج · ${STATUS[o.status] || o.status || "جديد"}`, 60), callback_data: "o:" + o.id }];
+  });
+  const filters = [["", "الكل"], ["new", "جديد"], ["preparing", "تجهيز"], ["shipped", "شحن"], ["delivered", "تسليم"], ["cancelled", "ملغي"]];
+  const frow = filters.map(([k, l]) => ({ text: (k === status ? "• " : "") + l, callback_data: `o:l:${k}:0` }));
+  rows.push(frow.slice(0, 3));
+  rows.push(frow.slice(3));
+  const nav = [];
+  if (p > 0) nav.push({ text: "⬅️", callback_data: `o:l:${status}:${p - 1}` });
+  if (p < pages - 1) nav.push({ text: "➡️", callback_data: `o:l:${status}:${p + 1}` });
+  nav.push({ text: "🔍 بحث", callback_data: "o:q" }, back("m:home", "🏠 القائمة"));
+  rows.push(nav);
+  const head = `🛒 <b>الطلبات</b> (${list.length})${status ? " — " + STATUS[status] : ""}${pages > 1 ? ` · صفحة ${p + 1}/${pages}` : ""}`;
+  return edit(env, chatId, messageId, head, kb(rows));
+}
+
+async function orderDetail(env, chatId, messageId, code) {
   const o = await fsGet(env, "pkw_orders/" + code);
-  if (!o) return edit(env, chatId, messageId, "الطلب مش موجود.", kb([[{ text: "رجوع", callback_data: "m:orders" }]]));
+  if (!o) return edit(env, chatId, messageId, "الطلب مش موجود.", kb([[back("o:l::0")]]));
   const c = o.customer || {};
-  const items = (o.items || [])
-    .map((i) => `• ${esc(i.name || "")}${i.size ? " (" + esc(i.size) + ")" : ""} × ${Number(i.qty || 1)} — ${money(Number(i.price || 0) * Number(i.qty || 1))}`)
-    .join("\n");
-  const text =
-    `<b>${esc(o.id)}</b> · ${STATUS[o.status] || o.status || "جديد"}\n` +
-    `${esc(c.name || "")} — ${esc(c.phone || "")}\n` +
-    `${esc(c.gov || "")}${c.address ? " · " + esc(c.address) : ""}\n` +
-    (c.notes ? `ملاحظات: ${esc(c.notes)}\n` : "") +
-    `\n${items || "مفيش أصناف"}\n\n` +
-    `المجموع: ${money(o.subtotal)}` +
-    (o.shipping != null ? ` + شحن ${money(o.shipping)}` : " + شحن يتحدد") +
-    (Number(o.discount || 0) ? ` − خصم ${money(o.discount)}` : "") +
-    `\n<b>الإجمالي: ${money(o.total)}</b>` +
-    (o.coupon ? `\nكوبون: ${esc(o.coupon)}` : "") +
-    `\nالدفع: ${o.payment === "wallet" ? "محفظة" : "عند الاستلام"}`;
+  const items = (o.items || []).map((i) => `• ${esc(i.name || "")}${i.size ? " (" + esc(i.size) + ")" : ""} × ${Number(i.qty || 1)} — ${money(Number(i.price || 0) * Number(i.qty || 1))}`).join("\n");
+  const text = `<b>${esc(o.id)}</b> · ${STATUS[o.status] || o.status || "جديد"}\n` +
+    `${esc(c.name || "")} — ${esc(c.phone || "")}\n${esc(c.gov || "")}${c.address ? " · " + esc(c.address) : ""}\n` +
+    (c.notes ? `ملاحظات: ${esc(c.notes)}\n` : "") + `\n${items || "مفيش أصناف"}\n\n` +
+    `المجموع: ${money(o.subtotal)}` + (o.shipping != null ? ` + شحن ${money(o.shipping)}` : " + شحن يتحدد") +
+    (Number(o.discount || 0) ? ` − خصم ${money(o.discount)}` : "") + `\n<b>الإجمالي: ${money(o.total)}</b>` +
+    (o.coupon ? `\nكوبون: ${esc(o.coupon)}` : "") + `\nالدفع: ${o.payment === "wallet" ? "محفظة" : "عند الاستلام"}`;
   const row = (NEXT[o.status] || []).map((s) => ({
-    text: s === "cancelled" ? "❌ إلغاء" : s === "preparing" ? "👨‍🍳 قيد التجهيز" : s === "shipped" ? "🚚 تم الشحن" : "✅ تم التسليم",
+    text: s === "cancelled" ? "❌ إلغاء" : s === "preparing" ? "👨‍🍳 تجهيز" : s === "shipped" ? "🚚 شحن" : "✅ تسليم",
     callback_data: s === "cancelled" ? `oc:${o.id}` : `os:${o.id}:${s}`,
   }));
   const rows = [];
   if (row.length) rows.push(row);
-  rows.push([{ text: "🔄 تحديث", callback_data: "o:" + o.id }, { text: "رجوع", callback_data: "m:orders" }]);
+  rows.push([{ text: "🔄 تحديث", callback_data: "o:" + o.id }, back("o:l::0", "⬅️ الطلبات")]);
   return edit(env, chatId, messageId, text, kb(rows));
 }
 
 async function setOrderStatus(env, fromId, chatId, messageId, code, status) {
-  if (!STATUS[status]) return answer(env, null, "حالة غير معروفة");
+  if (!STATUS[status]) return;
   const o = await fsGet(env, "pkw_orders/" + code);
-  if (!o) return edit(env, chatId, messageId, "الطلب مش موجود.", kb([[{ text: "رجوع", callback_data: "m:orders" }]]));
+  if (!o) return edit(env, chatId, messageId, "الطلب مش موجود.", kb([[back("o:l::0")]]));
   const from = o.status || "new";
   if (from === status) return answer(env, null, "الطلب كده بالفعل");
   const history = Array.isArray(o.history) ? o.history.slice(-20) : [];
   history.push({ status, at: Date.now(), by: "bot:" + fromId });
   await fsPatch(env, "pkw_orders/" + code, { status, updatedAt: Date.now(), history });
-  await audit(env, fromId, "تغيير حالة طلب (تليجرام)", `${code}: ${from} → ${status}`);
-  await answer(env, null, "اتغير ✓");
-  return showOrder(env, chatId, messageId, code);
+  await audit(env, fromId, "تغيير حالة طلب", `${code}: ${from} → ${status}`);
+  return orderDetail(env, chatId, messageId, code);
 }
 
-async function showProducts(env, chatId, messageId) {
-  const products = await fsQuery(env, "pkw_products", { limit: 100 });
-  const list = products.sort((a, b) => String(a.name_ar || "").localeCompare(String(b.name_ar || ""), "ar"));
-  if (!list.length) return edit(env, chatId, messageId, "مفيش منتجات.", kb([[{ text: "رجوع", callback_data: "m:home" }]]));
-  const rows = list.slice(0, 20).map((p, i) => {
-    const stock = Number(p.stock || 0);
-    const flag = stock === 0 ? "⛔" : stock <= 5 ? "⚠️" : "✅";
-    const id = String(p.id || "");
-    const data = id.length <= 58 ? "p:" + id : "pi:" + i;
-    return [{ text: `${flag} ${String(p.name_ar || id).slice(0, 26)} · ${stock}`.slice(0, 60), callback_data: data }];
+async function orderSearch(env, chatId, q) {
+  const orders = await fsQuery(env, "pkw_orders", { limit: 300, orderBy: "createdAt", dir: "DESCENDING" });
+  const s = String(q || "").trim().toLowerCase();
+  const hits = orders.filter((o) => (o.id || "").toLowerCase().includes(s) || String((o.customer || {}).phone || "").includes(s) || String((o.customer || {}).name || "").toLowerCase().includes(s));
+  const rows = hits.slice(0, PERM).map((o) => [{ text: clip(`${o.id} · ${(o.customer || {}).name || ""} · ${Number(o.total || 0)}ج`, 60), callback_data: "o:" + o.id }]);
+  rows.push([{ text: "🔍 بحث تاني", callback_data: "o:q" }, back("o:l::0", "⬅️ الطلبات")]);
+  return send(env, chatId, hits.length ? `نتايج البحث عن «${esc(q)}»: ${hits.length}` : "مفيش نتايج.", kb(rows));
+}
+
+/* ============================ المنتجات ============================ */
+async function allProducts(env) {
+  return (await fsQuery(env, "pkw_products", { limit: 200 })).sort((a, b) => String(a.name_ar || "").localeCompare(String(b.name_ar || ""), "ar"));
+}
+function prodFlag(p) { const s = Number(p.stock || 0); return s === 0 ? "⛔" : s <= 5 ? "⚠️" : "✅"; }
+
+async function productsScreen(env, chatId, messageId, filter, page) {
+  const all = await allProducts(env);
+  const list = filter === "low" ? all.filter((p) => Number(p.stock) > 0 && Number(p.stock) <= 5)
+    : filter === "out" ? all.filter((p) => Number(p.stock || 0) === 0)
+    : filter === "hidden" ? all.filter((p) => p.hidden === true) : all;
+  const pages = Math.max(1, Math.ceil(list.length / PERM));
+  const p = Math.min(Math.max(0, Number(page) || 0), pages - 1);
+  const rows = list.slice(p * PERM, p * PERM + PERM).map((x, i) => {
+    const idx = p * PERM + i;
+    return [{ text: clip(`${prodFlag(x)} ${x.name_ar || x.id} · ${Number(x.stock || 0)}`, 60), callback_data: String(x.id).length <= 52 ? "p:" + x.id : "px:" + idx }];
   });
-  rows.push([{ text: "رجوع", callback_data: "m:home" }]);
-  return edit(env, chatId, messageId, `المنتجات (${list.length}) — ✅ متوفر · ⚠️ قارب يخلص · ⛔ خلص`, kb(rows));
+  rows.push([
+    { text: (filter === "all" ? "• " : "") + `الكل ${all.length}`, callback_data: "p:l:all:0" },
+    { text: (filter === "low" ? "• " : "") + `قارب يخلص`, callback_data: "p:l:low:0" },
+    { text: (filter === "out" ? "• " : "") + `خلص`, callback_data: "p:l:out:0" },
+  ]);
+  rows.push([{ text: (filter === "hidden" ? "• " : "") + "مخفي", callback_data: "p:l:hidden:0" }, { text: "➕ منتج جديد", callback_data: "pa:s" }]);
+  const nav = [];
+  if (p > 0) nav.push({ text: "⬅️", callback_data: `p:l:${filter}:${p - 1}` });
+  if (p < pages - 1) nav.push({ text: "➡️", callback_data: `p:l:${filter}:${p + 1}` });
+  nav.push(back("m:home", "🏠 القائمة"));
+  rows.push(nav);
+  return edit(env, chatId, messageId, `🏷️ <b>المنتجات</b> (${list.length})${pages > 1 ? ` · صفحة ${p + 1}/${pages}` : ""}\n✅ متوفر · ⚠️ قارب يخلص · ⛔ خلص`, kb(rows));
 }
 
-async function showProduct(env, chatId, messageId, idOrIndex) {
-  let p;
-  if (String(idOrIndex).startsWith("i:")) {
-    const products = (await fsQuery(env, "pkw_products", { limit: 100 })).sort((a, b) =>
-      String(a.name_ar || "").localeCompare(String(b.name_ar || ""), "ar")
-    );
-    p = products[Number(String(idOrIndex).slice(2))];
-  } else {
-    p = await fsGet(env, "pkw_products/" + idOrIndex);
-  }
-  if (!p) return edit(env, chatId, messageId, "المنتج مش موجود.", kb([[{ text: "رجوع", callback_data: "m:products" }]]));
-  const stock = Number(p.stock || 0);
-  const text =
-    `<b>${esc(p.name_ar || p.id)}</b>\n` +
-    `${money(p.price)} · المخزون: <b>${stock}</b>${p.hidden ? " · مخفي" : ""}\n` +
-    (Array.isArray(p.sizes) && p.sizes.length ? `المقاسات: ${esc(p.sizes.join("، "))}` : "");
-  const rows = [
-    [
-      { text: "⛔ خلص من المخزون", callback_data: `pz:${p.id}` },
-      { text: "✏️ تعديل المخزون", callback_data: `pe:${p.id}` },
-    ],
-    [{ text: "رجوع", callback_data: "m:products" }],
-  ];
-  return edit(env, chatId, messageId, text, kb(rows));
-}
-
-async function setStock(env, fromId, chatId, messageId, id, value) {
+async function productDetail(env, chatId, messageId, id) {
   const p = await fsGet(env, "pkw_products/" + id);
-  if (!p) return send(env, chatId, "المنتج مش موجود.");
-  const n = Math.max(0, Math.floor(Number(value)));
-  if (!Number.isFinite(n)) return send(env, chatId, "اكتب رقم صحيح.");
-  const before = Number(p.stock || 0);
-  await fsPatch(env, "pkw_products/" + id, { stock: n });
-  await audit(env, fromId, "تعديل مخزون (تليجرام)", `${p.name_ar || id}: ${before} → ${n}`);
-  await send(env, chatId, `تم ✓ <b>${esc(p.name_ar || id)}</b>\nالمخزون: ${before} → <b>${n}</b>`, kb([[{ text: "المنتج", callback_data: "p:" + id }], [{ text: "القائمة", callback_data: "m:products" }]]));
-}
-
-async function showWheel(env, chatId, messageId) {
-  const cfg = (await fsGet(env, "pkw_wheel_config/main")) || {};
-  const prizes = (await fsQuery(env, "pkw_wheel_prizes", { limit: 50 })).sort(
-    (a, b) => (Number(a.order) || 0) - (Number(b.order) || 0)
-  );
-  const on = cfg.enabled === true;
-  const hidden = cfg.hidden !== false;
-  const stateTxt = on && !hidden ? "ظاهرة للزوار" : on && hidden ? "شغالة بس مخفية" : "مقفولة";
-  const rows = [
-    [
-      { text: on ? "⏹️ إيقاف العجلة" : "▶️ تشغيل العجلة", callback_data: "w:toggle" },
-      { text: hidden ? "👁️ إظهار" : "🙈 إخفاء", callback_data: "w:hide" },
-    ],
-  ];
-  for (const p of prizes.slice(0, 10)) {
-    const active = p.active !== false;
-    rows.push([{ text: `${active ? "✅" : "⬜"} ${String(p.label_ar || p.id).slice(0, 30)}`, callback_data: "w:p:" + p.id }]);
-  }
-  rows.push([{ text: "رجوع", callback_data: "m:home" }]);
-  return edit(env, chatId, messageId, `🎡 <b>عجلة الحظ</b> — ${stateTxt}\nدوس على جائزة عشان تفعّلها أو توقفها.`, kb(rows));
-}
-
-async function toggleWheel(env, fromId, chatId, messageId, key) {
-  const cfg = (await fsGet(env, "pkw_wheel_config/main")) || {};
-  if (key === "toggle") {
-    const next = cfg.enabled !== true;
-    await fsPatch(env, "pkw_wheel_config/main", { enabled: next, updatedAt: Date.now(), updatedBy: "bot:" + fromId });
-    await audit(env, fromId, next ? "تشغيل عجلة الحظ (تليجرام)" : "إيقاف عجلة الحظ (تليجرام)", "pkw_wheel_config/main");
-    await answer(env, null, next ? "العجلة اتشغلت" : "العجلة اتقفلت");
-  } else if (key === "hide") {
-    const next = cfg.hidden === false;
-    await fsPatch(env, "pkw_wheel_config/main", { hidden: next, updatedAt: Date.now(), updatedBy: "bot:" + fromId });
-    await audit(env, fromId, next ? "إخفاء العجلة (تليجرام)" : "إظهار العجلة (تليجرام)", "pkw_wheel_config/main");
-    await answer(env, null, next ? "العجلة اتخفت" : "العجلة بقت ظاهرة");
-  } else if (key.startsWith("p:")) {
-    const id = key.slice(2);
-    const p = await fsGet(env, "pkw_wheel_prizes/" + id);
-    if (!p) return answer(env, null, "الجائزة مش موجودة");
-    const next = p.active === false;
-    await fsPatch(env, "pkw_wheel_prizes/" + id, { active: next });
-    await audit(env, fromId, next ? "تفعيل جائزة (تليجرام)" : "إيقاف جائزة (تليجرام)", p.label_ar || id);
-    await answer(env, null, next ? "الجائزة اتفعّلت" : "الجائزة اتوقفت");
-  }
-  return showWheel(env, chatId, messageId);
-}
-
-async function showCoupons(env, chatId, messageId) {
-  const list = (await fsQuery(env, "pkw_coupons", { limit: 50 })).sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
-  const body = list.length
-    ? list
-        .slice(0, 15)
-        .map((c) => `• <b>${esc(c.id)}</b> — ${c.type === "percent" ? Number(c.value) + "%" : money(c.value)}${c.active === false ? " (موقوف)" : ""}`)
-        .join("\n")
-    : "مفيش كوبونات.";
-  return edit(env, chatId, messageId, `🎟️ <b>الكوبونات</b>\n${body}`, kb([
-    [{ text: "➕ كوبون جديد", callback_data: "c:new" }],
-    [{ text: "رجوع", callback_data: "m:home" }],
+  if (!p) return edit(env, chatId, messageId, "المنتج مش موجود.", kb([[back("p:l:all:0", "⬅️ المنتجات")]]));
+  const img = Array.isArray(p.images) && p.images.length ? (String(p.images[0]).startsWith("data:") ? "🖼️ صورة محفوظة" : esc(p.images[0])) : "بدون صورة";
+  const text = `<b>${esc(p.name_ar || p.id)}</b>${p.name_en ? "\n" + esc(p.name_en) : ""}\n` +
+    `السعر: <b>${money(p.price)}</b> · المخزون: <b>${Number(p.stock || 0)}</b>\n` +
+    `القسم: ${esc(p.cat || "—")}${p.hidden ? " · مخفي" : ""}\n` +
+    (Array.isArray(p.sizes) && p.sizes.length ? `المقاسات: ${esc(p.sizes.join("، "))}\n` : "") + img;
+  return edit(env, chatId, messageId, text, kb([
+    [{ text: "💵 السعر", callback_data: `pf:price:${p.id}` }, { text: "📦 المخزون", callback_data: `pf:stock:${p.id}` }],
+    [{ text: "✏️ الاسم", callback_data: `pf:name:${p.id}` }, { text: "📐 المقاسات", callback_data: `pf:sizes:${p.id}` }],
+    [{ text: "🗂️ القسم", callback_data: `pc:${p.id}` }, { text: p.hidden ? "👁️ إظهار" : "🙈 إخفاء", callback_data: `ph:${p.id}` }],
+    [{ text: "🗑️ حذف", callback_data: `pd:${p.id}` }, back("p:l:all:0", "⬅️ المنتجات")],
   ]));
 }
 
-async function showToday(env, chatId, messageId) {
+const PROMPT = {
+  price: { label: "السعر الجديد بالجنيه", ph: "250" },
+  stock: { label: "المخزون الجديد", ph: "12" },
+  name: { label: "الاسم الجديد", ph: "بيجامة باندا" },
+  sizes: { label: "المقاسات مفصولة بفاصلة (أو «-» لمسحها)", ph: "1,2,3,4" },
+};
+
+async function productPrompt(env, chatId, field, id) {
+  const meta = PROMPT[field];
+  if (!meta) return;
+  await flowSet(env, chatId, { kind: "product_field", step: field, id });
+  return ask(env, chatId, `<b>${esc(meta.label)}</b> للمنتج <code>${esc(id)}</code>:`, meta.ph);
+}
+
+async function saveProductField(env, fromId, chatId, id, field, value) {
+  const p = await fsGet(env, "pkw_products/" + id);
+  if (!p) return send(env, chatId, "المنتج مش موجود.");
+  let patch = null, label = "";
+  if (field === "price") { const n = num(value, 1, 100000); if (n == null) return send(env, chatId, "السعر لازم رقم أكبر من صفر (وأقل من 100,000)."); patch = { price: n }; label = `السعر ${money(p.price)} → ${money(n)}`; }
+  if (field === "stock") { const n = num(value, 0, 100000); if (n == null) return send(env, chatId, "المخزون لازم رقم من صفر لفوق."); patch = { stock: Math.floor(n) }; label = `المخزون ${Number(p.stock || 0)} → ${Math.floor(n)}`; }
+  if (field === "name") { const t = text1(value, 120); if (!t) return send(env, chatId, "الاسم لازم من 1 لـ 120 حرف."); patch = { name_ar: t }; label = `الاسم: ${p.name_ar} → ${t}`; }
+  if (field === "sizes") {
+    const raw = String(value || "").trim();
+    const sizes = raw === "-" ? [] : raw.split(/[,،]/).map((x) => x.trim()).filter(Boolean).slice(0, 12);
+    if (raw !== "-" && !sizes.length) return send(env, chatId, "اكتب المقاسات مفصولة بفاصلة، أو «-» لمسحها.");
+    patch = { sizes }; label = `المقاسات: ${sizes.join("، ") || "اتمسحت"}`;
+  }
+  if (!patch) return;
+  await fsPatch(env, "pkw_products/" + id, patch);
+  await audit(env, fromId, "تعديل منتج", `${p.name_ar || id} · ${label}`);
+  return done(env, fromId, chatId, `${esc(p.name_ar || id)}\n${esc(label)}`, kb([[{ text: "المنتج", callback_data: "p:" + id }], [back("p:l:all:0", "⬅️ المنتجات")]]));
+}
+
+/* --- إضافة منتج بالصورة --- */
+async function photoFlowStart(env, chatId) {
+  await flowSet(env, chatId, { kind: "product_new", step: "photo" });
+  return ask(env, chatId, "ابعت <b>صورة المنتج</b> دلوقتي (صورة واحدة، وأوضح صورة).", "صورة");
+}
+
+async function handlePhoto(env, msg, chatId) {
+  const f = await flowTake(env, chatId, "product_new");
+  if (!f || f.step !== "photo") return;
+  const sizes = msg.photo || [];
+  const best = sizes[sizes.length - 1];
+  if (!best) return;
+  const g = await tg(env, "getFile", { file_id: best.file_id });
+  if (!g.ok) return send(env, chatId, "مش قادر أجيب الصورة، ابعت تاني.");
+  const url = `https://api.telegram.org/file/bot${env.BOT_TOKEN}/${g.result.file_path}`;
+  const r = await fetch(url);
+  if (!r.ok) return send(env, chatId, "مش قادر أنزّل الصورة، ابعت تاني.");
+  const buf = new Uint8Array(await r.arrayBuffer());
+  if (buf.length > 700 * 1024) return send(env, chatId, "الصورة كبيرة. ابعت صورة أصغر (مش ملف) وجرب تاني.");
+  let bin = "";
+  for (let i = 0; i < buf.length; i += 8192) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 8192));
+  const dataUrl = "data:image/jpeg;base64," + btoa(bin);
+  await flowSet(env, chatId, { kind: "product_new", step: "name", data: { image: dataUrl } });
+  return ask(env, chatId, "تمام ✅\nاكتب <b>اسم المنتج</b> بالعربي.", "بيجامة باندا");
+}
+
+async function productNewStep(env, msg, chatId, f) {
+  const d = f.data || {};
+  if (f.step === "name") {
+    const t = text1(msg.text, 120);
+    if (!t) return send(env, chatId, "الاسم لازم من 1 لـ 120 حرف.");
+    await flowSet(env, chatId, { kind: "product_new", step: "price", data: { ...d, name_ar: t } });
+    return ask(env, chatId, `السعر بالجنيه لـ «${esc(t)}»؟`, "250");
+  }
+  if (f.step === "price") {
+    const n = num(msg.text, 1, 100000);
+    if (n == null) return send(env, chatId, "السعر لازم رقم أكبر من صفر.");
+    const cats = await fsQuery(env, "pkw_categories", { limit: 40 });
+    if (!cats.length) { await flowClear(env, chatId); return send(env, chatId, "مفيش تصنيفات. اعمل تصنيف الأول من 🗂️ التصنيفات."); }
+    await flowSet(env, chatId, { kind: "product_new", step: "cat", data: { ...d, price: n } });
+    const rows = cats.slice(0, 12).map((c) => [{ text: clip(c.name_ar || c.id, 40), callback_data: "pac:" + c.id }]);
+    return send(env, chatId, "اختار <b>القسم</b>:", kb(rows));
+  }
+  if (f.step === "sizes") {
+    const raw = String(msg.text || "").trim();
+    const sizes = raw === "-" ? [] : raw.split(/[,،]/).map((x) => x.trim()).filter(Boolean).slice(0, 12);
+    if (raw !== "-" && !sizes.length) return send(env, chatId, "اكتب المقاسات مفصولة بفاصلة، أو «-» لو مفيش.");
+    await flowSet(env, chatId, { kind: "product_new", step: "stock", data: { ...d, sizes } });
+    return ask(env, chatId, "المخزون كام؟", "12");
+  }
+  if (f.step === "stock") {
+    const n = num(msg.text, 0, 100000);
+    if (n == null) return send(env, chatId, "المخزون لازم رقم من صفر لفوق.");
+    const full = { ...d, stock: Math.floor(n) };
+    await flowSet(env, chatId, { kind: "product_new", step: "confirm", data: full });
+    return send(env, chatId,
+      `منتج جديد:\n<b>${esc(full.name_ar)}</b>\n${money(full.price)} · مخزون ${full.stock}\nقسم: ${esc(full.cat)}` +
+      (full.sizes && full.sizes.length ? `\nمقاسات: ${esc(full.sizes.join("، "))}` : ""),
+      kb([[{ text: "✅ انشره", callback_data: "pa:ok" }, { text: "إلغاء", callback_data: "pa:no" }]]));
+  }
+}
+
+async function createProduct(env, fromId, chatId, messageId, d) {
+  const id = "pk-" + Date.now().toString(36);
+  const doc = {
+    name_ar: d.name_ar, name_en: "", cat: d.cat, badge: "", price: Number(d.price), stock: Number(d.stock), cost: 0,
+    hidden: false, sizes: d.sizes || [], colors: [], images: d.image ? [d.image] : [], desc_ar: "", desc_en: "", createdAt: Date.now(),
+  };
+  await fsCreate(env, "pkw_products/" + id, doc);
+  await audit(env, fromId, "إضافة منتج", `${d.name_ar} (${money(d.price)})`);
+  await flowClear(env, chatId);
+  return edit(env, chatId, messageId, `✅ اتنشر <b>${esc(d.name_ar)}</b>\n${money(d.price)} · مخزون ${d.stock}`, kb([[{ text: "المنتج", callback_data: "p:" + id }], [back("p:l:all:0", "⬅️ المنتجات")]]));
+}
+
+/* ============================ التصنيفات ============================ */
+async function catsScreen(env, chatId, messageId) {
+  const cats = (await fsQuery(env, "pkw_categories", { limit: 60 })).sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+  const prods = await allProducts(env);
+  const count = (id) => prods.filter((p) => p.cat === id).length;
+  const rows = cats.map((c) => [{ text: clip(`${c.name_ar || c.id} · ${count(c.id)} منتج`, 55), callback_data: "cat:" + c.id }]);
+  rows.push([{ text: "➕ تصنيف جديد", callback_data: "cat:n" }]);
+  rows.push([back("m:home", "🏠 القائمة")]);
+  return edit(env, chatId, messageId, `🗂️ <b>التصنيفات</b> (${cats.length})`, kb(rows));
+}
+async function catDetail(env, chatId, messageId, id) {
+  const c = await fsGet(env, "pkw_categories/" + id);
+  if (!c) return edit(env, chatId, messageId, "التصنيف مش موجود.", kb([[back("cat:l")]]));
+  const n = (await allProducts(env)).filter((p) => p.cat === id).length;
+  return edit(env, chatId, messageId, `<b>${esc(c.name_ar || id)}</b>\n${n} منتج · ترتيب ${Number(c.order) || 0}`, kb([
+    [{ text: "✏️ تغيير الاسم", callback_data: "crn:" + id }, { text: "🗑️ حذف", callback_data: "cdel:" + id }],
+    [back("cat:l", "⬅️ التصنيفات")],
+  ]));
+}
+async function catDelete(env, fromId, chatId, messageId, id) {
+  const n = (await allProducts(env)).filter((p) => p.cat === id).length;
+  if (n > 0) {
+    await answer(env, null, "فيه منتجات في التصنيف");
+    return edit(env, chatId, messageId, `مش هينفع أمسح التصنيف — فيه <b>${n}</b> منتج جواه.\nانقلهم لتصنيف تاني الأول.`, kb([[back("cat:" + id)]]));
+  }
+  await fsDelete(env, "pkw_categories/" + id);
+  await audit(env, fromId, "حذف تصنيف", id);
+  return catsScreen(env, chatId, messageId);
+}
+
+/* ============================ العملاء ============================ */
+async function customersScreen(env, chatId, messageId, page) {
+  const users = await fsQuery(env, "pkw_users", { limit: 200 });
   const orders = await fsQuery(env, "pkw_orders", { limit: 300, orderBy: "createdAt", dir: "DESCENDING" });
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  const d0 = start.getTime();
-  const today = orders.filter((o) => (Number(o.createdAt) || 0) >= d0);
-  const ok = today.filter((o) => o.status !== "cancelled");
-  const revenue = ok.reduce((n, o) => n + Number(o.total || 0), 0);
+  const rowsData = users.map((u) => {
+    const mine = orders.filter((o) => o.userId === u.id && o.status !== "cancelled");
+    return { ...u, orders: mine.length, spent: mine.reduce((n, o) => n + Number(o.total || 0), 0) };
+  }).sort((a, b) => b.spent - a.spent);
+  const pages = Math.max(1, Math.ceil(rowsData.length / PERM));
+  const p = Math.min(Math.max(0, Number(page) || 0), pages - 1);
+  const rows = rowsData.slice(p * PERM, p * PERM + PERM).map((u) => [{ text: clip(`${u.name || u.phone || u.id} · ${u.orders} طلب · ${u.spent}ج`, 58), callback_data: "cu:" + u.id }]);
+  const nav = [];
+  if (p > 0) nav.push({ text: "⬅️", callback_data: `cu:l:${p - 1}` });
+  if (p < pages - 1) nav.push({ text: "➡️", callback_data: `cu:l:${p + 1}` });
+  nav.push(back("m:home", "🏠 القائمة"));
+  rows.push(nav);
+  return edit(env, chatId, messageId, `👥 <b>العملاء</b> (${rowsData.length})${pages > 1 ? ` · صفحة ${p + 1}/${pages}` : ""}`, kb(rows));
+}
+async function customerDetail(env, chatId, messageId, uid) {
+  const u = await fsGet(env, "pkw_users/" + uid);
+  if (!u) return edit(env, chatId, messageId, "العميل مش موجود.", kb([[back("cu:l:0")]]));
+  const orders = (await fsQuery(env, "pkw_orders", { limit: 300, orderBy: "createdAt", dir: "DESCENDING" })).filter((o) => o.userId === uid);
+  const ok = orders.filter((o) => o.status !== "cancelled");
+  const spent = ok.reduce((n, o) => n + Number(o.total || 0), 0);
+  const last = orders[0];
+  const text = `<b>${esc(u.name || "بدون اسم")}</b>${u.blocked ? " · 🚫 محظور" : ""}\n` +
+    (u.phone ? `📱 ${esc(u.phone)}\n` : "") + (u.email ? `✉️ ${esc(u.email)}\n` : "") +
+    `طلبات: <b>${orders.length}</b> · مدفوع: <b>${money(spent)}</b>` + (last ? `\nآخر طلب: ${esc(last.id)} · ${STATUS[last.status] || last.status}` : "");
+  return edit(env, chatId, messageId, text, kb([
+    [{ text: "📦 طلباته", callback_data: "cuo:" + uid }],
+    [back("cu:l:0", "⬅️ العملاء")],
+  ]));
+}
+async function customerOrders(env, chatId, messageId, uid) {
+  const orders = (await fsQuery(env, "pkw_orders", { limit: 300, orderBy: "createdAt", dir: "DESCENDING" })).filter((o) => o.userId === uid);
+  const rows = orders.slice(0, PERM).map((o) => [{ text: clip(`${o.id} · ${Number(o.total || 0)}ج · ${STATUS[o.status] || o.status}`, 58), callback_data: "o:" + o.id }]);
+  rows.push([back("cu:" + uid, "⬅️ العميل")]);
+  return edit(env, chatId, messageId, orders.length ? `طلبات العميل (${orders.length}):` : "مفيش طلبات.", kb(rows));
+}
+
+/* ============================ التقييمات ============================ */
+async function reviewsScreen(env, chatId, messageId) {
+  const revs = await fsQuery(env, "pkw_reviews", { limit: 40, orderBy: "createdAt", dir: "DESCENDING" });
+  const rows = revs.slice(0, PERM).map((r) => [{ text: clip(`${"★".repeat(Math.max(0, Math.min(5, Number(r.rating) || 0)))} ${r.name || ""} — ${r.text || ""}`, 58), callback_data: "rv:" + r.id }]);
+  rows.push([back("m:home", "🏠 القائمة")]);
+  return edit(env, chatId, messageId, `⭐ <b>آخر التقييمات</b> (${revs.length})`, kb(rows));
+}
+async function reviewDetail(env, chatId, messageId, id) {
+  const r = await fsGet(env, "pkw_reviews/" + id);
+  if (!r) return edit(env, chatId, messageId, "التقييم مش موجود.", kb([[back("rv:l")]]));
+  const p = r.productId ? await fsGet(env, "pkw_products/" + r.productId) : null;
+  const text = `${"★".repeat(Math.max(0, Math.min(5, Number(r.rating) || 0)))}\n<b>${esc(r.name || "")}</b>${r.verified ? " · شراء موثق" : ""}\n` +
+    (p ? `المنتج: ${esc(p.name_ar || p.id)}\n` : "") + `\n${esc(r.text || "")}`;
+  return edit(env, chatId, messageId, text, kb([
+    [{ text: "🗑️ حذف التقييم", callback_data: "rvd:" + id }],
+    [back("rv:l", "⬅️ التقييمات")],
+  ]));
+}
+async function reviewDelete(env, fromId, chatId, messageId, id) {
+  const r = await fsGet(env, "pkw_reviews/" + id);
+  await fsDelete(env, "pkw_reviews/" + id);
+  await audit(env, fromId, "حذف تقييم", `${id} · ${(r && r.name) || ""}`);
+  return reviewsScreen(env, chatId, messageId);
+}
+
+/* ============================ الكوبونات ============================ */
+async function couponsScreen(env, chatId, messageId) {
+  const list = (await fsQuery(env, "pkw_coupons", { limit: 60 })).sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+  const rows = list.slice(0, PERM).map((c) => [{
+    text: clip(`${c.active === false ? "⏸️" : "✅"} ${c.id} · ${c.type === "percent" ? Number(c.value) + "%" : money(c.value)}`, 55),
+    callback_data: "c:" + c.id,
+  }]);
+  rows.push([{ text: "➕ كوبون جديد", callback_data: "c:new" }, back("m:home", "🏠 القائمة")]);
+  return edit(env, chatId, messageId, `🎟️ <b>الكوبونات</b> (${list.length})`, kb(rows));
+}
+async function couponDetail(env, chatId, messageId, code) {
+  const c = await fsGet(env, "pkw_coupons/" + code);
+  if (!c) return edit(env, chatId, messageId, "الكوبون مش موجود.", kb([[back("c:l")]]));
+  const text = `<b>${esc(c.id)}</b> — ${c.type === "percent" ? Number(c.value) + "%" : money(c.value)}\n` +
+    `${c.active === false ? "موقوف" : "شغال"}${Number(c.minOrder) ? ` · أقل طلب ${money(c.minOrder)}` : ""}` +
+    (c.used ? "\nمتستخدم" : "") + (c.source === "wheel" ? "\nمن عجلة الحظ" : "");
+  return edit(env, chatId, messageId, text, kb([
+    [{ text: c.active === false ? "▶️ تشغيل" : "⏸️ إيقاف", callback_data: "c:tg:" + code }, { text: "🗑️ حذف", callback_data: "c:del:" + code }],
+    [back("c:l", "⬅️ الكوبونات")],
+  ]));
+}
+
+/* ============================ عجلة الحظ ============================ */
+async function wheelScreen(env, chatId, messageId) {
+  const cfg = (await fsGet(env, "pkw_wheel_config/main")) || {};
+  const prizes = (await fsQuery(env, "pkw_wheel_prizes", { limit: 50 })).sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+  const on = cfg.enabled === true, hidden = cfg.hidden !== false;
+  const st = on && !hidden ? "ظاهرة للزوار" : on && hidden ? "شغالة بس مخفية" : "مقفولة";
+  const rows = [
+    [{ text: on ? "⏹️ إيقاف" : "▶️ تشغيل", callback_data: "w:on" }, { text: hidden ? "👁️ إظهار" : "🙈 إخفاء", callback_data: "w:hide" }],
+  ];
+  for (const p of prizes.slice(0, 8)) rows.push([{ text: clip(`${p.active !== false ? "✅" : "⬜"} ${p.label_ar || p.id} · ${p.type} · وزن ${Number(p.weight) || 0}`, 55), callback_data: "w:p:" + p.id }]);
+  rows.push([{ text: "➕ جائزة", callback_data: "w:new" }, { text: "⏰ وقت العجلة", callback_data: "w:win" }]);
+  rows.push([{ text: "🎁 منح محاولات", callback_data: "wg:l" }]);
+  rows.push([back("m:home", "🏠 القائمة")]);
+  return edit(env, chatId, messageId, `🎡 <b>عجلة الحظ</b> — ${st}\n${prizes.length} جائزة`, kb(rows));
+}
+async function wheelPrize(env, chatId, messageId, id) {
+  const p = await fsGet(env, "pkw_wheel_prizes/" + id);
+  if (!p) return edit(env, chatId, messageId, "الجائزة مش موجودة.", kb([[back("w:h")]]));
+  const text = `<b>${esc(p.label_ar || id)}</b>\nالنوع: ${esc(p.type || "none")}` +
+    (p.type === "discount" ? ` · ${Number(p.percent) || 0}%` : "") +
+    `\nالوزن: ${Number(p.weight) || 0}` + (p.stock != null ? ` · مخزون ${p.stock}` : "") +
+    `\n${p.active !== false ? "مفعّلة ✅" : "موقوفة ⬜"}`;
+  return edit(env, chatId, messageId, text, kb([
+    [{ text: p.active !== false ? "⏸️ إيقاف" : "▶️ تفعيل", callback_data: "w:pt:" + id }],
+    [{ text: "✏️ النسبة", callback_data: "w:pp:" + id }, { text: "⚖️ الوزن", callback_data: "w:pw:" + id }],
+    [{ text: "🗑️ حذف", callback_data: "w:pd:" + id }, back("w:h", "⬅️ العجلة")],
+  ]));
+}
+async function wheelWindow(env, chatId, messageId) {
+  const cfg = (await fsGet(env, "pkw_wheel_config/main")) || {};
+  const w = cfg.window || {};
+  const fmt = (m) => `${String(Math.floor((Number(m) || 0) / 60)).padStart(2, "0")}:${String((Number(m) || 0) % 60).padStart(2, "0")}`;
+  const text = `⏰ <b>وقت العجلة</b>\n${w.on === true ? "محدد ✅" : "شغالة على طول"}` + (w.on ? `\nكل يوم من ${fmt(w.dailyFrom ?? 1080)} لحد ${fmt(w.dailyTo ?? 1380)}` : "");
+  return edit(env, chatId, messageId, text, kb([
+    [{ text: w.on === true ? "⏹️ خليها على طول" : "⏰ حدد وقت", callback_data: "w:wont" }],
+    [{ text: "🕕 من", callback_data: "w:wfrom" }, { text: "🕚 لحد", callback_data: "w:wto" }],
+    [back("w:h", "⬅️ العجلة")],
+  ]));
+}
+
+/* ============================ الإعدادات ============================ */
+const SETTINGS = {
+  store_ar: { label: "اسم المتجر بالعربي", ph: "Panda Kids Wear" },
+  store_en: { label: "اسم المتجر بالإنجليزي", ph: "Panda Kids Wear" },
+  desc_ar: { label: "وصف المتجر", ph: "ملابس أطفال" },
+  whatsapp: { label: "رقم واتساب المتجر (بكود الدولة، أرقام بس)", ph: "201207419368" },
+  shipping: { label: "قيمة الشحن بالجنيه (0 = يتحدد مع العميل)", ph: "60" },
+  freeOver: { label: "شحن مجاني فوق (0 = مفيش)", ph: "1500" },
+  minOrder: { label: "أقل قيمة للطلب (0 = بدون)", ph: "0" },
+  newsText: { label: "نص شريط الأخبار", ph: "شحن مجاني فوق 1500" },
+  returnsDays: { label: "مدة الاستبدال والاسترجاع بالأيام", ph: "14" },
+};
+async function settingsScreen(env, chatId, messageId) {
+  const s = (await fsGet(env, "pkw_public/config")) || {};
+  const news = Array.isArray(s.news) ? s.news : [];
+  const onOff = (v) => (v ? "✅" : "⏸️");
+  const text = `⚙️ <b>إعدادات المتجر</b>\n` +
+    `الاسم: ${esc(s.store_ar || "—")}\n` +
+    `واتساب: ${esc(s.whatsapp || "—")}\n` +
+    `الشحن: ${s.shipping != null && s.shipping !== "" ? money(s.shipping) : "يتحدد"} · مجاني فوق ${money(s.freeOver)}\n` +
+    `أقل طلب: ${Number(s.minOrder) ? money(s.minOrder) : "بدون"}\n` +
+    `شريط الأخبار: ${onOff(s.newsOn !== false && news.length)} ${news.length ? "— " + esc(clip(news[0].text, 40)) : ""}\n` +
+    `وضع الصيانة: ${onOff(s.maintenance === true)}`;
+  return edit(env, chatId, messageId, text, kb([
+    [{ text: "🏷️ الاسم", callback_data: "s:e:store_ar" }, { text: "📝 الوصف", callback_data: "s:e:desc_ar" }],
+    [{ text: "📱 واتساب", callback_data: "s:e:whatsapp" }, { text: "🚚 الشحن", callback_data: "s:e:shipping" }],
+    [{ text: "🎁 شحن مجاني فوق", callback_data: "s:e:freeOver" }, { text: "💰 أقل طلب", callback_data: "s:e:minOrder" }],
+    [{ text: (s.newsOn !== false ? "⏸️ وقّف الشريط" : "▶️ شغّل الشريط"), callback_data: "s:news" }, { text: "✏️ نص الشريط", callback_data: "s:e:newsText" }],
+    [{ text: s.maintenance === true ? "🔓 افتح المتجر" : "🔒 وضع الصيانة", callback_data: "s:maint" }],
+    [back("m:home", "🏠 القائمة")],
+  ]));
+}
+async function saveSetting(env, fromId, chatId, field, value) {
+  const cfgPath = "pkw_public/config";
+  const cfg = (await fsGet(env, cfgPath)) || {};
+  let patch = null, label = "";
+  if (field === "store_ar" || field === "store_en" || field === "desc_ar") {
+    const t = text1(value, 160); if (!t) return send(env, chatId, "النص لازم من 1 لـ 160 حرف.");
+    patch = { [field]: t }; label = `${SETTINGS[field].label}: ${t}`;
+  } else if (field === "whatsapp") {
+    const t = String(value || "").replace(/[^0-9]/g, ""); if (t.length < 10 || t.length > 15) return send(env, chatId, "رقم الواتساب لازم 10-15 رقم بكود الدولة.");
+    patch = { whatsapp: t }; label = `واتساب: ${t}`;
+  } else if (field === "shipping" || field === "freeOver" || field === "minOrder") {
+    const n = num(value, 0, 100000); if (n == null) return send(env, chatId, "لازم رقم من صفر لفوق.");
+    patch = { [field]: n }; if (field === "shipping" && n > 0) patch.shippingConfirmed = true;
+    label = `${SETTINGS[field].label}: ${n}`;
+  } else if (field === "returnsDays") {
+    const n = num(value, 0, 60); if (n == null) return send(env, chatId, "لازم رقم من 0 لـ 60.");
+    patch = { returnsDays: Math.floor(n) }; label = `الاستبدال: ${Math.floor(n)} يوم`;
+  } else if (field === "newsText") {
+    const t = text1(value, 200); if (!t) return send(env, chatId, "النص لازم من 1 لـ 200 حرف.");
+    const list = Array.isArray(cfg.news) ? cfg.news.slice() : [];
+    if (list.length) list[0] = { ...list[0], text: t, on: list[0].on !== false };
+    else list.push({ id: "n" + Date.now().toString(36), text: t, link: "", on: true });
+    patch = { news: list, newsOn: true }; label = `نص الشريط: ${t}`;
+  }
+  if (!patch) return;
+  await fsPatch(env, cfgPath, patch);
+  await audit(env, fromId, "تعديل إعدادات", label);
+  return done(env, fromId, chatId, esc(label), kb([[{ text: "⚙️ الإعدادات", callback_data: "s:h" }]]));
+}
+
+/* ============================ الأرقام ============================ */
+async function statsScreen(env, chatId, messageId) {
+  const orders = await fsQuery(env, "pkw_orders", { limit: 300, orderBy: "createdAt", dir: "DESCENDING" });
+  const prods = await allProducts(env);
+  const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+  const today = orders.filter((o) => (Number(o.createdAt) || 0) >= d0.getTime() && o.status !== "cancelled");
+  const week = orders.filter((o) => (Number(o.createdAt) || 0) >= Date.now() - 7 * 864e5 && o.status !== "cancelled");
+  const sum = (a) => a.reduce((n, o) => n + Number(o.total || 0), 0);
   const pending = orders.filter((o) => (o.status || "new") === "new").length;
-  const products = await fsQuery(env, "pkw_products", { limit: 100 });
-  const low = products.filter((p) => Number(p.stock) > 0 && Number(p.stock) <= 5);
-  const out = products.filter((p) => Number(p.stock || 0) === 0);
-  const text =
-    `📊 <b>النهاردة</b>\n` +
-    `طلبات: <b>${today.length}</b>\n` +
-    `مبيعات: <b>${money(revenue)}</b>\n` +
-    `طلبات مستنية: <b>${pending}</b>\n` +
-    `مخزون قارب يخلص: <b>${low.length}</b>${out.length ? ` · خلص: <b>${out.length}</b>` : ""}`;
-  return edit(env, chatId, messageId, text, kb([[{ text: "🔄 تحديث", callback_data: "m:today" }], [{ text: "رجوع", callback_data: "m:home" }]]));
+  const low = prods.filter((p) => Number(p.stock) > 0 && Number(p.stock) <= 5);
+  const out = prods.filter((p) => Number(p.stock || 0) === 0);
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const s = new Date(); s.setHours(0, 0, 0, 0); s.setDate(s.getDate() - i);
+    const e = s.getTime() + 864e5;
+    const inDay = orders.filter((o) => (Number(o.createdAt) || 0) >= s.getTime() && (Number(o.createdAt) || 0) < e && o.status !== "cancelled");
+    days.push(`${s.getDate()}/${s.getMonth() + 1}: ${inDay.length} طلب · ${sum(inDay)}ج`);
+  }
+  const text = `📊 <b>النهاردة</b>\nطلبات: <b>${today.length}</b> · مبيعات: <b>${money(sum(today))}</b>\n` +
+    `مستنية متابعة: <b>${pending}</b>\n\n<b>آخر ٧ أيام</b>: ${week.length} طلب · ${money(sum(week))}\n` +
+    days.join("\n") + `\n\nمخزون قارب يخلص: <b>${low.length}</b> · خلص: <b>${out.length}</b>`;
+  return edit(env, chatId, messageId, text, kb([[{ text: "🔄 تحديث", callback_data: "st:h" }], [back("m:home", "🏠 القائمة")]]));
 }
 
-/* ---------- خطوات مؤقتة (تعديل مخزون / كوبون جديد) ---------- */
-async function setPending(env, pending) {
-  await patchState(env, { pending: pending || null });
-}
-async function takePending(env, kind) {
-  const st = await getState(env);
-  const p = st.pending;
-  if (!p || p.kind !== kind) return null;
-  if (Date.now() - Number(p.at || 0) > 10 * 60 * 1000) return null;
-  return p;
-}
-const ask = (env, chatId, text, placeholder) =>
-  tg(env, "sendMessage", {
-    chat_id: chatId,
-    text,
-    parse_mode: "HTML",
-    reply_markup: { force_reply: true, selective: true, input_field_placeholder: placeholder || "" },
-  });
-
-async function startCoupon(env, chatId, fromId) {
-  await setPending(env, { kind: "coupon_code", at: Date.now() });
-  return ask(env, chatId, "اكتب <b>كود الكوبون</b> (حروف وأرقام إنجليزي، مثال PANDA10).", "PANDA10");
+/* ============================ السجل ============================ */
+async function logScreen(env, chatId, messageId) {
+  const logs = await fsQuery(env, "pkw_logs", { limit: 40, orderBy: "at", dir: "DESCENDING" });
+  const rows = logs.slice(0, 15).map((l) => [{ text: clip(`${new Date(Number(l.at) || 0).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} · ${l.action || ""} · ${l.target || ""}`, 58), callback_data: "lg:x" }]);
+  rows.push([back("m:home", "🏠 القائمة")]);
+  return edit(env, chatId, messageId, `📋 <b>السجل</b> (آخر ${Math.min(15, logs.length)})`, kb(rows));
 }
 
-async function couponValueStep(env, chatId, code, type) {
-  await setPending(env, { kind: "coupon_value", code, type, at: Date.now() });
-  return ask(env, chatId, type === "percent" ? `الكود <b>${esc(code)}</b> — اكتب نسبة الخصم %` : `الكود <b>${esc(code)}</b> — اكتب مبلغ الخصم بالجنيه`, "10");
+
+/* ============================ الإدمنز ============================ */
+async function adminsScreen(env, chatId, messageId) {
+  const list = await fsQuery(env, "pkw_bot_admins", { limit: 50 });
+  const rows = list.map((a) => [{ text: clip(`${a.name || a.id} · ${(a.perms || []).map((k) => PERMS[k] || k).join("، ") || "بدون"}`, 58), callback_data: "ad:" + a.id }]);
+  rows.push([{ text: "➕ إضافة إدمن", callback_data: "ad:n" }]);
+  rows.push([back("m:home", "🏠 القائمة")]);
+  return edit(env, chatId, messageId, `👤 <b>الإدمنز</b> (${list.length})\nإنت المالك — مفيش حد يقدر يشيلك.`, kb(rows));
+}
+async function adminDetail(env, chatId, messageId, id) {
+  const a = await adminDoc(env, id);
+  if (!a) return edit(env, chatId, messageId, "الإدمن مش موجود.", kb([[back("ad:l")]]));
+  const rows = Object.entries(PERMS).map(([k, label]) => [{ text: `${(a.perms || []).includes(k) ? "✅" : "⬜"} ${label}`, callback_data: `ad:t:${id}:${k}` }]);
+  rows.push([{ text: "🗑️ إزالة الإدمن", callback_data: "ad:del:" + id }, back("ad:l", "⬅️ الإدمنز")]);
+  return edit(env, chatId, messageId, `<b>${esc(a.name || id)}</b>\n<code>${esc(id)}</code>\nدوس على الصلاحية عشان تشغّلها أو تقفلها.`, kb(rows));
+}
+async function adminAddPerms(env, chatId, f) {
+  const d = f.data || {};
+  const rows = Object.entries(PERMS).map(([k, label]) => [{ text: `${(d.perms || []).includes(k) ? "✅" : "⬜"} ${label}`, callback_data: "ad:np:" + k }]);
+  rows.push([{ text: "✅ خلص", callback_data: "ad:ok" }, { text: "إلغاء", callback_data: "ad:no" }]);
+  return send(env, chatId, `إدمن جديد: <b>${esc(d.name)}</b>\n<code>${esc(d.id)}</code>\nاختار صلاحياته:`, kb(rows));
 }
 
-async function couponConfirm(env, chatId, code, type, value) {
-  await setPending(env, { kind: "coupon_confirm", code, type, value, at: Date.now() });
-  const desc = type === "percent" ? `${value}%` : money(value);
-  return send(
-    env,
-    chatId,
-    `كوبون جديد:\n<b>${esc(code)}</b> — ${desc}\nمتأكد؟`,
-    kb([[{ text: "✅ إنشاء الكوبون", callback_data: "c:ok" }, { text: "إلغاء", callback_data: "c:no" }]])
-  );
+/* ============================ منح محاولات العجلة ============================ */
+async function resolveUid(env, q) {
+  const s = String(q || "").trim();
+  if (!s) return null;
+  const o = await fsGet(env, "pkw_orders/" + s.toUpperCase());
+  if (o && o.userId) return { uid: o.userId, name: (o.customer || {}).name || o.userId };
+  const orders = await fsQuery(env, "pkw_orders", { limit: 300, orderBy: "createdAt", dir: "DESCENDING" });
+  const ph = s.replace(/[^0-9]/g, "");
+  const byPhone = orders.find((x) => String((x.customer || {}).phone || "") === ph);
+  if (byPhone && byPhone.userId) return { uid: byPhone.userId, name: (byPhone.customer || {}).name || byPhone.userId };
+  const u = await fsGet(env, "pkw_users/" + s);
+  if (u) return { uid: s, name: u.name || u.phone || s };
+  return null;
+}
+async function grantsScreen(env, chatId, messageId) {
+  const list = await fsQuery(env, "pkw_wheel_grants", { limit: 40 });
+  const live = list.filter((g) => !g.expiresAt || Number(g.expiresAt) > Date.now());
+  const rows = live.slice(0, PERM).map((g) => [{ text: clip(`${g.id} · ${g.extraSpins || 0} محاولة${g.noCooldown ? " · بدون تبريد" : ""}`, 55), callback_data: "wg:g:" + g.id }]);
+  rows.push([{ text: "➕ منح محاولات", callback_data: "wg:n" }]);
+  rows.push([back("w:h", "⬅️ العجلة")]);
+  return edit(env, chatId, messageId, `🎁 <b>منح محاولات العجلة</b> (${live.length})`, kb(rows));
+}
+async function grantDetail(env, chatId, messageId, uid) {
+  const g = await fsGet(env, "pkw_wheel_grants/" + uid);
+  if (!g) return edit(env, chatId, messageId, "المنح مش موجود.", kb([[back("wg:l")]]));
+  const text = `<code>${esc(uid)}</code>\nمحاولات إضافية: <b>${Number(g.extraSpins) || 0}</b>` +
+    `\nبدون تبريد: ${g.noCooldown ? "أيوه" : "لأ"}` +
+    `\n${g.expiresAt ? "تنتهي: " + new Date(Number(g.expiresAt)).toLocaleString("en-GB") : "بدون انتهاء"}` +
+    (g.grantedBy ? `\nمنحها: ${esc(g.grantedBy)}` : "");
+  return edit(env, chatId, messageId, text, kb([
+    [{ text: "🗑️ إلغاء المنح", callback_data: "wg:del:" + uid }],
+    [back("wg:l", "⬅️ المنح")],
+  ]));
 }
 
-async function createCoupon(env, fromId, chatId, messageId, pending) {
-  const { code, type, value } = pending;
-  await fsCreate(env, "pkw_coupons/" + code, {
-    code,
-    type,
-    value: Number(value),
-    minOrder: 0,
-    active: true,
-    startsAt: null,
-    endsAt: null,
-    createdAt: Date.now(),
-  });
-  await audit(env, fromId, "إضافة كوبون (تليجرام)", code);
-  await setPending(env, null);
-  const desc = type === "percent" ? `${value}%` : money(value);
-  return send(env, chatId, `تم إنشاء الكوبون ✅\n<b>${esc(code)}</b> — ${desc}`, kb([[{ text: "الكوبونات", callback_data: "m:coupons" }]]));
-}
-
-/* ---------- معالجة الرسائل ---------- */
+/* ============================ الرسائل ============================ */
 async function onMessage(env, msg, fromId) {
   const chatId = msg.chat.id;
   const text = String(msg.text || "").trim();
-  const isOwner = same(fromId, await ownerId(env));
+  const me = await permsOf(env, fromId);
+  const isOwner = me.owner;
 
-  if (!isOwner) {
+  if (!isOwner && !me.perms.length) {
     const st = await getState(env);
     const claimable = !(await ownerId(env, st)) && env.BOT_CLAIM_CODE;
     const m = /^\/start(?:@[A-Za-z0-9_]+)?\s+(\S+)/.exec(text);
     if (claimable && m && same(m[1], env.BOT_CLAIM_CODE)) {
       await patchState(env, { ownerTelegramId: String(fromId), claimedAt: Date.now() });
-      await send(env, chatId, "تم ربط البوت بحسابك ✅\nمن دلوقتي إنت الوحيد اللي يقدر يستخدمه.");
-      return showMenu(env, chatId);
+      await send(env, chatId, "تم ربط البوت بحسابك ✅");
+      return showMenu(env, chatId, null, fromId);
     }
     return send(env, chatId, "مش مسموح.");
   }
 
   const cmd = text.split(/\s+/)[0].toLowerCase().replace(/@.*$/, "");
-  if (cmd === "/start" || cmd === "/menu") {
-    await setPending(env, null);
-    return showMenu(env, chatId);
-  }
+  if (cmd === "/start" || cmd === "/menu") { await flowClear(env, chatId); return showMenu(env, chatId, null, fromId); }
   if (cmd === "/id") return send(env, chatId, `رقم تليجرام بتاعك: <code>${esc(fromId)}</code>`);
-  if (cmd === "/help") {
-    return send(env, chatId, "/start القائمة\n/id رقمك\n/help المساعدة");
-  }
+  if (cmd === "/help") return send(env, chatId, "/start القائمة\n/id رقمك\n/help المساعدة");
 
-  // خطوات مؤقتة
-  const stock = await takePending(env, "stock");
-  if (stock) {
-    const n = Number(text.replace(/[^\d]/g, ""));
-    if (!text || !Number.isFinite(n)) return send(env, chatId, "اكتب رقم صحيح.");
-    await setPending(env, null);
-    return setStock(env, fromId, chatId, msg.message_id, stock.id, n);
-  }
-  const ccode = await takePending(env, "coupon_code");
-  if (ccode) {
-    const code = text.toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 24);
-    if (code.length < 2) return send(env, chatId, "الكود قصير — اكتب حروف وأرقام إنجليزي.");
-    await setPending(env, { kind: "coupon_type", code, at: Date.now() });
-    return send(env, chatId, `الكود <b>${esc(code)}</b> — النوع؟`, kb([[{ text: "نسبة %", callback_data: "c:t:percent" }, { text: "مبلغ ثابت", callback_data: "c:t:fixed" }]]));
-  }
-  const cval = await takePending(env, "coupon_value");
-  if (cval) {
-    const v = Number(text.replace(/[^\d.]/g, ""));
-    if (!Number.isFinite(v) || v <= 0) return send(env, chatId, "اكتب قيمة أكبر من صفر.");
-    await setPending(env, null);
-    return couponConfirm(env, chatId, cval.code, cval.type, v);
-  }
+  if (Array.isArray(msg.photo) && msg.photo.length) return handlePhoto(env, msg, chatId);
 
+  const f = await flowGet(env, chatId);
+  const FLOW_PERM = { product_new: "products", product_field: "products", cat_new: "products", cat_rename: "products", order_search: "orders", coupon_new: "coupons", setting: "settings", wheel_prize: "wheel", wheel_time: "wheel", prize_field: "wheel", grant: "wheel", admin_add: "owner" };
+  if (f && Date.now() - Number(f.at || 0) <= FLOW_TTL) {
+    const fp = FLOW_PERM[f.kind];
+    if (fp === "owner" && !(await permsOf(env, fromId)).owner) { await flowClear(env, chatId); return send(env, chatId, "ده للمالك بس."); }
+    if (fp && fp !== "owner" && !(await allowed(env, fromId, fp))) { await flowClear(env, chatId); return send(env, chatId, "مش مسموح لك بالإجراء ده."); }
+    try {
+      if (f.kind === "product_new") return productNewStep(env, msg, chatId, f);
+      if (f.kind === "product_field") { await flowClear(env, chatId); return saveProductField(env, fromId, chatId, f.id, f.step, msg.text); }
+      if (f.kind === "order_search") { await flowClear(env, chatId); return orderSearch(env, chatId, msg.text); }
+      if (f.kind === "setting") { await flowClear(env, chatId); return saveSetting(env, fromId, chatId, f.field, msg.text); }
+      if (f.kind === "cat_new") {
+        const t = text1(msg.text, 80);
+        if (!t) return send(env, chatId, "اسم التصنيف لازم من 1 لـ 80 حرف.");
+        const cats = await fsQuery(env, "pkw_categories", { limit: 60 });
+        const id = "c-" + Date.now().toString(36);
+        await fsCreate(env, "pkw_categories/" + id, { name_ar: t, name_en: "", order: cats.length, image: null });
+        await audit(env, fromId, "إضافة تصنيف", t);
+        await flowClear(env, chatId);
+        return done(env, fromId, chatId, `اتضاف تصنيف <b>${esc(t)}</b>`, kb([[{ text: "التصنيفات", callback_data: "cat:l" }]]));
+      }
+      if (f.kind === "cat_rename") {
+        const t = text1(msg.text, 80);
+        if (!t) return send(env, chatId, "الاسم لازم من 1 لـ 80 حرف.");
+        await fsPatch(env, "pkw_categories/" + f.id, { name_ar: t });
+        await audit(env, fromId, "تعديل تصنيف", `${f.id} → ${t}`);
+        await flowClear(env, chatId);
+        return done(env, fromId, chatId, `التصنيف بقى <b>${esc(t)}</b>`, kb([[{ text: "التصنيف", callback_data: "cat:" + f.id }]]));
+      }
+      if (f.kind === "coupon_new") {
+        if (f.step === "code") {
+          const code = String(msg.text || "").toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 24);
+          if (code.length < 2) return send(env, chatId, "الكود لازم حرفين على الأقل (حروف وأرقام إنجليزي).");
+          const exists = await fsGet(env, "pkw_coupons/" + code);
+          if (exists) return send(env, chatId, "الكود ده موجود بالفعل.");
+          await flowSet(env, chatId, { kind: "coupon_new", step: "value", data: { code } });
+          return send(env, chatId, `الكود <b>${esc(code)}</b> — النوع؟`, kb([[{ text: "نسبة %", callback_data: "c:t:percent" }, { text: "مبلغ ثابت", callback_data: "c:t:fixed" }]]));
+        }
+        if (f.step === "value") {
+          const max = f.data.type === "percent" ? 100 : 100000;
+          const n = num(msg.text, 1, max);
+          if (n == null) return send(env, chatId, f.data.type === "percent" ? "النسبة لازم من 1 لـ 100." : "المبلغ لازم رقم أكبر من صفر.");
+          await flowSet(env, chatId, { kind: "coupon_new", step: "confirm", data: { ...f.data, value: n } });
+          const d = f.data.type === "percent" ? `${n}%` : money(n);
+          return send(env, chatId, `كوبون <b>${esc(f.data.code)}</b> — ${d}\nمتأكد؟`, kb([[{ text: "✅ إنشاء", callback_data: "c:ok" }, { text: "إلغاء", callback_data: "c:no" }]]));
+        }
+      }
+      if (f.kind === "wheel_prize") {
+        if (f.step === "label") {
+          const t = text1(msg.text, 60);
+          if (!t) return send(env, chatId, "اسم الجائزة لازم من 1 لـ 60 حرف.");
+          await flowSet(env, chatId, { kind: "wheel_prize", step: "type", data: { label_ar: t } });
+          return send(env, chatId, "نوع الجائزة؟", kb([
+            [{ text: "خصم %", callback_data: "w:ptype:discount" }, { text: "شحن مجاني", callback_data: "w:ptype:shipping" }],
+            [{ text: "هدية", callback_data: "w:ptype:gift" }, { text: "لا شيء", callback_data: "w:ptype:none" }],
+          ]));
+        }
+        if (f.step === "percent") {
+          const n = num(msg.text, 1, 100);
+          if (n == null) return send(env, chatId, "النسبة لازم من 1 لـ 100.");
+          await flowSet(env, chatId, { kind: "wheel_prize", step: "weight", data: { ...f.data, percent: n } });
+          return ask(env, chatId, "الوزن (نسبة بين الجوايز، مثال 10):", "10");
+        }
+        if (f.step === "weight") {
+          const n = num(msg.text, 1, 1000);
+          if (n == null) return send(env, chatId, "الوزن لازم من 1 لـ 1000.");
+          const d = { ...f.data, weight: Math.floor(n) };
+          const id = "pr" + Date.now().toString(36);
+          const count = (await fsQuery(env, "pkw_wheel_prizes", { limit: 50 })).length;
+          await fsCreate(env, "pkw_wheel_prizes/" + id, {
+            label_ar: d.label_ar, label_en: "", type: d.type || "none", percent: Number(d.percent) || 0, amount: 0, points: 0,
+            weight: d.weight, winLimit: 0, perUserLimit: 0, stock: null, startsAt: null, endsAt: null, image: "", color: "#c9a227", active: true, order: count, createdAt: Date.now(),
+          });
+          await audit(env, fromId, "إضافة جائزة", d.label_ar);
+          await flowClear(env, chatId);
+          return done(env, fromId, chatId, `اتضافت جائزة <b>${esc(d.label_ar)}</b> (وزن ${d.weight})`, kb([[{ text: "العجلة", callback_data: "w:h" }]]));
+        }
+      }
+      if (f.kind === "admin_add") {
+        if (f.step === "id") {
+          const id = String(msg.text || "").replace(/[^0-9]/g, "");
+          if (id.length < 3) return send(env, chatId, "رقم تليجرام لازم أرقام بس.");
+          if (same(id, await ownerId(env))) return send(env, chatId, "ده رقمك إنت — إنت المالك.");
+          await flowSet(env, chatId, { kind: "admin_add", step: "name", data: { ...f.data, id } });
+          return ask(env, chatId, "اسمه إيه؟ (زي ما تحب تناديه)", "محمد");
+        }
+        if (f.step === "name") {
+          const name = text1(msg.text, 40);
+          if (!name) return send(env, chatId, "الاسم لازم من 1 لـ 40 حرف.");
+          const nf = { kind: "admin_add", step: "perms", data: { ...f.data, name } };
+          await flowSet(env, chatId, nf);
+          return adminAddPerms(env, chatId, nf);
+        }
+      }
+      if (f.kind === "grant") {
+        const d0 = f.data || {};
+        if (f.step === "user") {
+          const who = await resolveUid(env, msg.text);
+          if (!who) return send(env, chatId, "مش لاقي العميل ده. جرّب رقم طلب أو موبايل أو uid.");
+          await flowSet(env, chatId, { kind: "grant", step: "spins", data: { ...d0, uid: who.uid, name: who.name } });
+          return ask(env, chatId, `تمام: <b>${esc(who.name)}</b>
+كام محاولة إضافية؟`, "3");
+        }
+        if (f.step === "spins") {
+          const n = num(msg.text, 1, 100);
+          if (n == null) return send(env, chatId, "لازم رقم من 1 لـ 100.");
+          await flowSet(env, chatId, { kind: "grant", step: "cool", data: { ...d0, extraSpins: Math.floor(n) } });
+          return send(env, chatId, "يلغي التبريد بين المحاولات؟", kb([[{ text: "أيوه", callback_data: "wg:c:1" }, { text: "لأ", callback_data: "wg:c:0" }]]));
+        }
+        if (f.step === "days") {
+          const n = num(msg.text, 0, 365);
+          if (n == null) return send(env, chatId, "لازم رقم من 0 لـ 365 (0 = بدون انتهاء).");
+          const expiresAt = n > 0 ? Date.now() + Math.floor(n) * 864e5 : 0;
+          const full = { ...d0, expiresAt };
+          await flowSet(env, chatId, { kind: "grant", step: "confirm", data: full });
+          return send(env, chatId, `منح لـ <b>${esc(full.name || full.uid)}</b>
++${full.extraSpins} محاولة${full.noCooldown ? " · بدون تبريد" : ""}
+${expiresAt ? "تنتهي " + new Date(expiresAt).toLocaleDateString("en-GB") : "بدون انتهاء"}`, kb([[{ text: "✅ امنح", callback_data: "wg:ok" }, { text: "إلغاء", callback_data: "wg:no" }]]));
+        }
+      }
+      if (f.kind === "prize_field") {
+        const max = f.field === "percent" ? 100 : 1000;
+        const n = num(msg.text, 1, max);
+        if (n == null) return send(env, chatId, f.field === "percent" ? "النسبة لازم من 1 لـ 100." : "الوزن لازم من 1 لـ 1000.");
+        const pr = await fsGet(env, "pkw_wheel_prizes/" + f.id);
+        if (!pr) { await flowClear(env, chatId); return send(env, chatId, "الجائزة مش موجودة."); }
+        await fsPatch(env, "pkw_wheel_prizes/" + f.id, { [f.field]: Math.floor(n) });
+        await audit(env, fromId, f.field === "percent" ? "تعديل نسبة جائزة" : "تعديل وزن جائزة", `${pr.label_ar || f.id}: ${n}`);
+        await flowClear(env, chatId);
+        return done(env, fromId, chatId, `${esc(pr.label_ar || f.id)} — ${f.field === "percent" ? "النسبة" : "الوزن"} ${Math.floor(n)}`, kb([[{ text: "الجائزة", callback_data: "w:p:" + f.id }]]));
+      }
+      if (f.kind === "wheel_time") {
+        const m = /^(\d{1,2}):(\d{2})$/.exec(String(msg.text || "").trim());
+        if (!m) return send(env, chatId, "اكتب الوقت بصيغة 18:30.");
+        const mins = Number(m[1]) * 60 + Number(m[2]);
+        if (mins > 1439) return send(env, chatId, "وقت غير صحيح.");
+        const cfg = (await fsGet(env, "pkw_wheel_config/main")) || {};
+        const win = { ...(cfg.window || {}), on: true, daily: true, dailyFrom: f.step === "from" ? mins : Number((cfg.window || {}).dailyFrom ?? 1080), dailyTo: f.step === "to" ? mins : Number((cfg.window || {}).dailyTo ?? 1380), tzOffsetMinutes: 120 };
+        await fsPatch(env, "pkw_wheel_config/main", { window: win, updatedAt: Date.now(), updatedBy: "bot:" + fromId });
+        await audit(env, fromId, "تعديل وقت العجلة", `${f.step}=${mins}`);
+        await flowClear(env, chatId);
+        return done(env, fromId, chatId, "اتحفظ وقت العجلة", kb([[{ text: "العجلة", callback_data: "w:h" }]]));
+      }
+    } catch (e) {
+      console.log("flow_fail", e.message);
+      await flowClear(env, chatId);
+      return send(env, chatId, "حصل خطأ في الخطوة دي. ابدأ من الأول.");
+    }
+  }
   return send(env, chatId, "مش فاهم. /start للقائمة");
 }
 
-/* ---------- معالجة الأزرار ---------- */
+/* ============================ الأزرار ============================ */
 async function onCallback(env, cq, fromId) {
   const chatId = cq.message && cq.message.chat ? cq.message.chat.id : fromId;
   const messageId = cq.message ? cq.message.message_id : null;
-  const data = String(cq.data || "");
-  if (!same(fromId, await ownerId(env))) {
-    await answer(env, cq.id, "غير مسموح");
-    return;
-  }
+  const d = String(cq.data || "");
+  const who = await permsOf(env, fromId);
+  if (!who.owner && !who.perms.length) { await answer(env, cq.id, "غير مسموح"); return; }
   try {
-    if (data === "m:home") { await answer(env, cq.id); return showMenu(env, chatId, messageId); }
-    if (data === "m:orders") { await answer(env, cq.id); return showOrders(env, chatId, messageId); }
-    if (data === "m:products") { await answer(env, cq.id); return showProducts(env, chatId, messageId); }
-    if (data === "m:wheel") { await answer(env, cq.id); return showWheel(env, chatId, messageId); }
-    if (data === "m:coupons") { await answer(env, cq.id); return showCoupons(env, chatId, messageId); }
-    if (data === "m:today") { await answer(env, cq.id); return showToday(env, chatId, messageId); }
-
-    if (data.startsWith("o:")) { await answer(env, cq.id); return showOrder(env, chatId, messageId, data.slice(2)); }
-    if (data.startsWith("os:")) {
-      const [, code, status] = data.split(":");
-      await answer(env, cq.id);
-      return setOrderStatus(env, fromId, chatId, messageId, code, status);
+    const need = permFor(d);
+    if (need && !(await allowed(env, fromId, need === "owner" ? null : need))) {
+      await answer(env, cq.id, "مش مسموح لك بالإجراء ده");
+      return;
     }
-    if (data.startsWith("oc:")) {
-      const code = data.slice(3);
-      await answer(env, cq.id);
-      return edit(env, chatId, messageId, `إلغاء الطلب <b>${esc(code)}</b>؟ الإلغاء مش بيتمسح، بس بيقفل الطلب.`, kb([
-        [{ text: "❌ أيوه الغيه", callback_data: "ocy:" + code }, { text: "رجوع", callback_data: "o:" + code }],
-      ]));
-    }
-    if (data.startsWith("ocy:")) {
-      const code = data.slice(4);
-      await answer(env, cq.id);
-      return setOrderStatus(env, fromId, chatId, messageId, code, "cancelled");
-    }
-
-    if (data.startsWith("p:")) { await answer(env, cq.id); return showProduct(env, chatId, messageId, data.slice(2)); }
-    if (data.startsWith("pi:")) { await answer(env, cq.id); return showProduct(env, chatId, messageId, "i:" + data.slice(3)); }
-    if (data.startsWith("pz:")) {
-      const id = data.slice(3);
-      await answer(env, cq.id);
-      return edit(env, chatId, messageId, "تصفير المخزون؟ المنتج هيظهر «خلص من المخزون» للزوار.", kb([
-        [{ text: "⛔ أيوه صفّره", callback_data: "pzy:" + id }, { text: "رجوع", callback_data: "p:" + id }],
-      ]));
-    }
-    if (data.startsWith("pzy:")) {
-      const id = data.slice(4);
-      await answer(env, cq.id);
-      return setStock(env, fromId, chatId, messageId, id, 0);
-    }
-    if (data.startsWith("pe:")) {
-      const id = data.slice(3);
-      await answer(env, cq.id);
-      await setPending(env, { kind: "stock", id, at: Date.now() });
-      return ask(env, chatId, "اكتب المخزون الجديد (رقم):", "12");
-    }
-
-    if (data.startsWith("w:")) { await answer(env, cq.id); return toggleWheel(env, fromId, chatId, messageId, data.slice(2)); }
-
-    if (data === "c:new") { await answer(env, cq.id); return startCoupon(env, chatId, fromId); }
-    if (data.startsWith("c:t:")) {
-      const type = data.slice(4);
-      const p = await takePending(env, "coupon_type");
-      await answer(env, cq.id);
-      const code = p && p.code;
-      if (!code) return send(env, chatId, "ابدأ من الأول: /start");
-      return couponValueStep(env, chatId, code, type === "fixed" ? "fixed" : "percent");
-    }
-    if (data === "c:ok") {
-      const p = await takePending(env, "coupon_confirm");
-      await answer(env, cq.id);
-      if (!p) return send(env, chatId, "الخطوة انتهت — ابدأ من الأول.");
-      return createCoupon(env, fromId, chatId, messageId, p);
-    }
-    if (data === "c:no") {
-      await setPending(env, null);
-      await answer(env, cq.id, "اتلغى");
-      return showCoupons(env, chatId, messageId);
-    }
+    if (need === "owner" && !(await permsOf(env, fromId)).owner) { await answer(env, cq.id, "ده للمالك بس"); return; }
     await answer(env, cq.id);
+
+    if (d === "m:home") return showMenu(env, chatId, messageId, fromId);
+    if (d === "lg:l") return logScreen(env, chatId, messageId);
+    if (d === "lg:x") return;
+    if (d === "st:h") return statsScreen(env, chatId, messageId);
+
+    /* الإدمنز */
+    if (d === "ad:l") return adminsScreen(env, chatId, messageId);
+    if (d === "ad:n") { await flowSet(env, chatId, { kind: "admin_add", step: "id", data: { perms: [] } }); return ask(env, chatId, "رقم تليجرام للإدمن الجديد (أرقام بس):", "123456789"); }
+    if (d === "ad:no") { await flowClear(env, chatId); return adminsScreen(env, chatId, messageId); }
+    if (d === "ad:np:") return;
+    if (d.startsWith("ad:np:")) {
+      const perm = d.slice(6);
+      if (!PERMS[perm]) return;
+      const f = await flowTake(env, chatId, "admin_add");
+      if (!f || f.step !== "perms") return send(env, chatId, "الخطوة انتهت — ابدأ من الأول.");
+      const cur = Array.isArray(f.data.perms) ? f.data.perms.slice() : [];
+      const next = cur.includes(perm) ? cur.filter((x) => x !== perm) : cur.concat(perm);
+      await flowSet(env, chatId, { kind: "admin_add", step: "perms", data: { ...f.data, perms: next } });
+      return adminAddPerms(env, chatId, { data: { ...f.data, perms: next } });
+    }
+    if (d === "ad:ok") {
+      const f = await flowTake(env, chatId, "admin_add");
+      if (!f || f.step !== "perms") return send(env, chatId, "الخطوة انتهت — ابدأ من الأول.");
+      const perms = (f.data.perms || []).filter((x) => PERMS[x]);
+      if (!perms.length) return send(env, chatId, "اختار صلاحية واحدة على الأقل.");
+      await fsCreate(env, "pkw_bot_admins/" + f.data.id, { name: f.data.name, perms, active: true, addedBy: "bot:" + fromId, addedAt: Date.now() });
+      await audit(env, fromId, "إضافة إدمن", `${f.data.name} (${f.data.id}): ${perms.join(",")}`);
+      await flowClear(env, chatId);
+      return done(env, fromId, chatId, `بقى إدمن: <b>${esc(f.data.name)}</b> — ${esc(perms.map((k) => PERMS[k]).join("، "))}`, kb([[{ text: "الإدمنز", callback_data: "ad:l" }]]));
+    }
+    if (d.startsWith("ad:t:")) {
+      const [, , id, perm] = d.split(":");
+      if (!PERMS[perm]) return;
+      const a = await adminDoc(env, id);
+      if (!a) return send(env, chatId, "الإدمن مش موجود.");
+      const cur = Array.isArray(a.perms) ? a.perms.slice() : [];
+      const next = cur.includes(perm) ? cur.filter((x) => x !== perm) : cur.concat(perm);
+      await fsPatch(env, "pkw_bot_admins/" + id, { perms: next });
+      await audit(env, fromId, "تعديل صلاحيات إدمن", `${a.name || id}: ${next.join(",") || "بدون"}`);
+      return adminDetail(env, chatId, messageId, id);
+    }
+    if (d.startsWith("ad:delx:")) {
+      const id = d.slice(8);
+      const a = await adminDoc(env, id);
+      await fsDelete(env, "pkw_bot_admins/" + id);
+      await audit(env, fromId, "إزالة إدمن", (a && a.name) || id);
+      return adminsScreen(env, chatId, messageId);
+    }
+    if (d.startsWith("ad:del:")) {
+      const id = d.slice(7);
+      const a = await adminDoc(env, id);
+      return edit(env, chatId, messageId, `إزالة <b>${esc((a && a.name) || id)}</b> من الإدمنز؟`, kb([[{ text: "🗑️ أيوه", callback_data: "ad:delx:" + id }, { text: "رجوع", callback_data: "ad:" + id }]]));
+    }
+    if (d.startsWith("ad:")) return adminDetail(env, chatId, messageId, d.slice(3));
+
+    /* منح العجلة */
+    if (d === "wg:c:1" || d === "wg:c:0") {
+      const f = await flowTake(env, chatId, "grant");
+      if (!f || f.step !== "cool") return send(env, chatId, "الخطوة انتهت — ابدأ من الأول.");
+      const nf = { kind: "grant", step: "days", data: { ...f.data, noCooldown: d.endsWith("1") } };
+      await flowSet(env, chatId, nf);
+      return ask(env, chatId, "تنتهي بعد كام يوم؟ (0 = بدون انتهاء)", "0");
+    }
+    if (d === "wg:l") return grantsScreen(env, chatId, messageId);
+    if (d === "wg:n") { await flowSet(env, chatId, { kind: "grant", step: "user", data: {} }); return ask(env, chatId, "مين العميل؟ اكتب رقم الطلب (PKW-…) أو رقم الموبايل أو uid:", "PKW-XXXX"); }
+    if (d === "wg:no") { await flowClear(env, chatId); return grantsScreen(env, chatId, messageId); }
+    if (d === "wg:ok") {
+      const f = await flowTake(env, chatId, "grant");
+      if (!f || f.step !== "confirm") return send(env, chatId, "الخطوة انتهت — ابدأ من الأول.");
+      const d0 = f.data;
+      await fsCreate(env, "pkw_wheel_grants/" + d0.uid, {
+        extraSpins: Number(d0.extraSpins) || 0, noCooldown: !!d0.noCooldown,
+        expiresAt: Number(d0.expiresAt) || 0, grantedBy: "bot:" + fromId, createdAt: Date.now(),
+      });
+      await audit(env, fromId, "منح محاولات عجلة", `${d0.uid}: +${d0.extraSpins}${d0.noCooldown ? " بدون تبريد" : ""}`);
+      await flowClear(env, chatId);
+      return done(env, fromId, chatId, `اتمنح <b>${d0.extraSpins}</b> محاولة${d0.noCooldown ? " وبدون تبريد" : ""} لـ <code>${esc(d0.uid)}</code>` + (d0.expiresAt ? `
+تنتهي ${new Date(d0.expiresAt).toLocaleDateString("en-GB")}` : ""), kb([[{ text: "المنح", callback_data: "wg:l" }]]));
+    }
+    if (d.startsWith("wg:delx:")) {
+      const uid = d.slice(8);
+      await fsDelete(env, "pkw_wheel_grants/" + uid);
+      await audit(env, fromId, "إلغاء منح محاولات", uid);
+      return grantsScreen(env, chatId, messageId);
+    }
+    if (d.startsWith("wg:del:")) {
+      const uid = d.slice(7);
+      return edit(env, chatId, messageId, `إلغاء منح <code>${esc(uid)}</code>؟`, kb([[{ text: "🗑️ أيوه", callback_data: "wg:delx:" + uid }, { text: "رجوع", callback_data: "wg:g:" + uid }]]));
+    }
+    if (d.startsWith("wg:g:")) return grantDetail(env, chatId, messageId, d.slice(5));
+
+    /* الطلبات */
+    if (d.startsWith("o:l:")) { const [, , status, page] = d.split(":"); return ordersScreen(env, chatId, messageId, status || "", page); }
+    if (d === "o:q") { await flowSet(env, chatId, { kind: "order_search" }); return ask(env, chatId, "اكتب رقم الطلب أو رقم الموبايل أو اسم العميل:", "PKW-XXXX"); }
+    if (d.startsWith("os:")) { const [, code, status] = d.split(":"); return setOrderStatus(env, fromId, chatId, messageId, code, status); }
+    if (d.startsWith("ocy:")) return setOrderStatus(env, fromId, chatId, messageId, d.slice(4), "cancelled");
+    if (d.startsWith("oc:")) {
+      const code = d.slice(3);
+      return edit(env, chatId, messageId, `إلغاء الطلب <b>${esc(code)}</b>؟`, kb([[{ text: "❌ أيوه الغيه", callback_data: "ocy:" + code }, { text: "رجوع", callback_data: "o:" + code }]]));
+    }
+    if (d.startsWith("o:")) return orderDetail(env, chatId, messageId, d.slice(2));
+
+    /* المنتجات */
+    if (d.startsWith("p:l:")) { const [, , filter, page] = d.split(":"); return productsScreen(env, chatId, messageId, filter || "all", page); }
+    if (d === "pa:s") return photoFlowStart(env, chatId);
+    if (d === "pa:no") { await flowClear(env, chatId); return productsScreen(env, chatId, messageId, "all", 0); }
+    if (d === "pa:ok") {
+      const f = await flowTake(env, chatId, "product_new");
+      if (!f || f.step !== "confirm") return send(env, chatId, "الخطوة انتهت — ابدأ من الأول.");
+      return createProduct(env, fromId, chatId, messageId, f.data);
+    }
+    if (d.startsWith("pac:")) {
+      const catId = d.slice(4);
+      const f = await flowTake(env, chatId, "product_new");
+      if (!f || f.step !== "cat") return send(env, chatId, "الخطوة انتهت — ابدأ من الأول.");
+      const cat = await fsGet(env, "pkw_categories/" + catId);
+      if (!cat) return send(env, chatId, "التصنيف مش موجود.");
+      await flowSet(env, chatId, { kind: "product_new", step: "sizes", data: { ...f.data, cat: catId } });
+      return ask(env, chatId, "المقاسات مفصولة بفاصلة (مثال: 1,2,3,4) أو «-» لو مفيش:", "1,2,3,4");
+    }
+    if (d.startsWith("px:")) {
+      const idx = Number(d.slice(3));
+      const p = (await allProducts(env))[idx];
+      if (!p) return send(env, chatId, "المنتج مش موجود.");
+      return productDetail(env, chatId, messageId, p.id);
+    }
+    if (d.startsWith("pf:")) { const [, field, id] = d.split(":"); return productPrompt(env, chatId, field, id); }
+    if (d.startsWith("pc:")) {
+      const id = d.slice(3);
+      const cats = await fsQuery(env, "pkw_categories", { limit: 40 });
+      const rows = cats.slice(0, 10).map((c) => [{ text: clip(c.name_ar || c.id, 40), callback_data: `pcat:${id}:${c.id}` }]);
+      rows.push([back("p:" + id)]);
+      return edit(env, chatId, messageId, "اختار القسم الجديد:", kb(rows));
+    }
+    if (d.startsWith("pcat:")) {
+      const [, id, catId] = d.split(":");
+      const cat = await fsGet(env, "pkw_categories/" + catId);
+      if (!cat) return send(env, chatId, "التصنيف مش موجود.");
+      await fsPatch(env, "pkw_products/" + id, { cat: catId });
+      await audit(env, fromId, "تغيير قسم منتج", `${id} → ${cat.name_ar || catId}`);
+      return productDetail(env, chatId, messageId, id);
+    }
+    if (d.startsWith("ph:")) {
+      const id = d.slice(3);
+      const p = await fsGet(env, "pkw_products/" + id);
+      if (!p) return send(env, chatId, "المنتج مش موجود.");
+      await fsPatch(env, "pkw_products/" + id, { hidden: !p.hidden });
+      await audit(env, fromId, p.hidden ? "إظهار منتج" : "إخفاء منتج", p.name_ar || id);
+      return productDetail(env, chatId, messageId, id);
+    }
+    if (d.startsWith("pdx:")) {
+      const id = d.slice(4);
+      const orders = await fsQuery(env, "pkw_orders", { limit: 300, orderBy: "createdAt", dir: "DESCENDING" });
+      const used = orders.some((o) => (o.items || []).some((i) => i.id === id));
+      if (used) { await answer(env, null, "المنتج في طلبات"); return edit(env, chatId, messageId, "مش هينفع أمسح المنتج — هو موجود في طلبات قديمة.\nاستخدم «إخفاء» بدل الحذف.", kb([[back("p:" + id)]])); }
+      const p = await fsGet(env, "pkw_products/" + id);
+      await fsDelete(env, "pkw_products/" + id);
+      await audit(env, fromId, "حذف منتج", (p && p.name_ar) || id);
+      return productsScreen(env, chatId, messageId, "all", 0);
+    }
+    if (d.startsWith("pd:")) {
+      const id = d.slice(3);
+      const p = await fsGet(env, "pkw_products/" + id);
+      return edit(env, chatId, messageId, `حذف <b>${esc((p && p.name_ar) || id)}</b> نهائي؟`, kb([[{ text: "🗑️ أيوه امسح", callback_data: "pdx:" + id }, { text: "رجوع", callback_data: "p:" + id }]]));
+    }
+    if (d.startsWith("p:")) return productDetail(env, chatId, messageId, d.slice(2));
+
+    /* التصنيفات */
+    if (d === "cat:l") return catsScreen(env, chatId, messageId);
+    if (d === "cat:n") { await flowSet(env, chatId, { kind: "cat_new" }); return ask(env, chatId, "اسم التصنيف الجديد:", "بناطيل"); }
+    if (d.startsWith("crn:")) { const id = d.slice(4); await flowSet(env, chatId, { kind: "cat_rename", id }); return ask(env, chatId, "الاسم الجديد للتصنيف:", "بناطيل"); }
+    if (d.startsWith("cdelx:")) return catDelete(env, fromId, chatId, messageId, d.slice(6));
+    if (d.startsWith("cdel:")) {
+      const id = d.slice(5);
+      const c = await fsGet(env, "pkw_categories/" + id);
+      return edit(env, chatId, messageId, `حذف تصنيف <b>${esc((c && c.name_ar) || id)}</b>؟`, kb([[{ text: "🗑️ امسح", callback_data: "cdelx:" + id }, { text: "رجوع", callback_data: "cat:" + id }]]));
+    }
+    if (d.startsWith("cat:")) return catDetail(env, chatId, messageId, d.slice(4));
+
+    /* العملاء */
+    if (d.startsWith("cu:l:")) return customersScreen(env, chatId, messageId, d.slice(5));
+    if (d.startsWith("cuo:")) return customerOrders(env, chatId, messageId, d.slice(4));
+    if (d.startsWith("cu:")) return customerDetail(env, chatId, messageId, d.slice(3));
+
+    /* التقييمات */
+    if (d === "rv:l") return reviewsScreen(env, chatId, messageId);
+    if (d.startsWith("rvdx:")) return reviewDelete(env, fromId, chatId, messageId, d.slice(5));
+    if (d.startsWith("rvd:")) {
+      const id = d.slice(4);
+      return edit(env, chatId, messageId, "حذف التقييم نهائي؟", kb([[{ text: "🗑️ امسح", callback_data: "rvdx:" + id }, { text: "رجوع", callback_data: "rv:" + id }]]));
+    }
+    if (d.startsWith("rv:")) return reviewDetail(env, chatId, messageId, d.slice(3));
+
+    /* الكوبونات */
+    if (d === "c:l") return couponsScreen(env, chatId, messageId);
+    if (d === "c:new") { await flowSet(env, chatId, { kind: "coupon_new", step: "code", data: {} }); return ask(env, chatId, "كود الكوبون (حروف وأرقام إنجليزي):", "PANDA10"); }
+    if (d.startsWith("c:t:")) {
+      const type = d.slice(4) === "fixed" ? "fixed" : "percent";
+      const f = await flowTake(env, chatId, "coupon_new");
+      if (!f || !f.data || !f.data.code) return send(env, chatId, "الخطوة انتهت — ابدأ من الأول.");
+      await flowSet(env, chatId, { kind: "coupon_new", step: "value", data: { code: f.data.code, type } });
+      return ask(env, chatId, type === "percent" ? "نسبة الخصم % (1-100):" : "مبلغ الخصم بالجنيه:", type === "percent" ? "10" : "50");
+    }
+    if (d === "c:ok") {
+      const f = await flowTake(env, chatId, "coupon_new");
+      if (!f || f.step !== "confirm") return send(env, chatId, "الخطوة انتهت — ابدأ من الأول.");
+      const { code, type, value } = f.data;
+      await fsCreate(env, "pkw_coupons/" + code, { code, type, value: Number(value), minOrder: 0, active: true, startsAt: null, endsAt: null, createdAt: Date.now() });
+      await audit(env, fromId, "إضافة كوبون", `${code} ${type === "percent" ? value + "%" : value + "ج"}`);
+      await flowClear(env, chatId);
+      return couponsScreen(env, chatId, messageId);
+    }
+    if (d === "c:no") { await flowClear(env, chatId); return couponsScreen(env, chatId, messageId); }
+    if (d.startsWith("c:tg:")) {
+      const code = d.slice(5);
+      const c = await fsGet(env, "pkw_coupons/" + code);
+      if (!c) return send(env, chatId, "الكوبون مش موجود.");
+      await fsPatch(env, "pkw_coupons/" + code, { active: c.active === false });
+      await audit(env, fromId, c.active === false ? "تشغيل كوبون" : "إيقاف كوبون", code);
+      return couponDetail(env, chatId, messageId, code);
+    }
+    if (d.startsWith("c:delx:")) {
+      const code = d.slice(7);
+      await fsDelete(env, "pkw_coupons/" + code);
+      await audit(env, fromId, "حذف كوبون", code);
+      return couponsScreen(env, chatId, messageId);
+    }
+    if (d.startsWith("c:del:")) {
+      const code = d.slice(6);
+      return edit(env, chatId, messageId, `حذف الكوبون <b>${esc(code)}</b>؟`, kb([[{ text: "🗑️ امسح", callback_data: "c:delx:" + code }, { text: "رجوع", callback_data: "c:" + code }]]));
+    }
+    if (d.startsWith("c:")) return couponDetail(env, chatId, messageId, d.slice(2));
+
+    /* العجلة */
+    if (d === "w:h") return wheelScreen(env, chatId, messageId);
+    if (d === "w:on" || d === "w:hide") {
+      const cfg = (await fsGet(env, "pkw_wheel_config/main")) || {};
+      const patch = d === "w:on" ? { enabled: cfg.enabled !== true } : { hidden: cfg.hidden === false };
+      await fsPatch(env, "pkw_wheel_config/main", { ...patch, updatedAt: Date.now(), updatedBy: "bot:" + fromId });
+      await audit(env, fromId, d === "w:on" ? (patch.enabled ? "تشغيل العجلة" : "إيقاف العجلة") : (patch.hidden ? "إخفاء العجلة" : "إظهار العجلة"), "pkw_wheel_config/main");
+      return wheelScreen(env, chatId, messageId);
+    }
+    if (d === "w:new") { await flowSet(env, chatId, { kind: "wheel_prize", step: "label", data: {} }); return ask(env, chatId, "اسم الجائزة:", "خصم ١٠٪"); }
+    if (d.startsWith("w:ptype:")) {
+      const type = d.slice(8);
+      const f = await flowTake(env, chatId, "wheel_prize");
+      if (!f || f.step !== "type") return send(env, chatId, "الخطوة انتهت — ابدأ من الأول.");
+      if (type === "discount") { await flowSet(env, chatId, { kind: "wheel_prize", step: "percent", data: { ...f.data, type } }); return ask(env, chatId, "نسبة الخصم % (1-100):", "10"); }
+      await flowSet(env, chatId, { kind: "wheel_prize", step: "weight", data: { ...f.data, type } });
+      return ask(env, chatId, "الوزن (مثال 10):", "10");
+    }
+    if (d === "w:win") return wheelWindow(env, chatId, messageId);
+    if (d === "w:wont") {
+      const cfg = (await fsGet(env, "pkw_wheel_config/main")) || {};
+      const win = { ...(cfg.window || {}), on: !((cfg.window || {}).on === true) };
+      await fsPatch(env, "pkw_wheel_config/main", { window: win, updatedAt: Date.now(), updatedBy: "bot:" + fromId });
+      await audit(env, fromId, win.on ? "تحديد وقت للعجلة" : "العجلة على طول", "pkw_wheel_config/main");
+      return wheelWindow(env, chatId, messageId);
+    }
+    if (d === "w:wfrom" || d === "w:wto") { await flowSet(env, chatId, { kind: "wheel_time", step: d === "w:wfrom" ? "from" : "to" }); return ask(env, chatId, "اكتب الوقت بصيغة 18:30:", "18:30"); }
+    if (d.startsWith("w:pt:")) {
+      const id = d.slice(5);
+      const p = await fsGet(env, "pkw_wheel_prizes/" + id);
+      if (!p) return send(env, chatId, "الجائزة مش موجودة.");
+      await fsPatch(env, "pkw_wheel_prizes/" + id, { active: p.active === false });
+      await audit(env, fromId, p.active === false ? "تفعيل جائزة" : "إيقاف جائزة", p.label_ar || id);
+      return wheelPrize(env, chatId, messageId, id);
+    }
+    if (d.startsWith("w:pp:")) { const id = d.slice(5); await flowSet(env, chatId, { kind: "prize_field", field: "percent", id }); return ask(env, chatId, "نسبة الخصم % (1-100):", "10"); }
+    if (d.startsWith("w:pw:")) { const id = d.slice(5); await flowSet(env, chatId, { kind: "prize_field", field: "weight", id }); return ask(env, chatId, "الوزن (1-1000):", "10"); }
+    if (d.startsWith("w:pdx:")) {
+      const id = d.slice(6);
+      await fsDelete(env, "pkw_wheel_prizes/" + id);
+      await audit(env, fromId, "حذف جائزة", id);
+      return wheelScreen(env, chatId, messageId);
+    }
+    if (d.startsWith("w:pd:")) {
+      const id = d.slice(5);
+      return edit(env, chatId, messageId, "حذف الجائزة نهائي؟", kb([[{ text: "🗑️ امسح", callback_data: "w:pdx:" + id }, { text: "رجوع", callback_data: "w:p:" + id }]]));
+    }
+    if (d.startsWith("w:p:")) return wheelPrize(env, chatId, messageId, d.slice(4));
+
+    /* الإعدادات */
+    if (d === "s:h") return settingsScreen(env, chatId, messageId);
+    if (d.startsWith("s:e:")) {
+      const field = d.slice(4);
+      if (!SETTINGS[field]) return;
+      await flowSet(env, chatId, { kind: "setting", field });
+      return ask(env, chatId, `<b>${esc(SETTINGS[field].label)}</b>:`, SETTINGS[field].ph);
+    }
+    if (d === "s:news") {
+      const s = (await fsGet(env, "pkw_public/config")) || {};
+      const on = s.newsOn === false;
+      await fsPatch(env, "pkw_public/config", { newsOn: on });
+      await audit(env, fromId, on ? "تشغيل شريط الأخبار" : "إيقاف شريط الأخبار", "pkw_public/config");
+      return settingsScreen(env, chatId, messageId);
+    }
+    if (d === "s:maint") {
+      const s = (await fsGet(env, "pkw_public/config")) || {};
+      const on = s.maintenance !== true;
+      await fsPatch(env, "pkw_public/config", { maintenance: on });
+      await audit(env, fromId, on ? "تشغيل وضع الصيانة" : "إعادة فتح المتجر", "pkw_public/config");
+      return settingsScreen(env, chatId, messageId);
+    }
   } catch (e) {
     console.log("callback_fail", e.message);
-    await answer(env, cq.id, "حصل خطأ، جرب تاني");
+    try { await answer(env, cq.id, "حصل خطأ، جرب تاني"); } catch (x) {}
   }
 }
 
-/* ---------- إشعار طلب جديد ---------- */
+/* ============================ إشعار طلب جديد ============================ */
 async function notifyOrder(env, chatId, o) {
   const c = o.customer || {};
-  const items = (o.items || [])
-    .map((i) => `• ${esc(i.name || "")}${i.size ? " (" + esc(i.size) + ")" : ""} × ${Number(i.qty || 1)}`)
-    .join("\n");
-  const text =
-    `🛒 <b>طلب جديد</b> ${esc(o.id)}\n` +
-    `${esc(c.name || "")} — ${esc(c.phone || "")}\n` +
-    `${esc(c.gov || "")}${c.address ? "\n" + esc(c.address) : ""}\n\n` +
-    `${items}\n\n` +
-    `<b>الإجمالي: ${money(o.total)}</b> · ${o.payment === "wallet" ? "محفظة" : "عند الاستلام"}`;
-  const rows = [
-    [{ text: "👨‍🍳 قيد التجهيز", callback_data: `os:${o.id}:preparing` }, { text: "🚚 تم الشحن", callback_data: `os:${o.id}:shipped` }],
+  const items = (o.items || []).map((i) => `• ${esc(i.name || "")}${i.size ? " (" + esc(i.size) + ")" : ""} × ${Number(i.qty || 1)}`).join("\n");
+  const text = `🛒 <b>طلب جديد</b> ${esc(o.id)}\n${esc(c.name || "")} — ${esc(c.phone || "")}\n${esc(c.gov || "")}${c.address ? "\n" + esc(c.address) : ""}\n\n${items}\n\n<b>الإجمالي: ${money(o.total)}</b> · ${o.payment === "wallet" ? "محفظة" : "عند الاستلام"}`;
+  return send(env, chatId, text, kb([
+    [{ text: "👨‍🍳 تجهيز", callback_data: `os:${o.id}:preparing` }, { text: "🚚 شحن", callback_data: `os:${o.id}:shipped` }],
     [{ text: "فتح الطلب", callback_data: "o:" + o.id }],
-  ];
-  return send(env, chatId, text, kb(rows));
+  ]));
 }
 
-/* ---------- المهمة الدورية: webhook + طلبات جديدة ---------- */
+/* ============================ المهمة الدورية ============================ */
 async function tick(env) {
   if (!env.BOT_TOKEN) return;
   const st = await getState(env);
-
-  // ضبط الويب هوك مرة كل ساعة (أو أول مرة) — البوت بيظبط نفسه
   if (env.WORKER_URL && env.WEBHOOK_SECRET && (!st.webhookAt || Date.now() - Number(st.webhookAt) > 3600 * 1000)) {
-    const r = await tg(env, "setWebhook", {
-      url: env.WORKER_URL,
-      secret_token: env.WEBHOOK_SECRET,
-      allowed_updates: ["message", "callback_query"],
-    });
+    const r = await tg(env, "setWebhook", { url: env.WORKER_URL, secret_token: env.WEBHOOK_SECRET, allowed_updates: ["message", "callback_query"] });
     if (r.ok) await patchState(env, { webhookAt: Date.now() });
   }
-
   const owner = await ownerId(env, st);
   if (!owner) return;
-
   const since = Number(st.lastOrderTs || 0);
-  if (!since) {
-    await patchState(env, { lastOrderTs: Date.now() });
-    return;
-  }
+  if (!since) { await patchState(env, { lastOrderTs: Date.now() }); return; }
   let orders = [];
   try {
     orders = await fsQuery(env, "pkw_orders", {
-      limit: 20,
-      orderBy: "createdAt",
-      dir: "ASCENDING",
+      limit: 20, orderBy: "createdAt", dir: "ASCENDING",
       where: { fieldFilter: { field: { fieldPath: "createdAt" }, op: "GREATER_THAN", value: { integerValue: String(since) } } },
     });
-  } catch (e) {
-    console.log("orders_poll_fail", e.message);
-    return;
-  }
+  } catch (e) { console.log("orders_poll_fail", e.message); return; }
   let maxTs = since;
   for (const o of orders) {
     maxTs = Math.max(maxTs, Number(o.createdAt) || 0);
@@ -697,9 +1325,8 @@ async function tick(env) {
   if (maxTs > since) await patchState(env, { lastOrderTs: maxTs });
 }
 
-/* ---------- HTTP ---------- */
-const jsonRes = (o, status = 200) =>
-  new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+/* ============================ HTTP ============================ */
+const jsonRes = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 
 export default {
   async fetch(req, env, ctx) {
@@ -715,17 +1342,10 @@ export default {
     let update;
     try { update = await req.json(); } catch (e) { return new Response("bad json", { status: 400 }); }
     try {
-      if (update.message && update.message.from) {
-        await onMessage(env, update.message, update.message.from.id);
-      } else if (update.callback_query && update.callback_query.from) {
-        await onCallback(env, update.callback_query, update.callback_query.from.id);
-      }
-    } catch (e) {
-      console.log("update_fail", e && e.message);
-    }
+      if (update.message && update.message.from) await onMessage(env, update.message, update.message.from.id);
+      else if (update.callback_query && update.callback_query.from) await onCallback(env, update.callback_query, update.callback_query.from.id);
+    } catch (e) { console.log("update_fail", e && e.message); }
     return jsonRes({ ok: true });
   },
-  async scheduled(event, env, ctx) {
-    ctx.waitUntil(tick(env));
-  },
+  async scheduled(event, env, ctx) { ctx.waitUntil(tick(env)); },
 };

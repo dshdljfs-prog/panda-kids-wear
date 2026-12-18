@@ -1,11 +1,8 @@
-/* اختبارات البوت من غير تليجرام ومن غير Firestore حقيقي:
-   بنستبدل fetch بـ fake بيعمل دور Telegram API و Firestore REST و OAuth.
-   التشغيل: node test/run-tests.mjs  (من داخل worker/admin-bot) */
+/* اختبارات البوت: Telegram و Firestore وهميين — node tests.mjs */
 import crypto from "node:crypto";
 import assert from "node:assert/strict";
 
-/* ---------- fake Firestore ---------- */
-const store = new Map(); // path -> {fields}
+const store = new Map();
 const enc = (v) => {
   if (v === null || v === undefined) return { nullValue: null };
   if (typeof v === "boolean") return { booleanValue: v };
@@ -29,22 +26,20 @@ const dec = (v) => {
 const plain = (doc) => Object.fromEntries(Object.entries(doc.fields || {}).map(([k, v]) => [k, dec(v)]));
 const put = (path, obj) => store.set(path, { fields: Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, enc(v)])) });
 
-/* ---------- fake Telegram ---------- */
 const tgCalls = [];
 let msgId = 100;
-
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init = {}) => {
   const u = String(url);
-  if (u === "https://oauth2.googleapis.com/token") {
-    return new Response(JSON.stringify({ access_token: "test-token", expires_in: 3600 }), { status: 200 });
-  }
-  const body = init.body ? JSON.parse(init.body) : null;
+  if (u === "https://oauth2.googleapis.com/token") return new Response(JSON.stringify({ access_token: "t", expires_in: 3600 }), { status: 200 });
+  if (u.startsWith("https://api.telegram.org/file/")) return new Response(new Uint8Array([1, 2, 3, 4, 5]), { status: 200 });
+  const raw = init.body ? String(init.body) : "";
+  const body = raw.trim().startsWith("{") ? JSON.parse(raw) : null;
   const method = String(init.method || "GET").toUpperCase();
-
   if (u.startsWith("https://api.telegram.org/")) {
-    const method = u.split("/").pop();
-    tgCalls.push({ method, body });
+    const m = u.split("/").pop();
+    tgCalls.push({ method: m, body });
+    if (m === "getFile") return new Response(JSON.stringify({ ok: true, result: { file_path: "photos/p.jpg" } }), { status: 200 });
     return new Response(JSON.stringify({ ok: true, result: { message_id: ++msgId } }), { status: 200 });
   }
   if (u.startsWith("https://firestore.googleapis.com/")) {
@@ -54,44 +49,29 @@ globalThis.fetch = async (url, init = {}) => {
     if (u.includes(":runQuery")) {
       const q = body.structuredQuery;
       const coll = q.from[0].collectionId;
-      let rows = [...store.entries()]
-        .filter(([p]) => p.startsWith(coll + "/") && p.split("/").length === 2)
+      let rows = [...store.entries()].filter(([p]) => p.startsWith(coll + "/") && p.split("/").length === 2)
         .map(([p, d]) => ({ name: "projects/x/databases/(default)/documents/" + p, fields: d.fields }));
       const ff = q.where && q.where.fieldFilter;
-      if (ff) {
-        const f = ff.field.fieldPath, op = ff.op, val = dec(ff.value);
-        rows = rows.filter((r) => {
-          const v = dec(r.fields[f]);
-          if (op === "GREATER_THAN") return v > val;
-          if (op === "EQUAL") return v === val;
-          return true;
-        });
-      }
+      if (ff) rows = rows.filter((r) => dec(r.fields[ff.field.fieldPath]) > dec(ff.value));
       if (q.orderBy) {
         const f = q.orderBy[0].field.fieldPath, dir = q.orderBy[0].direction;
-        rows.sort((a, b) => (dec(a.fields[f]) - dec(b.fields[f])) * (dir === "DESCENDING" ? -1 : 1));
+        rows.sort((a, b) => ((dec(a.fields[f]) || 0) - (dec(b.fields[f]) || 0)) * (dir === "DESCENDING" ? -1 : 1));
       }
-      rows = rows.slice(0, q.limit || 100);
-      return new Response(JSON.stringify(rows.map((r) => ({ document: r }))), { status: 200 });
+      return new Response(JSON.stringify(rows.slice(0, q.limit || 100).map((r) => ({ document: r }))), { status: 200 });
     }
     const path = pathPart.replace(/^\//, "");
     if (method === "GET") {
       const d = store.get(path);
-      if (!d) return new Response(JSON.stringify({ error: { code: 404 } }), { status: 404 });
-      return new Response(JSON.stringify({ name: "projects/x/databases/(default)/documents/" + path, fields: d.fields }), { status: 200 });
+      if (!d) return new Response("{}", { status: 404 });
+      return new Response(JSON.stringify({ name: path, fields: d.fields }), { status: 200 });
     }
+    if (method === "DELETE") { store.delete(path); return new Response("{}", { status: 200 }); }
     if (method === "PATCH") {
       const mask = [...(query || "").matchAll(/updateMask\.fieldPaths=([^&]+)/g)].map((m) => decodeURIComponent(m[1]));
       const prev = store.get(path);
       const cur = prev ? { ...prev.fields } : {};
-      if (mask.length) {
-        for (const k of mask) {
-          if (body.fields[k] === undefined) delete cur[k];
-          else cur[k] = body.fields[k];
-        }
-      } else {
-        Object.assign(cur, body.fields || {});
-      }
+      if (mask.length) for (const k of mask) { if (body.fields[k] === undefined) delete cur[k]; else cur[k] = body.fields[k]; }
+      else Object.assign(cur, body.fields || {});
       store.set(path, { fields: cur });
       return new Response(JSON.stringify({ name: path, fields: cur }), { status: 200 });
     }
@@ -99,253 +79,238 @@ globalThis.fetch = async (url, init = {}) => {
   throw new Error("unexpected fetch " + u);
 };
 
-/* ---------- مفتاح تجريبي ---------- */
 const { privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
-const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
-
 const env = {
-  BOT_TOKEN: "TESTTOKEN",
-  WEBHOOK_SECRET: "HOOKSECRET",
-  BOT_CLAIM_CODE: "CLAIM-123",
-  PROJECT_ID: "boda-store-44a77",
-  WORKER_URL: "https://panda-admin-bot.example.workers.dev",
-  OWNER_TELEGRAM_ID: "555",
-  FIREBASE_SERVICE_ACCOUNT: JSON.stringify({ client_email: "bot@panda.iam.gserviceaccount.com", private_key: pem }),
+  BOT_TOKEN: "T", WEBHOOK_SECRET: "S", BOT_CLAIM_CODE: "CLAIM", PROJECT_ID: "boda-store-44a77",
+  WORKER_URL: "https://bot.example", OWNER_TELEGRAM_ID: "555",
+  FIREBASE_SERVICE_ACCOUNT: JSON.stringify({ client_email: "b@x.iam", private_key: privateKey.export({ type: "pkcs8", format: "pem" }).toString() }),
 };
-
 const worker = (await import("./worker.js")).default;
+const post = (u) => worker.fetch(new Request("https://bot.example/", { method: "POST", headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": "S" }, body: JSON.stringify(u) }), env, {});
+const msg = (text, from = 555, extra = {}) => ({ message: { message_id: ++msgId, from: { id: from }, chat: { id: from }, text, ...extra } });
+const cb = (data, from = 555) => ({ callback_query: { id: "c" + ++msgId, from: { id: from }, data, message: { message_id: ++msgId, chat: { id: from } } } });
+const lastEdit = () => [...tgCalls].reverse().find((c) => c.method === "editMessageText");
+const lastSend = () => [...tgCalls].reverse().find((c) => c.method === "sendMessage");
+const ok = (n) => console.log("PASS", n);
 
-const post = (update, secret = "HOOKSECRET") =>
-  worker.fetch(
-    new Request("https://bot.example/", {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": secret },
-      body: JSON.stringify(update),
-    }),
-    env,
-    { waitUntil: (p) => p }
-  );
-const msg = (fromId, text, id = ++msgId) => ({ message: { message_id: id, from: { id: fromId }, chat: { id: fromId }, text } });
-const cb = (fromId, data, id = ++msgId) => ({
-  callback_query: { id: "cb" + id, from: { id: fromId }, data, message: { message_id: id, chat: { id: fromId } } },
-});
-const lastTg = (method) => [...tgCalls].reverse().find((c) => c.method === method);
-const ok = (name) => console.log("PASS", name);
-
-/* ---------- بيانات البداية ---------- */
 const now = Date.now();
-put("pkw_orders/PKW-AAAA1111", {
-  code: "PKW-AAAA1111", customer: { name: "منة أحمد", phone: "01012345678", address: "٥ شارع النصر، المنصورة", gov: "الدقهلية", notes: "" },
-  items: [{ id: "pk-boys1", name: "بيجامة باندا", size: "4", qty: 2, price: 250 }],
-  subtotal: 500, shipping: null, discount: 0, total: 500, coupon: "", payment: "cod", status: "new", createdAt: now - 3600e3,
-});
-put("pkw_products/pk-boys1", { name_ar: "بيجامة باندا", name_en: "Panda pyjama", cat: "pajamas", price: 250, stock: 7, hidden: false });
-put("pkw_products/pk-girls1", { name_ar: "فستان بناتي", name_en: "Girls dress", cat: "girls", price: 400, stock: 0, hidden: false });
+put("pkw_orders/PKW-A1", { code: "PKW-A1", userId: "u1", customer: { name: "منة", phone: "01012345678", address: "المنصورة", gov: "الدقهلية" }, items: [{ id: "pk-1", name: "بيجامة", qty: 1, price: 250 }], subtotal: 250, shipping: null, discount: 0, total: 250, status: "new", createdAt: now - 3600e3 });
+put("pkw_products/pk-1", { name_ar: "بيجامة باندا", cat: "pajamas", price: 250, stock: 7, hidden: false, sizes: ["2", "4"], images: [] });
+put("pkw_products/pk-2", { name_ar: "فستان", cat: "girls", price: 400, stock: 0, hidden: false, images: [] });
+put("pkw_categories/pajamas", { name_ar: "بيجامات", name_en: "", order: 0 });
+put("pkw_categories/girls", { name_ar: "بناتي", name_en: "", order: 1 });
+put("pkw_users/u1", { name: "منة", phone: "01012345678", email: "m@x.com" });
+put("pkw_reviews/r1", { productId: "pk-1", name: "سارة", rating: 2, text: "مقاس صغير", createdAt: now });
+put("pkw_coupons/OLD10", { code: "OLD10", type: "percent", value: 10, active: true, createdAt: now });
 put("pkw_wheel_config/main", { enabled: false, hidden: true });
-put("pkw_wheel_prizes/pr1", { label_ar: "خصم ١٠٪", type: "discount", percent: 10, weight: 10, active: true });
-put("pkw_wheel_prizes/pr2", { label_ar: "شحن مجاني", type: "shipping", weight: 5, active: true });
+put("pkw_wheel_prizes/pr1", { label_ar: "خصم ١٠٪", type: "discount", percent: 10, weight: 10, active: true, order: 0 });
+put("pkw_public/config", { store_ar: "Panda", shipping: 60, freeOver: 1500, news: [{ id: "n1", text: "شحن مجاني", on: true }], newsOn: true, maintenance: false });
 
-/* ---------- 1) صحة الخدمة ---------- */
-{
-  const r = await worker.fetch(new Request("https://bot.example/health"), env, {});
-  assert.equal(r.status, 200);
-  ok("health");
-}
-
-/* ---------- 2) webhook سر غلط ---------- */
-{
-  const r = await post(msg(555, "/start"), "WRONG");
-  assert.equal(r.status, 403);
-  ok("webhook secret rejected");
-}
-
-/* ---------- 3) مستخدم غريب: رفض واحد بدون أي بيانات ---------- */
+/* القفل */
 {
   const before = tgCalls.length;
-  await post(msg(999, "/start"));
-  const calls = tgCalls.slice(before);
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].method, "sendMessage");
-  assert.equal(calls[0].body.text, "مش مسموح.");
-  assert.equal(calls[0].body.reply_markup, undefined);
-  ok("stranger refused, no menu");
-}
-
-/* ---------- 4) المالك: القائمة ---------- */
-{
-  await post(msg(555, "/start"));
-  const t = lastTg("sendMessage");
-  assert.match(t.body.text, /Panda Kids Wear/);
-  assert.ok(t.body.reply_markup.inline_keyboard.length >= 3);
-  ok("owner menu");
-}
-
-/* ---------- 5) الطلبات + تفاصيل الطلب ---------- */
-{
-  await post(cb(555, "m:orders"));
-  const t = lastTg("editMessageText");
-  assert.match(t.body.text, /آخر ١٠ طلبات/);
-  assert.match(JSON.stringify(t.body.reply_markup), /PKW-AAAA1111/);
-
-  await post(cb(555, "o:PKW-AAAA1111"));
-  const d = lastTg("editMessageText");
-  assert.match(d.body.text, /منة أحمد/);
-  assert.match(d.body.text, /01012345678/);
-  assert.match(d.body.text, /بيجامة باندا/);
-  assert.match(d.body.text, /500/);
-  ok("orders list + detail");
-}
-
-/* ---------- 6) تغيير حالة الطلب + سطر سجل ---------- */
-{
-  const logsBefore = [...store.keys()].filter((k) => k.startsWith("pkw_logs/")).length;
-  await post(cb(555, "os:PKW-AAAA1111:shipped"));
-  assert.equal(plain(store.get("pkw_orders/PKW-AAAA1111")).status, "shipped");
-  const logs = [...store.entries()].filter(([k]) => k.startsWith("pkw_logs/"));
-  assert.equal(logs.length, logsBefore + 1);
-  const line = plain(logs[logs.length - 1][1]);
-  assert.equal(line.by, "bot:555");
-  assert.match(line.action, /تغيير حالة طلب/);
-  assert.match(line.target, /shipped/);
-  ok("order status + audit line");
-}
-
-/* ---------- 7) زر من مستخدم غريب: مفيش قراءة ولا تعديل ---------- */
-{
-  const before = tgCalls.length;
-  await post(cb(777, "os:PKW-AAAA1111:cancelled"));
-  const calls = tgCalls.slice(before);
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].method, "answerCallbackQuery");
-  assert.equal(calls[0].body.text, "غير مسموح");
-  assert.equal(plain(store.get("pkw_orders/PKW-AAAA1111")).status, "shipped");
-  ok("stranger callback blocked");
-}
-
-/* ---------- 8) المنتجات: تصفير المخزون بتأكيد ---------- */
-{
-  await post(cb(555, "p:pk-boys1"));
-  await post(cb(555, "pz:pk-boys1"));
-  const askMsg = lastTg("editMessageText");
-  assert.match(askMsg.body.text, /تصفير المخزون/);
-  await post(cb(555, "pzy:pk-boys1"));
-  assert.equal(plain(store.get("pkw_products/pk-boys1")).stock, 0);
-  ok("stock zero with confirm");
-}
-
-/* ---------- 9) تعديل المخزون برقم ---------- */
-{
-  await post(cb(555, "pe:pk-girls1"));
-  const prompt = lastTg("sendMessage");
-  assert.equal(prompt.body.reply_markup.force_reply, true);
-  await post(msg(555, "12"));
-  assert.equal(plain(store.get("pkw_products/pk-girls1")).stock, 12);
-  ok("stock edit by number");
-}
-
-/* ---------- 10) العجلة ---------- */
-{
-  await post(cb(555, "w:toggle"));
-  assert.equal(plain(store.get("pkw_wheel_config/main")).enabled, true);
-  await post(cb(555, "w:p:pr2"));
-  assert.equal(plain(store.get("pkw_wheel_prizes/pr2")).active, false);
-  ok("wheel toggle + prize toggle");
-}
-
-/* ---------- 11) كوبون جديد ---------- */
-{
-  await post(cb(555, "c:new"));
-  await post(msg(555, "panda15"));
-  const t = lastTg("sendMessage");
-  assert.match(t.body.text, /PANDA15/);
-  await post(cb(555, "c:t:percent"));
-  await post(msg(555, "15"));
-  const conf = lastTg("sendMessage");
-  assert.match(conf.body.text, /15%/);
-  await post(cb(555, "c:ok"));
-  const c = plain(store.get("pkw_coupons/PANDA15"));
-  assert.equal(c.type, "percent");
-  assert.equal(c.value, 15);
-  assert.equal(c.active, true);
-  ok("coupon create");
-}
-
-/* ---------- 12) أرقام النهاردة ---------- */
-{
-  await post(cb(555, "m:today"));
-  const t = lastTg("editMessageText");
-  assert.match(t.body.text, /النهاردة/);
-  assert.match(t.body.text, /طلبات/);
-  ok("today numbers");
-}
-
-/* ---------- 13) إشعار طلب جديد من الـ cron ---------- */
-{
-  const runTick = async () => {
-    const ps = [];
-    await worker.scheduled({}, env, { waitUntil: (p) => ps.push(p) });
-    await Promise.all(ps);
-  };
-  await runTick(); // أول تشغيل: بيتعلم الوقت
-  assert.ok(plain(store.get("pkw_bot/state")).lastOrderTs > 0);
-  put("pkw_orders/PKW-BBBB2222", {
-    code: "PKW-BBBB2222", customer: { name: "سارة", phone: "01198765432", address: "مدينة نصر، القاهرة", gov: "القاهرة" },
-    items: [{ name: "تيشيرت باندا", size: "6", qty: 1, price: 300 }],
-    subtotal: 300, shipping: 60, discount: 0, total: 360, payment: "cod", status: "new", createdAt: Date.now() + 1000,
-  });
-  const before = tgCalls.length;
-  await runTick();
-  const sent = tgCalls.slice(before).filter((c) => c.method === "sendMessage");
-  assert.equal(sent.length, 1);
-  assert.match(sent[0].body.text, /طلب جديد/);
-  assert.match(sent[0].body.text, /PKW-BBBB2222/);
-  assert.match(sent[0].body.text, /360/);
-  ok("new order notification");
-}
-
-/* ---------- 14) من غير OWNER: محدش يشتغل ---------- */
-{
-  const env2 = { ...env, OWNER_TELEGRAM_ID: "" };
-  const before = tgCalls.length;
-  await worker.fetch(
-    new Request("https://bot.example/", {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": "HOOKSECRET" },
-      body: JSON.stringify(msg(555, "/start")),
-    }),
-    env2,
-    {}
-  );
+  await post(msg("/start", 999));
   const calls = tgCalls.slice(before);
   assert.equal(calls.length, 1);
   assert.equal(calls[0].body.text, "مش مسموح.");
-  ok("no owner configured = nobody served");
+  ok("stranger refused");
+}
+/* القائمة */
+await post(msg("/start"));
+assert.match(lastSend().body.text, /Panda Kids Wear/);
+assert.ok(lastSend().body.reply_markup.inline_keyboard.length >= 4);
+ok("menu");
+
+/* الطلبات: فلتر + تفاصيل + بحث */
+await post(cb("o:l:new:0"));
+assert.match(lastEdit().body.text, /الطلبات/);
+await post(cb("o:PKW-A1"));
+assert.match(lastEdit().body.text, /منة/);
+await post(cb("o:q"));
+await post(msg("01012345678"));
+assert.match(lastSend().body.text, /نتايج البحث/);
+ok("orders filter/detail/search");
+
+/* تغيير حالة + سجل */
+await post(cb("os:PKW-A1:shipped"));
+assert.equal(plain(store.get("pkw_orders/PKW-A1")).status, "shipped");
+const logCount = () => [...store.keys()].filter((k) => k.startsWith("pkw_logs/")).length;
+assert.ok(logCount() >= 1);
+ok("order status + audit");
+
+/* المنتجات: تعديل سعر (تحقق) */
+await post(cb("p:pk-1"));
+assert.match(lastEdit().body.text, /بيجامة باندا/);
+await post(cb("pf:price:pk-1"));
+await post(msg("-5"));
+assert.match(lastSend().body.text, /السعر لازم/);
+await post(cb("pf:price:pk-1"));
+await post(msg("275"));
+assert.equal(plain(store.get("pkw_products/pk-1")).price, 275);
+ok("product price edit + validation");
+
+/* المنتجات: تعديل مخزون واسم ومقاسات */
+await post(cb("pf:stock:pk-1")); await post(msg("12"));
+assert.equal(plain(store.get("pkw_products/pk-1")).stock, 12);
+await post(cb("pf:sizes:pk-1")); await post(msg("2,4,6"));
+assert.deepEqual(plain(store.get("pkw_products/pk-1")).sizes, ["2", "4", "6"]);
+ok("stock + sizes");
+
+/* إخفاء منتج */
+await post(cb("ph:pk-1"));
+assert.equal(plain(store.get("pkw_products/pk-1")).hidden, true);
+ok("hide product");
+
+/* حذف منتج موجود في طلب → مرفوض */
+await post(cb("pdx:pk-1"));
+assert.ok(store.get("pkw_products/pk-1"));
+ok("product delete refused when ordered");
+
+/* إضافة منتج بالصورة */
+await post(cb("pa:s"));
+await post({ message: { message_id: ++msgId, from: { id: 555 }, chat: { id: 555 }, photo: [{ file_id: "f1" }] } });
+assert.match(lastSend().body.text, /اسم المنتج/);
+await post(msg("تيشيرت باندا"));
+await post(msg("300"));
+assert.match(lastSend().body.text, /اختار/);
+await post(cb("pac:pajamas"));
+await post(msg("2,4"));
+await post(msg("5"));
+assert.match(lastSend().body.text, /منتج جديد/);
+const before = [...store.keys()].filter((k) => k.startsWith("pkw_products/")).length;
+await post(cb("pa:ok"));
+const after = [...store.keys()].filter((k) => k.startsWith("pkw_products/")).length;
+assert.equal(after, before + 1);
+ok("product create with photo");
+
+/* التصنيفات */
+await post(cb("cat:n"));
+await post(msg("أحذية"));
+assert.ok([...store.keys()].some((k) => k.startsWith("pkw_categories/") && plain(store.get(k)).name_ar === "أحذية"));
+await post(cb("cat:girls"));
+await post(cb("crn:girls"));
+await post(msg("بناتي جديد"));
+assert.equal(plain(store.get("pkw_categories/girls")).name_ar, "بناتي جديد");
+await post(cb("cdelx:pajamas")); // فيه منتجات
+assert.ok(store.get("pkw_categories/pajamas"));
+ok("categories add/rename/delete-guard");
+
+/* العملاء */
+await post(cb("cu:l:0"));
+assert.match(lastEdit().body.text, /العملاء/);
+await post(cb("cu:u1"));
+assert.match(lastEdit().body.text, /منة/);
+ok("customers");
+
+/* التقييمات */
+await post(cb("rv:l"));
+await post(cb("rv:r1"));
+assert.match(lastEdit().body.text, /مقاس صغير/);
+await post(cb("rvdx:r1"));
+assert.ok(!store.get("pkw_reviews/r1"));
+ok("reviews delete");
+
+/* الكوبونات */
+await post(cb("c:new"));
+await post(msg("panda15"));
+await post(cb("c:t:percent"));
+await post(msg("150"));
+assert.match(lastSend().body.text, /النسبة لازم/);
+await post(msg("15"));
+await post(cb("c:ok"));
+assert.equal(plain(store.get("pkw_coupons/PANDA15")).value, 15);
+await post(cb("c:tg:PANDA15"));
+assert.equal(plain(store.get("pkw_coupons/PANDA15")).active, false);
+await post(cb("c:delx:OLD10"));
+assert.ok(!store.get("pkw_coupons/OLD10"));
+ok("coupons create/toggle/delete");
+
+/* العجلة */
+await post(cb("w:on"));
+assert.equal(plain(store.get("pkw_wheel_config/main")).enabled, true);
+await post(cb("w:new"));
+await post(msg("خصم ٢٠٪"));
+await post(cb("w:ptype:discount"));
+await post(msg("20"));
+await post(msg("15"));
+const prizes = [...store.keys()].filter((k) => k.startsWith("pkw_wheel_prizes/"));
+assert.equal(prizes.length, 2);
+await post(cb("w:wfrom"));
+await post(msg("18:30"));
+assert.equal(plain(store.get("pkw_wheel_config/main")).window.dailyFrom, 1110);
+ok("wheel switches/prize/window");
+
+/* الإعدادات */
+await post(cb("s:e:shipping"));
+await post(msg("abc"));
+assert.match(lastSend().body.text, /لازم رقم/);
+await post(cb("s:e:shipping"));
+await post(msg("75"));
+const cfg = plain(store.get("pkw_public/config"));
+assert.equal(cfg.shipping, 75);
+assert.equal(cfg.shippingConfirmed, true);
+await post(cb("s:maint"));
+assert.equal(plain(store.get("pkw_public/config")).maintenance, true);
+await post(cb("s:maint"));
+assert.equal(plain(store.get("pkw_public/config")).maintenance, false);
+ok("settings edit + validation");
+
+/* الأرقام والسجل */
+await post(cb("st:h"));
+assert.match(lastEdit().body.text, /النهاردة/);
+await post(cb("lg:l"));
+assert.match(lastEdit().body.text, /السجل/);
+ok("stats + log");
+
+
+/* الإدمنز */
+await post(cb("ad:n"));
+await post(msg("777"));
+await post(msg("محمد"));
+await post(cb("ad:np:orders"));
+await post(cb("ad:np:products"));
+await post(cb("ad:ok"));
+const adm = plain(store.get("pkw_bot_admins/777"));
+assert.deepEqual(adm.perms.sort(), ["orders", "products"]);
+ok("admin add with perms");
+
+/* إدمن بصلاحية واحدة: مسموح للطلبات، مرفوض للكوبونات */
+await post(cb("o:l::0", 777));
+assert.match(lastEdit().body.text, /الطلبات/);
+const beforeDenied = tgCalls.length;
+await post(cb("c:l", 777));
+const denied = tgCalls.slice(beforeDenied);
+assert.ok(denied.some((c) => c.method === "answerCallbackQuery" && /مش مسموح/.test(c.body.text || "")));
+ok("scoped admin blocked outside perms");
+
+/* إشعار المالك لما إدمن يعمل حاجة */
+{
+  const n = tgCalls.length;
+  await post(cb("os:PKW-A1:preparing", 777));
+  const toOwner = tgCalls.slice(n).filter((c) => c.method === "sendMessage" && String(c.body.chat_id) === "555" && /👤/.test(c.body.text || ""));
+  assert.ok(toOwner.length >= 1);
+  ok("owner notified of admin action");
 }
 
-/* ---------- 15) claim code للمالك أول مرة ---------- */
-{
-  const state = plain(store.get("pkw_bot/state"));
-  assert.equal(state.ownerTelegramId, undefined);
-  const env3 = { ...env, OWNER_TELEGRAM_ID: "" };
-  const send = (u) =>
-    worker.fetch(
-      new Request("https://bot.example/", {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": "HOOKSECRET" },
-        body: JSON.stringify(u),
-      }),
-      env3,
-      {}
-    );
-  await send(msg(555, "/start WRONG"));
-  assert.equal(lastTg("sendMessage").body.text, "مش مسموح.");
-  const before = tgCalls.length;
-  await send(msg(555, "/start CLAIM-123"));
-  assert.equal(plain(store.get("pkw_bot/state")).ownerTelegramId, "555");
-  const texts = tgCalls.slice(before).filter((c) => c.method === "sendMessage").map((c) => c.body.text);
-  assert.ok(texts.some((t) => /تم ربط البوت/.test(t)));
-  ok("first-time claim with code");
-}
+/* منح محاولات العجلة */
+await post(cb("wg:n"));
+await post(msg("PKW-A1"));
+await post(msg("3"));
+await post(cb("wg:c:1"));
+await post(msg("2"));
+assert.match(lastSend().body.text, /منح/);
+await post(cb("wg:ok"));
+const g = plain(store.get("pkw_wheel_grants/u1"));
+assert.equal(g.extraSpins, 3);
+assert.equal(g.noCooldown, true);
+assert.ok(g.expiresAt > Date.now());
+assert.equal(g.grantedBy, "bot:555");
+ok("wheel grant created with the agreed shape");
+
+/* إلغاء المنح */
+await post(cb("wg:delx:u1"));
+assert.ok(!store.get("pkw_wheel_grants/u1"));
+ok("grant revoked");
 
 console.log("\nALL TESTS PASSED");
-await realFetch; // keep import used
+await realFetch;

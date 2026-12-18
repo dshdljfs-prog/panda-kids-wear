@@ -12,3 +12,7 @@ OWNER_TELEGRAM_ID = ""
 
 [triggers]
 crons = ["* * * * *"]
+
+[[kv_namespaces]]
+binding = "STATE"
+id = "d253f7d410da4320a95eca1b5e5163ed"
