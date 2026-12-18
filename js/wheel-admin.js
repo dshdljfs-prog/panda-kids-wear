@@ -18,6 +18,7 @@ window.WheelAdmin = (function () {
     couponsCollection: "pkw_coupons",   // the store's own coupons, so checkout picks them up
   };
   var db = null, cfg = null, prizes = [], spins = [], coupons = [], logs = [], me = "";
+  var PANE = null, PANE_RANGE = "7", watcherOn = false;
   var P = function (k) { return CFG.prefix + "_" + k; };
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]; }); };
@@ -119,6 +120,48 @@ window.WheelAdmin = (function () {
     coupons = cp.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; });
     var lg = await db.collection(CFG.logCollection).get();
     logs = lg.docs.map(function (d) { return d.data(); }).sort(function (a, b) { return (b.at || 0) - (a.at || 0); }).slice(0, 50);
+  }
+  /* only write what this tab actually changed, so a stale tab cannot push
+     old values back over newer ones someone else saved */
+  function flatObj(obj, prefix, out) {
+    out = out || {};
+    Object.keys(obj || {}).forEach(function (k) {
+      var v = obj[k], p = prefix ? prefix + "." + k : k;
+      if (v && typeof v === "object" && !Array.isArray(v)) flatObj(v, p, out);
+      else out[p] = v;
+    });
+    return out;
+  }
+  function diffPatch(base, next) {
+    var a = flatObj(base || {}), b = flatObj(next || {}), out = {};
+    Object.keys(b).forEach(function (k) {
+      if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) out[k] = b[k];
+    });
+    return out;
+  }
+  function isEditing() {
+    var el = document.activeElement;
+    if (!el || !el.tagName || !PANE || !PANE.contains(el)) return false;
+    return /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName);
+  }
+  function watchStale() {
+    if (watcherOn) return;
+    watcherOn = true;
+    var busy = false;
+    function refresh() {
+      if (busy || !PANE || document.hidden) return;
+      busy = true;
+      var before = JSON.stringify([cfg, prizes]);
+      loadAll().then(function () {
+        if (JSON.stringify([cfg, prizes]) !== before && !isEditing()) {
+          PANE.innerHTML = '<div class="wc">' + html(PANE_RANGE) + "</div>";
+          bind(PANE, PANE_RANGE);
+        }
+      }).catch(function () {}).then(function () { busy = false; });
+    }
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
+    setInterval(refresh, 60000);
   }
   function defaults() {
     return {
@@ -361,6 +404,7 @@ window.WheelAdmin = (function () {
   }
 
   function bind(root, range) {
+    PANE = root; PANE_RANGE = range; watchStale();
     var msg = function (t) { var m = $("wcMsg"); if (m) { m.textContent = t; setTimeout(function () { if (m.textContent === t) m.textContent = ""; }, 2500); } };
     $("wcOn").onclick = async function () {
       var on = !get("enabled", false);
@@ -376,8 +420,16 @@ window.WheelAdmin = (function () {
     };
     $("wcSave").onclick = async function () {
       try {
-        await db.collection(P("config")).doc("main").set(collect(), { merge: true });
-        await log("حفظ إعدادات العجلة");
+        var ref = db.collection(P("config")).doc("main");
+        var next = collect();
+        var base = Object.assign({}, cfg || {});
+        var nx = Object.assign({}, next);
+        delete base.updatedAt; delete base.updatedBy; delete nx.updatedAt; delete nx.updatedBy;
+        var patch = diffPatch(base, nx);
+        if (!Object.keys(patch).length) { msg("مفيش تغيير"); return; }
+        patch.updatedAt = Date.now(); patch.updatedBy = me;
+        await ref.set(patch, { merge: true });
+        await log("حفظ إعدادات العجلة", Object.keys(patch).join(", "));
         msg("اتحفظ ✓"); await loadAll();
       } catch (e) { msg("مش قادر أحفظ: " + (e.code || e.message)); }
     };
@@ -397,8 +449,10 @@ window.WheelAdmin = (function () {
         var i = Number(b.dataset.psave), p = prizes[i];
         if (!p) return;
         try {
-          await db.collection(P("prizes")).doc(p.id).set(prizeFrom(i), { merge: true });
-          await log("تعديل جائزة", p.label_ar || p.id);
+          var patch = diffPatch(p, prizeFrom(i));
+          if (!Object.keys(patch).length) { msg("مفيش تغيير"); return; }
+          await db.collection(P("prizes")).doc(p.id).set(patch, { merge: true });
+          await log("تعديل جائزة", (p.label_ar || p.id) + " · " + Object.keys(patch).join(", "));
           msg("الجائزة اتحفظت ✓"); await loadAll();
         } catch (e) { msg("مش قادر أحفظ: " + (e.code || e.message)); }
       };
