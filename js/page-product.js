@@ -105,6 +105,9 @@ function render() {
   const relList = rel.length ? rel : PKW.S.products.filter((x) => x.id !== p.id).slice(0, 4);
   document.getElementById("related").innerHTML = relList.map(PKW.card).join("");
   PKW.bindCards(document);
+  setupStickyAdd(p);
+  rememberViewed(p.id);
+  paintRecentlyViewed(p.id);
   loadReviews(p.id);
 }
 async function loadReviews(pid) {
@@ -165,3 +168,42 @@ async function loadReviews(pid) {
 }
 window.pagePaint = function () { if (!PKW.S.products.length) return; render(); };
 PKW.boot("shop.html");
+
+/* شريط «أضف للسلة» الثابت على الموبايل — بيظهر بعد ما زرار الإضافة الأصلي يغيب عن الشاشة */
+function setupStickyAdd(p) {
+  const bar = document.getElementById("stickyAdd");
+  if (!bar) return;
+  const mainAdd = document.getElementById("add");
+  if (!mainAdd || PKW.soldOut(p)) { bar.classList.remove("on"); return; }
+  bar.innerHTML = '<div class="sa-price"><b>' + PKW.money(p.price) + '</b><span>' + PKW.esc(PKW.nm(p, "name")) + '</span></div>' +
+    '<button type="button" class="btn btn-gold" id="saBtn">' + PKW.t("add") + '</button>';
+  document.getElementById("saBtn").onclick = () => mainAdd.click();
+  if (!("IntersectionObserver" in window)) { bar.classList.add("on"); return; }
+  const io = new IntersectionObserver((rows) => {
+    rows.forEach((r) => bar.classList.toggle("on", !r.isIntersecting));
+  }, { threshold: 0.2 });
+  io.observe(mainAdd);
+}
+
+/* شوفته قبل كده */
+function rememberViewed(id) {
+  try {
+    const key = "pkw_recent";
+    const list = JSON.parse(localStorage.getItem(key) || "[]").filter((x) => x && x !== id);
+    list.unshift(id);
+    localStorage.setItem(key, JSON.stringify(list.slice(0, 12)));
+  } catch (e) {}
+}
+
+function paintRecentlyViewed(currentId) {
+  const box = document.getElementById("recent");
+  if (!box) return;
+  let ids = [];
+  try { ids = JSON.parse(localStorage.getItem("pkw_recent") || "[]"); } catch (e) {}
+  const list = ids.filter((id) => id !== currentId).map((id) => PKW.S.products.find((x) => x.id === id)).filter(Boolean).slice(0, 6);
+  if (list.length < 2) { box.innerHTML = ""; box.classList.add("hide"); return; }
+  box.classList.remove("hide");
+  box.innerHTML = '<h3 class="sec-title" style="font-size:17px;margin:0 0 12px">' + (PKW.S.lang === "ar" ? "شوفته قبل كده" : "Recently viewed") + '</h3>' +
+    '<div class="grid" style="grid-template-columns:repeat(3,1fr)">' + list.map(PKW.card).join("") + '</div>';
+  PKW.bindCards(box);
+}

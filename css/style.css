@@ -695,3 +695,20 @@ button.add[disabled]{opacity:.85;background:#efe9dc;color:#7a1f1f;border-color:#
 .push-ask-on{background:linear-gradient(160deg,#e8d9a8,#c9a227);color:#0b0b0a;border-color:rgba(201,162,39,.9)}
 .push-ask-off{background:transparent;color:#cfc7b8;border-color:rgba(207,199,184,.35)}
 @media(min-width:761px){.push-ask{inset-inline:auto;inset-inline-start:22px;width:340px;bottom:22px}}
+
+/* اقتراحات البحث */
+.hd-search,.hd-search-m{position:relative}
+.hd-sug{position:absolute;top:calc(100% + 6px);inset-inline:0;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);z-index:90;overflow:hidden}
+.hd-sug a{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--line);text-decoration:none;color:var(--ink)}
+.hd-sug a:last-child{border-bottom:0}
+.hd-sug img{width:34px;height:34px;border-radius:8px;object-fit:cover;flex:none}
+.hd-sug span{flex:1;font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hd-sug b{font-size:12.5px;color:#8a6b12;white-space:nowrap}
+/* شريط الإضافة الثابت */
+.sticky-add{position:fixed;inset-inline:0;bottom:calc(64px + env(safe-area-inset-bottom));z-index:78;display:none;align-items:center;gap:10px;padding:10px 14px;background:rgba(251,247,240,.97);border-top:1px solid var(--line);backdrop-filter:blur(10px);box-shadow:0 -10px 24px -18px rgba(11,11,11,.5)}
+.sticky-add.on{display:flex}
+.sticky-add .sa-price{flex:1;min-width:0}
+.sticky-add .sa-price b{display:block;font-size:15px}
+.sticky-add .sa-price span{display:block;font-size:11.5px;color:#6d6a63;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sticky-add .btn{flex:none;padding:11px 16px;font-size:13px}
+@media(min-width:821px){.sticky-add{display:none!important}}

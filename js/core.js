@@ -522,6 +522,8 @@ const PKW = (() => {
       const v = (document.getElementById("hdQ").value || "").trim();
       location.href = "shop.html" + (v ? "?q=" + encodeURIComponent(v) : "");
     };
+    wireSuggest("hdQ", "hdSearch");
+    wireSuggest("hdQM", "hdSearchM");
     const mForm = document.getElementById("hdSearchM");
     if (mForm) mForm.onsubmit = (e) => {
       e.preventDefault();
@@ -608,6 +610,33 @@ const PKW = (() => {
     if (n <= 5) return S.lang === "ar" ? "آخر " + arNum(n) + (n === 1 ? " قطعة" : " قطع") : "Only " + n + " left";
     return t("inStock");
   }
+  /* اقتراحات بحث من كتالوج المتجر نفسه (مفيش أي خدمة خارجية) */
+  function wireSuggest(inputId, formId) {
+    const inp = document.getElementById(inputId);
+    const form = document.getElementById(formId);
+    if (!inp || !form) return;
+    let box = null;
+    const close = () => { if (box) { box.remove(); box = null; } };
+    const paintList = () => {
+      const q = (inp.value || "").trim().toLowerCase();
+      close();
+      if (q.length < 2) return;
+      const list = (S.products || []).filter((p) => {
+        const a = String(nm(p, "name") || "").toLowerCase();
+        const b = String(p.name_en || "").toLowerCase();
+        return a.includes(q) || b.includes(q);
+      }).slice(0, 6);
+      if (!list.length) return;
+      box = document.createElement("div");
+      box.className = "hd-sug";
+      box.innerHTML = list.map((p) => `<a href="${productUrl(p)}"><img src="${esc((p.images || [])[0] || "")}" alt=""><span>${esc(nm(p, "name"))}</span><b>${money(p.price)}</b></a>`).join("");
+      form.appendChild(box);
+    };
+    inp.addEventListener("input", paintList);
+    inp.addEventListener("blur", () => setTimeout(close, 150));
+    inp.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  }
+
   function card(p) {
     const out = soldOut(p);
     const tag = out ? `<span class="tag sold">${S.lang === "ar" ? "خلص من المخزون" : "SOLD OUT"}</span>`
