@@ -338,7 +338,9 @@ const PKW = (() => {
     const half = items.map(piece).join("");
     const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     setTimeout(() => startTicker(), 0);
+    const badge = `<span class="ann-badge" aria-hidden="true"><i></i><b>${S.lang === "ar" ? "أخبار" : "NEWS"}</b></span>`;
     return `<div class="announce ticker${reduced ? " still" : ""}" role="region" aria-label="${S.lang === "ar" ? "أخبار المتجر" : "Store news"}">`
+      + badge
       + `<div class="ann-viewport"><div class="ann-move">${half}${reduced ? "" : half}</div></div></div>`;
   }
 
