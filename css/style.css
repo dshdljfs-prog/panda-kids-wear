@@ -414,10 +414,10 @@ footer.site a:hover{color:var(--gold2)}
 body[data-page="contact"] .wa-fab{display:none}
 
 /* الباندا 3D: من غير صندوق، على الخلفية الكريمي مباشرة */
-.hero-panda{position:absolute;inset-inline-start:-18px;top:-26px;bottom:auto;width:min(330px,46%);aspect-ratio:1/1;z-index:6;pointer-events:none;background:none;border:0;box-shadow:none;border-radius:0}
+.hero-panda{position:absolute;inset-inline-start:-18px;top:6px;bottom:auto;width:min(330px,46%);aspect-ratio:1/1;z-index:6;pointer-events:none;background:none;border:0;box-shadow:none;border-radius:0}
 .hero-panda canvas{display:block;width:100%!important;height:100%!important;filter:drop-shadow(0 16px 22px rgba(11,11,11,.16))}
 @media(max-width:900px){
   .hero-art{overflow:visible}
-  .hero-panda{position:absolute;inset-inline-start:-14px;top:-30px;bottom:auto;width:212px;height:212px;aspect-ratio:auto}
+  .hero-panda{position:absolute;inset-inline-start:-16px;top:10px;bottom:auto;width:198px;height:198px;aspect-ratio:auto}
 }
-@media(max-width:380px){.hero-panda{width:186px;height:186px;top:-26px}}
+@media(max-width:380px){.hero-panda{width:180px;height:180px;top:8px}}

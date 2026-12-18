@@ -50,7 +50,7 @@ function build() {
 
   // بقع العين
   [-1, 1].forEach((s) => {
-    const patch = sphere(0.235, 18, BLACK());
+    const patch = sphere(0.25, 22, BLACK());
     patch.position.set(0.26 * s, 0.06, 0.6);
     patch.scale.set(0.85, 1.15, 0.35);
     patch.rotation.z = 0.35 * s;
@@ -61,13 +61,13 @@ function build() {
   const eyes = new THREE.Group();
   head.add(eyes);
   [-1, 1].forEach((s) => {
-    const white = sphere(0.105, 16, mat(0xffffff, 0.4));
+    const white = sphere(0.092, 18, mat(0xffffff, 0.45));
     white.position.set(0.26 * s, 0.08, 0.7);
     eyes.add(white);
-    const pupil = sphere(0.055, 12, mat(0x0a0a0a, 0.3));
-    pupil.position.set(0.26 * s, 0.075, 0.78);
+    const pupil = sphere(0.045, 14, mat(0x0a0a0a, 0.35));
+    pupil.position.set(0.26 * s, 0.085, 0.775);
     eyes.add(pupil);
-    const glint = sphere(0.018, 8, mat(0xffffff, 0.2));
+    const glint = sphere(0.014, 8, mat(0xffffff, 0.2));
     glint.position.set(0.24 * s, 0.11, 0.82);
     eyes.add(glint);
   });
@@ -204,8 +204,8 @@ export function mount(el) {
 
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 20);
-  camera.position.set(0, -0.1, 2.95);
-  camera.lookAt(0, -0.26, 0);
+  camera.position.set(0, -0.05, 3.55);
+  camera.lookAt(0, -0.2, 0);
 
   scene.add(new THREE.HemisphereLight(0xfffaf0, 0x3a342a, 1.45));
   const key = new THREE.DirectionalLight(0xfff3dd, 1.7);
