@@ -178,7 +178,15 @@ const stCls = (s) => (s === "new" ? "new" : s === "shipped" || s === "preparing"
 const waCustomer = (o) => {
   const ph = String((o.customer || {}).phone || "").replace(/[^0-9]/g, "");
   const n = ph.length === 11 && ph[0] === "0" ? "20" + ph.slice(1) : ph;
-  return n ? `https://wa.me/${n}?text=` + encodeURIComponent(`أهلاً ${(o.customer || {}).name || ""}، بخصوص طلبك ${o.code || o.id} من Panda Kids Wear`) : "";
+  const MSG = {
+    new: "طلبك وصلنا وهنأكده معاك حالًا.",
+    preparing: "طلبك بيتجهز دلوقتي.",
+    shipped: "طلبك في الطريق إليك.",
+    delivered: "أتمنى إن الطلب عجبك — لو في أي استفسار أنا موجود.",
+    cancelled: "تم إلغاء الطلب. لو في أي استفسار أنا موجود."
+  };
+  const extra = MSG[o.status] || "";
+  return n ? `https://wa.me/${n}?text=` + encodeURIComponent(`أهلاً ${(o.customer || {}).name || ""}، بخصوص طلبك ${o.code || o.id} من Panda Kids Wear. ${extra}`) : "";
 };
 
 /* ---------- الشاشات ---------- */
@@ -581,10 +589,11 @@ function productsPane(pane) {
       <div class="adm-card-body">
         <b>${PKW.esc(p.name_ar)}</b>
         <small class="muted">${PKW.esc(PKW.catName(p.cat))}${p.hidden ? " · مخفي" : ""}${p.badge === "new" ? " · جديد" : p.badge === "best" ? " · الأكثر مبيعًا" : p.badge === "offer" ? " · عرض" : ""}</small>
-        <div class="adm-nums"><span class="nw">${PKW.money(p.price)}</span><span class="nw">المخزون ${Number(p.stock || 0)}</span></div>
+        <div class="adm-nums"><span class="nw">${PKW.money(p.price)}</span><span class="nw"${Number(p.stock) === 0 ? ' style="color:#b3261e;font-weight:900"' : Number(p.stock) <= 5 ? ' style="color:#8a6a00;font-weight:900"' : ""}>المخزون ${Number(p.stock || 0)}</span></div>
         <div class="adm-actions">
           <button class="btn btn-ghost btn-sm" data-edit="${PKW.esc(p.id)}">تعديل</button>
           <button class="btn btn-ghost btn-sm" data-hide="${PKW.esc(p.id)}">${p.hidden ? "إظهار" : "إخفاء"}</button>
+          <button class="btn btn-ghost btn-sm" data-dup="${PKW.esc(p.id)}">نسخة</button>
           <button class="btn btn-ghost btn-sm" data-del="${PKW.esc(p.id)}" style="color:#b03a2e">حذف</button>
         </div>
       </div></div>`).join("") || '<div class="muted">مفيش منتجات</div>'}</div>
@@ -625,6 +634,22 @@ function productsPane(pane) {
     await log(p.hidden ? "إظهار منتج" : "إخفاء منتج", p.name_ar);
     await PKW.loadCatalog(true); paintPane();
   });
+  pane.querySelectorAll("[data-dup]").forEach((b) => b.onclick = async () => {
+    const p = PKW.S.allProducts.find((x) => x.id === b.dataset.dup);
+    if (!p) return;
+    b.disabled = true;
+    try {
+      const copy = Object.assign({}, p);
+      copy.id = "pk-" + Math.random().toString(36).slice(2, 8);
+      copy.name_ar = (p.name_ar || "") + " (نسخة)";
+      copy.slug = copy.id;
+      copy.hidden = true;
+      await DB.collection("pkw_products").doc(copy.id).set(copy);
+      await log("تكرار منتج", p.name_ar);
+      await PKW.loadCatalog(true); paintPane();
+      PKW.toast("اتعملت نسخة مخفية — عدّلها وبعدين ظهّرها");
+    } catch (e) { b.disabled = false; PKW.toast(arErr(e)); }
+  });
   pane.querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => {
     if (!confirm("تأكيد حذف المنتج؟")) return;
     const p = PKW.S.allProducts.find((x) => x.id === b.dataset.del);
@@ -637,16 +662,23 @@ function productsPane(pane) {
 async function ordersPane(pane) {
   const orders = await loadOrders();
   const q = (pane.dataset.q || "").trim().toLowerCase();
+  const st = pane.dataset.st || "";
   const shown0 = q ? orders.filter((o) => (o.code || "").toLowerCase().includes(q) || String((o.customer || {}).name || "").toLowerCase().includes(q) || String((o.customer || {}).phone || "").includes(q)) : orders;
-  const shown = shown0.slice().sort((a, b) => (priceProblems(b).length ? 1 : 0) - (priceProblems(a).length ? 1 : 0));
+  const shownSt = st ? shown0.filter((o) => (o.status || "new") === st) : shown0;
+  const shown = shownSt.slice().sort((a, b) => (priceProblems(b).length ? 1 : 0) - (priceProblems(a).length ? 1 : 0));
   const flagged = shown.filter((o) => priceProblems(o).length).length;
   pane.innerHTML = `<div class="panel">
     <div class="ph-row"><h3 class="ph">الطلبات (${shown.length})</h3></div>
     ${flagged ? `<div class="adm-warn" style="margin:0 0 12px"><b>${flagged} طلب بسعر مش مطابق للكتالوج</b><div>الطلبات دي في أول القايمة. راجعها قبل أي شحن — السعر المُرسل أقل أو مختلف عن سعر المتجر.</div></div>` : ""}
     <input id="oq" class="adm-search" placeholder="ابحث برقم الطلب أو اسم العميل أو الموبايل" value="${PKW.esc(pane.dataset.q || "")}">
+    <div class="adm-chips">${[["", "الكل"], ...STATUSES.map(([k, l]) => [k, l])].map(([k, l]) => {
+      const n = k ? orders.filter((o) => (o.status || "new") === k).length : orders.length;
+      return `<button class="adm-chip${st === k ? " on" : ""}" data-st="${PKW.esc(k)}" type="button">${PKW.esc(l)} <i>${n}</i></button>`;
+    }).join("")}</div>
     <div class="adm-list" style="margin-top:12px">${shown.map((o) => orderCard(o, true)).join("") || '<div class="muted">مفيش طلبات مطابقة</div>'}</div></div>`;
   const inp = document.getElementById("oq");
   inp.oninput = () => { pane.dataset.q = inp.value; clearTimeout(inp._t); inp._t = setTimeout(() => ordersPane(pane), 350); };
+  pane.querySelectorAll("[data-st]").forEach((b) => b.onclick = () => { pane.dataset.st = b.dataset.st; ordersPane(pane); });
   pane.querySelectorAll("[data-status]").forEach((s) => s.onchange = async () => {
     await DB.collection("pkw_orders").doc(s.dataset.status).update({ status: s.value, updatedAt: Date.now(), history: firebase.firestore.FieldValue.arrayUnion({ status: s.value, at: Date.now(), by: ME.email }) });
     await log("تغيير حالة طلب", s.dataset.status + " → " + s.value);
