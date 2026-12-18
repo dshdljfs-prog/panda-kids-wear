@@ -327,18 +327,18 @@ const PKW = (() => {
       const link = String(l || "").trim();
       return /^https?:\/\//i.test(link) || /^[a-z0-9-]+\.html/i.test(link) ? link : "";
     };
+    const single = items.length === 1; // خبر واحد مبيتكررش — بيتعرض ثابت في نص الشريط
     const piece = (n) => {
       const link = safeLink(n.link);
       const txt = esc(String(n.text || "").trim());
       const inner = link
         ? `<a class="ann-item" href="${esc(link)}"${/^https?:/i.test(link) ? ' target="_blank" rel="noopener"' : ""}>${txt}</a>`
         : `<span class="ann-item">${txt}</span>`;
-      return inner + `<span class="ann-sep" aria-hidden="true">&#9670;</span>`;
+      return inner + (single ? "" : `<span class="ann-sep" aria-hidden="true">&#9670;</span>`);
     };
     const half = items.map(piece).join("");
     tickerSet = half;
     const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const single = items.length === 1; // خبر واحد مبيتكررش — بيتعرض ثابت في نص الشريط
     setTimeout(() => startTicker(), 0);
     const badge = `<span class="ann-badge" aria-hidden="true"><i></i><b>${S.lang === "ar" ? "أخبار" : "NEWS"}</b></span>`;
     return `<div class="announce ticker${reduced || single ? " still" : ""}" role="region" aria-label="${S.lang === "ar" ? "أخبار المتجر" : "Store news"}">`
