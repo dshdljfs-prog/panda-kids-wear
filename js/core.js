@@ -16,7 +16,7 @@ const PKW = (() => {
   const S = {
     products: [], cats: [], settings: {}, cart: [], favs: [], user: null,
     lang: window.PKW_FORCE_LANG || localStorage.getItem("pkw_lang") || "ar", ready: false,
-    wheel: null
+    wheel: null, wheelPrizes: 0
   };
 
   const T = {
@@ -417,12 +417,20 @@ const PKW = (() => {
   }
   window.addEventListener("resize", fitAnnounce);
 
-  // لينك العجلة في الهيدر بيتبع إعدادات العجلة نفسها: مخفية أو مقفولة = مفيش لينك
-  const wheelOn = () => !!(S.wheel && S.wheel.enabled !== false && S.wheel.hidden !== true);
+  // لينك العجلة في الهيدر بيتبع إعدادات العجلة نفسها: مخفية أو مقفولة أو مفيش جائزة مفعّلة = مفيش لينك
+  const wheelOn = () => !!(S.wheel && S.wheel.enabled !== false && S.wheel.hidden !== true && S.wheelPrizes > 0);
   function loadWheelState() {
+    const cfgOk = () => !!(S.wheel && S.wheel.enabled !== false && S.wheel.hidden !== true);
     return db.collection("pkw_wheel_config").doc("main").get()
       .then((d) => { S.wheel = d.exists ? d.data() : null; })
       .catch(() => { S.wheel = null; })
+      .then(() => {
+        S.wheelPrizes = 0;
+        if (!cfgOk()) return null;
+        return db.collection("pkw_wheel_prizes").get()
+          .then((snap) => { S.wheelPrizes = snap.docs.filter((x) => x.data().active !== false).length; })
+          .catch(() => { S.wheelPrizes = 0; });
+      })
       .then(() => { paint(); });
   }
   function header(active) {
