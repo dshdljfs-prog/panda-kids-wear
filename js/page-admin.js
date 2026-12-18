@@ -217,6 +217,19 @@ async function dashPane(pane) {
   pane.querySelectorAll("[data-goto]").forEach((b) => b.onclick = () => { tab = b.dataset.goto; shell(); });
 }
 
+function priceProblems(o) {
+  const out = [];
+  (o.items || []).forEach((i) => {
+    const p = PKW.S.allProducts.find((x) => x.id === i.id);
+    const sent = Number(i.price);
+    if (!p) { out.push({ name: i.name, sent, cat: null }); return; }
+    if (Number(p.price) !== sent) out.push({ name: i.name, sent, cat: Number(p.price) });
+  });
+  const itemsSum = (o.items || []).reduce((n, i) => n + Number(i.price) * Number(i.qty || 0), 0);
+  const expected = itemsSum + Number(o.shipping || 0) - Number(o.discount || 0);
+  if (Math.abs(expected - Number(o.total || 0)) > 0.5) out.push({ name: "إجمالي الطلب", sent: Number(o.total), cat: expected });
+  return out;
+}
 function orderCard(o, withActions) {
   const c = o.customer || {};
   const wa = waCustomer(o);
@@ -230,6 +243,7 @@ function orderCard(o, withActions) {
     <div class="adm-row-sub">${new Date(o.createdAt || Date.now()).toLocaleString("ar-EG")} · ${o.payment === "wallet" ? "فودافون كاش" : "الدفع عند الاستلام"}</div>
     <div class="adm-row-sub">${(o.items || []).map((i) => PKW.esc(i.name) + " ×" + i.qty).join(" · ")}</div>
     <div class="adm-row-sub">${PKW.esc(c.address || "")}${c.notes ? " — " + PKW.esc(c.notes) : ""}</div>
+    ${(() => { const p = priceProblems(o); return p.length ? `<div class="adm-warn"><b>السعر المُرسل لا يطابق الكتالوج</b>${p.map((x) => `<div>${PKW.esc(x.name)}: المُرسل ${PKW.money(x.sent)}${x.cat === null ? " — المنتج مش موجود في الكتالوج" : " — الكتالوج " + PKW.money(x.cat)}</div>`).join("")}</div>` : ""; })()}
     ${withActions ? `<div class="adm-actions">
       <select data-status="${PKW.esc(o.id)}" class="adm-sel">${STATUSES.map(([k, l]) => `<option value="${k}" ${o.status === k ? "selected" : ""}>${l}</option>`).join("")}</select>
       ${wa ? `<a class="btn btn-line btn-sm" href="${wa}" target="_blank" rel="noopener">واتساب العميل</a>` : ""}
