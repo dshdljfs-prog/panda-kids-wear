@@ -2,7 +2,7 @@
    الحماية الحقيقية في قواعد Firestore: المالك (allowlist) أو موظف مسجّل في pkw_staff بصلاحيات محددة. */
 const DB = PKW.db;
 const ALL = ["dashboard", "products", "orders", "customers", "coupons", "banners", "settings", "staff", "logs"];
-const BUILD = "2026-12-18 12:36";
+const BUILD = "2026-12-18 12:37";
 let tab = ((location.hash || "").slice(1)) || sessionStorage.getItem("pkw_tab") || "dashboard";
 let unlocked = false;
 let ME = { owner: false, staff: false, perms: [], email: "" };
