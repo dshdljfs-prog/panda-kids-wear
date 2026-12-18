@@ -277,6 +277,7 @@ const PKW = (() => {
   const waOrder = (code) => waLink((S.lang === "ar" ? "أهلاً باندا كيدز وير، عايز أستفسر عن طلبي رقم " : "Hi Panda Kids Wear, I have a question about my order ")
     + code);
   function announceBar() {
+    if (/\/(admin|maintenance)\.html$/.test(location.pathname)) return "";
     const st = S.settings || {};
     const text = nm(st, "announce") || (Number(st.freeOver || 0) > 0 ? t("freeShip") + " " + money(Number(st.freeOver)) : "");
     if (!text) return "";
