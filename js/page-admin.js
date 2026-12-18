@@ -2,7 +2,7 @@
    الحماية الحقيقية في قواعد Firestore: المالك (allowlist) أو موظف مسجّل في pkw_staff بصلاحيات محددة. */
 const DB = PKW.db;
 const ALL = ["dashboard", "products", "orders", "customers", "coupons", "banners", "settings", "staff", "logs"];
-const BUILD = "2026-12-18 12:30";
+const BUILD = "2026-12-18 12:34";
 let tab = ((location.hash || "").slice(1)) || sessionStorage.getItem("pkw_tab") || "dashboard";
 let unlocked = false;
 let ME = { owner: false, staff: false, perms: [], email: "" };
@@ -12,7 +12,7 @@ async function sha(t) {
   const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t));
   return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
-const can = (k) => ME.owner || ME.perms.includes(k);
+const can = (k) => { if (k === "reports") k = "orders"; return ME.owner || ME.perms.includes(k); };
 
 /* ---------- الدخول ---------- */
 function gateView(msg) {
@@ -26,7 +26,7 @@ function gateView(msg) {
     <div class="field"><input id="p" type="password" placeholder="كلمة السر" autocomplete="current-password"></div>
     <button class="btn btn-dark" id="go" style="width:100%">دخول</button>
     <div id="err" class="muted" style="font-size:12.5px;margin-top:10px;text-align:center">${PKW.esc(msg || "")}</div>
-    <div class="build-mark" style="text-align:center;margin-top:12px">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v33</span></div>
+    <div class="build-mark" style="text-align:center;margin-top:12px">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v34</span></div>
   </div></div>`;
   document.getElementById("g").onclick = () => {
     document.getElementById("err").textContent = "جاري فتح تسجيل الدخول…";
@@ -102,7 +102,7 @@ async function route() {
 }
 
 /* ---------- الهيكل ---------- */
-const TABS = [["dashboard", "الرئيسية", "grid"], ["products", "المنتجات", "tag"], ["orders", "الطلبات", "box"], ["customers", "العملاء", "user"],
+const TABS = [["dashboard", "الرئيسية", "grid"], ["products", "المنتجات", "tag"], ["orders", "الطلبات", "box"], ["reports", "التقارير", "chart"], ["customers", "العملاء", "user"],
   ["coupons", "الخصومات", "percent"], ["banners", "البانرات", "image"], ["settings", "إعدادات المتجر", "cog"], ["staff", "الفريق", "shield"], ["logs", "سجل العمليات", "list"]];
 
 function setTab(next) {
@@ -143,7 +143,7 @@ function shell() {
       <button id="out" style="color:#b03a2e">تسجيل الخروج</button></aside>
     <div id="pane"><div class="panel">جاري تحميل بيانات المتجر…</div></div>
   </div>
-  <div class="build-mark">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v33</span></div>`;
+  <div class="build-mark">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v34</span></div>`;
   document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { setTab(b.dataset.tab); });
   document.getElementById("out").onclick = () => { sessionStorage.removeItem("pkw_panel"); PKW.signOut(); };
   const rp = document.getElementById("reopen");
@@ -188,6 +188,7 @@ async function paintPane() {
   if (tab === "dashboard") return dashPane(pane);
   if (tab === "products") return productsPane(pane);
   if (tab === "orders") return ordersPane(pane);
+  if (tab === "reports") return reportsPane(pane);
   if (tab === "customers") return customersPane(pane);
   if (tab === "coupons") return couponsPane(pane);
   if (tab === "banners") return bannersPane(pane);
@@ -419,6 +420,128 @@ function wireDangerZone(pane, list) {
     await PKW.loadCatalog(true);
     shell();
   };
+}
+
+
+/* ---------- التقارير: كل رقم محسوب من الطلبات نفسها ---------- */
+let repRange = { key: "7", from: "", to: "" };
+
+function rangeBounds() {
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const iso = (d) => d.toISOString().slice(0, 10);
+  if (repRange.key === "today") return { from: start.getTime(), to: Date.now() };
+  if (repRange.key === "7") return { from: start.getTime() - 6 * 86400000, to: Date.now() };
+  if (repRange.key === "30") return { from: start.getTime() - 29 * 86400000, to: Date.now() };
+  if (repRange.key === "month") return { from: new Date(now.getFullYear(), now.getMonth(), 1).getTime(), to: Date.now() };
+  const f = repRange.from ? Date.parse(repRange.from) : start.getTime() - 29 * 86400000;
+  const t = repRange.to ? Date.parse(repRange.to) + 86399000 : Date.now();
+  return { from: f, to: t };
+}
+
+async function reportsPane(pane) {
+  pane.innerHTML = `<div class="panel"><div class="ph-row"><h3 class="ph">التقارير</h3>
+    <button class="btn btn-line btn-sm" id="repCsv">تصدير CSV للطلبات</button></div>
+    <div class="rep-ranges">
+      ${[["today", "النهارده"], ["7", "7 أيام"], ["30", "30 يوم"], ["month", "الشهر ده"], ["custom", "مخصص"]]
+        .map(([k, l]) => `<button class="btn btn-ghost btn-sm ${repRange.key === k ? "on" : ""}" data-rep="${k}">${l}</button>`).join("")}
+    </div>
+    <div class="rep-custom" ${repRange.key === "custom" ? "" : "hidden"}>
+      <label>من <input type="date" id="repFrom" value="${PKW.esc(repRange.from)}"></label>
+      <label>لحد <input type="date" id="repTo" value="${PKW.esc(repRange.to)}"></label>
+      <button class="btn btn-gold btn-sm" id="repGo">اعرض</button>
+    </div>
+    <div id="repBody" class="muted" style="margin-top:14px">جاري الحساب…</div>
+  </div>`;
+
+  pane.querySelectorAll("[data-rep]").forEach((b) => b.onclick = () => {
+    repRange.key = b.dataset.rep;
+    if (repRange.key !== "custom") reportsPane(pane);
+    else { pane.querySelector(".rep-custom").hidden = false; }
+  });
+  const go = pane.querySelector("#repGo");
+  if (go) go.onclick = () => {
+    repRange.from = pane.querySelector("#repFrom").value;
+    repRange.to = pane.querySelector("#repTo").value;
+    reportsPane(pane);
+  };
+
+  let orders = [];
+  try {
+    const q = await DB.collection("pkw_orders").get();
+    orders = q.docs.map((d) => ({ id: d.id, ...d.data() }));
+  } catch (e) {
+    pane.querySelector("#repBody").innerHTML = `<div class="muted">تعذر تحميل الطلبات: ${PKW.esc(e.message || String(e))}</div>`;
+    return;
+  }
+  const { from, to } = rangeBounds();
+  const inRange = orders.filter((o) => Number(o.createdAt || 0) >= from && Number(o.createdAt || 0) <= to);
+  const done = inRange.filter((o) => o.status === "delivered" || o.status === "completed");
+  const cancelled = inRange.filter((o) => o.status === "cancelled" || o.status === "canceled");
+  const active = inRange.filter((o) => !cancelled.includes(o));
+  const revenue = active.reduce((n, o) => n + Number(o.total || 0), 0);
+  const outfitCode = String((PKW.S.settings || {}).outfitCoupon || "").toUpperCase();
+  const outfitOrders = outfitCode ? inRange.filter((o) => String(o.coupon || "").toUpperCase() === outfitCode) : [];
+
+  const byProduct = {};
+  inRange.forEach((o) => (o.items || []).forEach((i) => {
+    const k = i.name || i.id;
+    byProduct[k] = byProduct[k] || { qty: 0, value: 0 };
+    byProduct[k].qty += Number(i.qty || 0);
+    byProduct[k].value += Number(i.price || 0) * Number(i.qty || 0);
+  }));
+  const topProducts = Object.entries(byProduct).sort((a, b) => b[1].qty - a[1].qty).slice(0, 8);
+
+  const byGov = {};
+  inRange.forEach((o) => { const g = (o.customer || {}).gov || "غير محدد"; byGov[g] = (byGov[g] || 0) + 1; });
+  const topGovs = Object.entries(byGov).sort((a, b) => b[1] - a[1]).slice(0, 8);
+
+  const fmt = (n) => PKW.money(Math.round(n));
+  pane.querySelector("#repBody").innerHTML = `
+    <div class="rep-cards">
+      <div class="rep-card"><span>طلبات</span><b>${inRange.length}</b></div>
+      <div class="rep-card"><span>إيراد (بدون الملغي)</span><b>${fmt(revenue)}</b></div>
+      <div class="rep-card"><span>متوسط الطلب</span><b>${inRange.length ? fmt(revenue / Math.max(1, active.length)) : fmt(0)}</b></div>
+      <div class="rep-card"><span>سلّمت / اتلغت</span><b>${done.length} / ${cancelled.length}</b></div>
+      <div class="rep-card"><span>طلبات من طقم</span><b>${outfitCode ? outfitOrders.length + " (" + Math.round((outfitOrders.length / Math.max(1, inRange.length)) * 100) + "%)" : "—"}</b></div>
+    </div>
+    <div class="rep-cols">
+      <div><h4>أكتر منتجات</h4>${topProducts.length ? topProducts.map(([n, v]) => `<div class="rep-row"><span>${PKW.esc(n)}</span><b>${v.qty} · ${fmt(v.value)}</b></div>`).join("") : '<div class="muted">مفيش بيانات</div>'}</div>
+      <div><h4>أكتر محافظات</h4>${topGovs.length ? topGovs.map(([g, c]) => `<div class="rep-row"><span>${PKW.esc(g)}</span><b>${c}</b></div>`).join("") : '<div class="muted">مفيش بيانات</div>'}</div>
+    </div>
+    <p class="muted" style="font-size:12px;margin-top:12px">الفترة: ${new Date(from).toLocaleDateString("ar-EG")} → ${new Date(to).toLocaleDateString("ar-EG")} · الأرقام محسوبة من ${inRange.length} طلب محفوظ، مفيش تقديرات.</p>`;
+
+  pane.querySelector("#repCsv").onclick = () => exportOrdersCSV(inRange);
+}
+
+function exportOrdersCSV(orders) {
+  const rows = [["رقم الطلب", "التاريخ", "الحالة", "اسم العميل", "التليفون", "المحافظة", "العنوان", "المنتج", "المقاس", "اللون", "الكمية", "سعر القطعة", "الإجمالي الفرعي", "الشحن", "الخصم", "الإجمالي", "الدفع", "كوبون"]];
+  orders.forEach((o) => {
+    const c = o.customer || {};
+    const items = (o.items || []).length ? o.items : [{}];
+    items.forEach((i) => {
+      rows.push([
+        o.code || o.id, new Date(o.createdAt || 0).toLocaleString("ar-EG"), o.status || "",
+        c.name || "", c.phone || "", c.gov || "", c.address || "",
+        i.name || "", i.size || "", i.color || "", i.qty || "",
+        i.price != null ? Number(i.price) : "", o.subtotal != null ? Number(o.subtotal) : "",
+        o.shipping != null ? Number(o.shipping) : "", o.discount != null ? Number(o.discount) : "",
+        o.total != null ? Number(o.total) : "", o.payment || "", o.coupon || "",
+      ]);
+    });
+  });
+  const csv = rows.map((r) => r.map((v) => {
+    const s = String(v == null ? "" : v).replace(/"/g, '""');
+    return /[",\n]/.test(s) ? '"' + s + '"' : s;
+  }).join(",")).join("\r\n");
+  // BOM عشان إكسل يقرأ العربي صح
+  const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "pkw-orders-" + new Date().toISOString().slice(0, 10) + ".csv";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
 function productsPane(pane) {
