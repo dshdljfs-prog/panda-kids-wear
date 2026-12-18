@@ -334,6 +334,19 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used', 'usedAt', 'usedOrder'])
         && request.resource.data.used == true;
     }
+
+    // ---------- push subscriptions: a user owns only their own row, nobody reads from the client ----------
+    match /pkw_push_subs/{id} {
+      allow read: if false;
+      allow create, update: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['endpoint', 'keys', 'uid', 'ua', 'createdAt'])
+        && request.resource.data.endpoint is string
+        && request.resource.data.endpoint.size() > 20 && request.resource.data.endpoint.size() <= 600
+        && request.resource.data.keys.p256dh is string && request.resource.data.keys.auth is string
+        && request.resource.data.createdAt is number;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
     // ---------- everything else locked ----------
  match /{document=**} {
  allow read, write: if false;

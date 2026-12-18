@@ -1,0 +1,155 @@
+/* Web push for the store: subscribe, unsubscribe, and the honest state row.
+   The sender (Worker with VAPID) is owned by another agent; its key endpoint and the
+   payload shape land in CFG.keyUrl below, and sw.js already reads both common shapes. */
+(function () {
+  const CFG = {
+    keyUrl: "",              // e.g. https://<worker>/v1/push/key  - set once the sender confirms it
+    keyFields: ["publicKey", "key", "vapidPublicKey"],
+    collection: "pkw_push_subs",
+    swPath: "sw.js",
+    docStore: "pkw_push_doc"
+  };
+
+  const L = (ar, en) => (window.PKW && PKW.S && PKW.S.lang === "en" ? en : ar);
+  const T = {
+    title: L("إشعارات المتجر", "Store notifications"),
+    why: L("لما ننزل منتجات جديدة أو عرض، هنبعتلك إشعار. مش أكتر من كام رسالة في الشهر، وتقدر تقفلها في أي وقت.", "When we add new pieces or run an offer we will send you a notification. Only a few messages a month, and you can turn it off any time."),
+    on: L("فعّل الإشعارات", "Turn on notifications"),
+    off: L("قفل الإشعارات", "Turn off notifications"),
+    enabled: L("الإشعارات مفعّلة", "Notifications are on"),
+    noSupport: L("المتصفح ده مش بيدعم الإشعارات، فمش هنقدر نوصلك رسالة عليه.", "This browser does not support notifications, so we cannot reach you here."),
+    denied: L("الإشعارات مقفولة من إعدادات المتصفح. افتحها من إعدادات الموقع عندك وبعدين ارجع هنا.", "Notifications are blocked in your browser settings. Allow them for this site, then come back."),
+    needLogin: L("سجّل دخول الأول عشان نربط الإشعارات بحسابك.", "Sign in first so we can tie notifications to your account."),
+    failed: L("مش قادرين نفعّل الإشعارات دلوقتي. جرب تاني بعد شوية.", "We could not turn notifications on right now. Please try again."),
+    offNow: L("الإشعارات اتقفلت.", "Notifications are off.")
+  };
+
+  function supported() {
+    return typeof navigator !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  }
+
+  function b64ToBytes(base64) {
+    const pad = "=".repeat((4 - (base64.length % 4)) % 4);
+    const s = (base64 + pad).replace(/-/g, "+").replace(/_/g, "/");
+    const raw = atob(s);
+    const out = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+
+  function hash(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return (h >>> 0).toString(16);
+  }
+
+  function docId(uid, endpoint) { return uid.slice(0, 8) + "_" + hash(endpoint); }
+
+  async function registration() {
+    const existing = await navigator.serviceWorker.getRegistration(CFG.swPath);
+    if (existing) return existing;
+    return navigator.serviceWorker.register(CFG.swPath, { scope: "./" });
+  }
+
+  async function fetchKey() {
+    const res = await fetch(CFG.keyUrl, { cache: "no-store" });
+    if (!res.ok) throw new Error("key " + res.status);
+    const body = await res.json();
+    const flat = (body && body.data && typeof body.data === "object") ? body.data : body;
+    for (const f of CFG.keyFields) {
+      const v = flat && flat[f];
+      if (typeof v === "string" && v.length > 20) return v;
+    }
+    throw new Error("no key in response");
+  }
+
+  async function enable() {
+    const user = PKW.S.user;
+    if (!user) { PKW.toast(T.needLogin); return false; }
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") { PKW.toast(T.denied); return false; }
+      const key = await fetchKey();
+      const reg = await registration();
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) });
+      const json = sub.toJSON();
+      const id = docId(user.uid, json.endpoint);
+      await PKW.db.collection(CFG.collection).doc(id).set({
+        endpoint: json.endpoint,
+        keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
+        uid: user.uid,
+        ua: (navigator.userAgent || "").slice(0, 300),
+        createdAt: Date.now()
+      });
+      try { localStorage.setItem(CFG.docStore, id); } catch (e) {}
+      return true;
+    } catch (e) {
+      PKW.toast(T.failed);
+      return false;
+    }
+  }
+
+  async function disable() {
+    try {
+      const reg = await navigator.serviceWorker.getRegistration(CFG.swPath);
+      const sub = reg ? await reg.pushManager.getSubscription() : null;
+      const user = PKW.S.user;
+      if (sub) {
+        const id = docId(user.uid, sub.endpoint);
+        await sub.unsubscribe().catch(() => {});
+        await PKW.db.collection(CFG.collection).doc(id).delete().catch(() => {});
+      }
+      let saved = null;
+      try { saved = localStorage.getItem(CFG.docStore); } catch (e) {}
+      if (saved && user) await PKW.db.collection(CFG.collection).doc(saved).delete().catch(() => {});
+      try { localStorage.removeItem(CFG.docStore); } catch (e) {}
+      PKW.toast(T.offNow);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  async function currentSub() {
+    try {
+      const reg = await navigator.serviceWorker.getRegistration(CFG.swPath);
+      if (!reg) return null;
+      return await reg.pushManager.getSubscription();
+    } catch (e) { return null; }
+  }
+
+  async function render(box) {
+    if (!box) return;
+    box.innerHTML = "";
+    if (!supported()) {
+      box.innerHTML = '<p class="muted" style="font-size:12.5px;margin:0;line-height:1.8">' + T.noSupport + "</p>";
+      return;
+    }
+    if (!CFG.keyUrl) return;                       // not wired to the sender yet: show nothing, never a dead button
+    if (!PKW.S.user) {
+      box.innerHTML = '<p class="muted" style="font-size:12.5px;margin:0;line-height:1.8">' + T.needLogin + "</p>";
+      return;
+    }
+    if (Notification.permission === "denied") {
+      box.innerHTML = '<p class="muted" style="font-size:12.5px;margin:0;line-height:1.8">' + T.denied + "</p>";
+      return;
+    }
+
+    const sub = await currentSub();
+    const on = !!sub && Notification.permission === "granted";
+    box.innerHTML =
+      '<h4 style="margin:0 0 6px;font-size:14px">' + T.title + "</h4>" +
+      '<p class="muted" style="font-size:12.5px;margin:0 0 10px;line-height:1.9">' + (on ? T.enabled : T.why) + "</p>" +
+      '<button class="btn ' + (on ? "btn-line" : "btn-gold") + '" type="button" id="pushBtn" style="width:100%">' + (on ? T.off : T.on) + "</button>";
+    const btn = document.getElementById("pushBtn");
+    if (btn) btn.onclick = async () => {
+      btn.disabled = true;
+      if (on) { await disable(); } else { const ok = await enable(); if (ok) PKW.toast(T.enabled); }
+      btn.disabled = false;
+      render(box);
+    };
+  }
+
+  window.PKW = window.PKW || {};
+  PKW.push = { render: render, enable: enable, disable: disable, supported: supported, setKeyUrl: (u) => { CFG.keyUrl = u; }, keyUrl: () => CFG.keyUrl };
+})();

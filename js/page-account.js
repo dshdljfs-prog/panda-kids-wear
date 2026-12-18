@@ -137,13 +137,15 @@ async function userView() {
         <h3 style="margin-top:0;font-size:16px">${PKW.t("myOrders")} (${orders.length})</h3>
         <div id="orders">${orders.length ? orders.map((o) => orderCard(o)).join("") : `<div class="muted">${PKW.S.lang === "ar" ? "لسه مفيش طلبات" : "No orders yet"}</div>`}</div>
       </div>
-      <div class="panel" style="margin-top:16px" id="notifBox" class="hide"></div>
+      <div class="panel" style="margin-top:16px" id="pushBox"></div>
+      <div class="panel" style="margin-top:16px" id="notifBox"></div>
       <div class="panel" style="margin-top:16px" id="favs">
         <h3 style="margin-top:0;font-size:16px">${PKW.t("favorites")} (${favs.length})</h3>
         ${favs.length ? `<div class="grid" style="grid-template-columns:repeat(3,1fr)">${favs.map(PKW.card).join("")}</div>` : `<div class="muted">${PKW.S.lang === "ar" ? "ضيف منتجات للمفضلة بضغطة القلب" : "Tap the heart on any product"}</div>`}
       </div>
     </div>
   </div>`;
+  if (PKW.push) PKW.push.render(document.getElementById("pushBox"));
   document.getElementById("psave").onclick = async () => {
     await PKW.saveProfile({
       name: document.getElementById("p_name").value.trim(),
