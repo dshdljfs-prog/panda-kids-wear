@@ -474,3 +474,5 @@ const PKW = (() => {
     favs: () => S.favs, toggleFav, createOrder, trackOrder, myOrders, getCoupon, getReviews, addReview,
     onAuth, signIn, signUp, signInGoogle, googleRedirectResult, signOut, saveProfile, getProfile, getShip, saveShip, clearShip, isAdmin, waLink, waGeneral, waProduct, waOrder, waNum, isStaff, govs, catName, db, auth };
 })();
+try { window.PKW = PKW; } catch (e) {}
+
