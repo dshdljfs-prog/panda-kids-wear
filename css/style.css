@@ -589,3 +589,5 @@ body[data-page="contact"] .wa-fab{display:none}
   .pay-badges span{white-space:nowrap;font-size:11px;padding:5px 8px}
 }
 .share-row{background:none;border:0;padding:0;font-family:inherit;color:inherit;cursor:pointer;display:flex;align-items:center;gap:8px}
+.hero-stats .stat-txt b{font-size:clamp(15px,2.2vw,19px);line-height:1.5;display:block;max-width:190px}
+.hero-stats .stat-txt span{display:block;margin-top:2px}
