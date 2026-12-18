@@ -126,16 +126,17 @@ const PKW = (() => {
   function cartTotals(coupon) {
     const lines = cartLines();
     const sub = lines.reduce((n, l) => n + l.line, 0);
-    const ship = (S.settings.shipping != null ? Number(S.settings.shipping) : 60);
+    const shipSet = S.settings.shipping != null && S.settings.shipping !== "";
+    const ship = shipSet ? Number(S.settings.shipping) : null;
     const freeOver = Number(S.settings.freeOver || 0);
-    let shipCost = sub === 0 ? 0 : (freeOver && sub >= freeOver ? 0 : ship);
+    let shipCost = sub === 0 ? 0 : (ship === null ? null : (freeOver && sub >= freeOver ? 0 : ship));
     let disc = 0;
     if (coupon) {
       if (coupon.type === "percent") disc = Math.round(sub * Number(coupon.value) / 100);
       else disc = Number(coupon.value || 0);
       disc = Math.min(disc, sub);
     }
-    return { lines, sub, ship: shipCost, disc, total: Math.max(0, sub + shipCost - disc) };
+    return { lines, sub, ship: shipCost, shipTbd: shipCost === null, disc, total: Math.max(0, sub + (shipCost || 0) - disc) };
   }
 
   /* ---------- favorites ---------- */
@@ -279,7 +280,7 @@ const PKW = (() => {
     const el = document.getElementById("app-header"); if (!el) return;
     const items = [["index.html", t("home")], ["shop.html", t("shop")], ["shop.html#cats", t("cats")], ["about.html", t("about")], ["contact.html", t("contact")]];
     el.innerHTML = `
-    <div class="announce">${esc(nm(S.settings, "announce") || t("freeShip") + " " + money(S.settings.freeOver || 1500))}</div>
+    ${(nm(S.settings, "announce") || (Number(S.settings.freeOver || 0) > 0 ? t("freeShip") + " " + money(Number(S.settings.freeOver)) : "")) ? `<div class="announce">${esc(nm(S.settings, "announce") || (t("freeShip") + " " + money(Number(S.settings.freeOver))))}</div>` : ""}
     <header class="site"><div class="wrap hd">
       <a class="brand" href="index.html">${logo()}<span>PANDA KIDS<small>KIDS WEAR</small></span></a>
       <nav class="main" id="nav">${items.map(([h, l]) => `<a href="${h}" class="${active === h ? "active" : ""}">${l}</a>`).join("")}

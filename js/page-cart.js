@@ -16,7 +16,7 @@ function render() {
   document.getElementById("summary").innerHTML = `
     <h3 style="margin-top:0">${PKW.t("total")}</h3>
     <div style="display:flex;justify-content:space-between;padding:6px 0"><span>${PKW.t("subtotal")}</span><b>${PKW.money(T.sub)}</b></div>
-    <div style="display:flex;justify-content:space-between;padding:6px 0"><span>${PKW.t("shipping")}</span><b>${T.ship === 0 ? (S.lang === "ar" ? "مجاني" : "Free") : PKW.money(T.ship)}</b></div>
+    <div style="display:flex;justify-content:space-between;padding:6px 0"><span>${PKW.t("shipping")}</span><b>${T.ship === null || T.ship === undefined ? (S.lang === "ar" ? "يتحدد عند التأكيد" : "Confirmed on order") : (T.ship === 0 ? (S.lang === "ar" ? "مجاني" : "Free") : PKW.money(T.ship))}</b></div>
     ${T.disc ? `<div style="display:flex;justify-content:space-between;padding:6px 0;color:#1c6b3a"><span>${PKW.t("discount")} ${coupon ? "(" + PKW.esc(coupon.id) + ")" : ""}</span><b>-${PKW.money(T.disc)}</b></div>` : ""}
     <div style="display:flex;justify-content:space-between;padding:14px 0;border-top:1px solid var(--line);margin-top:8px;font-size:19px"><b>${PKW.t("total")}</b><b>${PKW.money(T.total)}</b></div>
     <div class="field" style="margin-top:10px"><label>${PKW.t("coupon")}</label>

@@ -8,7 +8,7 @@ function render() {
   ${T.lines.map((l) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;font-size:13px;border-bottom:1px solid var(--line)">
    <span>${PKW.esc(PKW.nm(l.p, "name"))} × ${l.qty}</span><b>${PKW.money(l.line)}</b></div>`).join("")}
   <div style="display:flex;justify-content:space-between;padding:8px 0"><span>${PKW.t("subtotal")}</span><b>${PKW.money(T.sub)}</b></div>
-  <div style="display:flex;justify-content:space-between;padding:8px 0"><span>${PKW.t("shipping")}</span><b>${T.ship === 0 ? "مجاني" : PKW.money(T.ship)}</b></div>
+  <div style="display:flex;justify-content:space-between;padding:8px 0"><span>${PKW.t("shipping")}</span><b>${T.ship === null || T.ship === undefined ? "يتحدد عند التأكيد" : (T.ship === 0 ? "مجاني" : PKW.money(T.ship))}</b></div>
   ${T.disc ? `<div style="display:flex;justify-content:space-between;padding:8px 0;color:#1c6b3a"><span>${PKW.t("discount")}</span><b>-${PKW.money(T.disc)}</b></div>` : ""}
   <div style="display:flex;justify-content:space-between;padding:14px 0;border-top:1px solid var(--line);margin-top:6px;font-size:19px"><b>${PKW.t("total")}</b><b>${PKW.money(T.total)}</b></div>`;
  const g = document.getElementById("f_gov");
