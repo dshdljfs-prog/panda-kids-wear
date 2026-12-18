@@ -511,8 +511,8 @@ const PKW = (() => {
     return String(str || "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   }
   function productUrl(p) {
-    const sl = slugify(p.name_en || p.nameEn || "");
-    return sl ? sl + ".html" : "product.html?id=" + encodeURIComponent(p.id);
+    // صفحات الـslug الثابتة كانت للكتالوج القديم بس، فالمنتجات الجديدة بتفتح من product.html بالـid
+    return "product.html?id=" + encodeURIComponent(p.id);
   }
   function altText(p) {
     return ((p.name_ar || "") + " — " + (p.name_en || "")).trim();
