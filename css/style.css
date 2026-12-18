@@ -512,3 +512,6 @@ body[data-page="contact"] .wa-fab{display:none}
 .danger-zone .danger-step{display:grid;gap:8px;justify-items:start;border:1px solid #eedad6;background:#fff;border-radius:12px;padding:12px}
 .danger-zone .danger-step b{font-size:13px}
 @media(max-width:430px){.danger-zone .danger-step{justify-items:stretch}.danger-zone .danger-step button{width:100%}}
+
+/* بصمة نسخة اللوحة */
+.build-mark{font-size:11px;color:#9a9282;letter-spacing:.2px;text-align:center;padding:14px 8px 4px}
