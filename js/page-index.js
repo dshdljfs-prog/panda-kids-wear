@@ -143,3 +143,23 @@ PKW.boot("index.html");
     setInterval(paint, 60000);
   }).catch(function () {});
 })();
+
+/* الباندا 3D في الهيرو */
+(function () {
+  var host = document.getElementById("heroPanda");
+  if (!host) return;
+  var mod = null, started = false;
+  function start() {
+    if (started) return;
+    started = true;
+    import("./panda-3d.js").then(function (m) { mod = m; m.mount(host); }).catch(function () {});
+  }
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) start();
+        else if (mod && mod.unmount) { mod.unmount(); mod = null; started = false; }
+      });
+    }, { threshold: 0.25 }).observe(host);
+  } else start();
+})();
