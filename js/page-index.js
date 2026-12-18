@@ -40,10 +40,14 @@ PKW.boot("index.html");
 
 /* ---------- welcome panda (once per visitor) ---------- */
 (function () {
-  var KEY = "pkw_welcome_v1";
+  var SEEN = "pkw_welcome_seen", CLOSED = "pkw_welcome_closed";
   var el = document.getElementById("pandaHello");
   if (!el) return;
-  try { if (localStorage.getItem(KEY)) return; } catch (e) {}
+  // يظهر في كل زيارة جديدة، مرة واحدة بس لكل زيارة (مش مع كل تنقل داخلي)
+  try {
+    if (sessionStorage.getItem(CLOSED) || sessionStorage.getItem(SEEN)) return;
+    sessionStorage.setItem(SEEN, "1");
+  } catch (e) {}
   var isAr = function () { return (PKW.S && PKW.S.lang ? PKW.S.lang : "ar") === "ar"; };
   var txt = document.getElementById("phText");
   var btn = document.getElementById("phPlay");
@@ -64,14 +68,14 @@ PKW.boot("index.html");
     } catch (e) {}
   }
   paintText();
-  setTimeout(function () { el.classList.remove("hide"); paintText(); }, 900);
+  setTimeout(function () { el.classList.remove("hide"); paintText(); try { play(); } catch (e) {} }, 900);
   setTimeout(function () { el.classList.add("hide"); }, 12000);
   window.addEventListener("scroll", function () { if (window.scrollY > 220) el.classList.add("hide"); }, { passive: true });
   var pd = document.getElementById("phPanda");
   if (pd) pd.onclick = play;
   if (btn) btn.onclick = play;
   var x = document.getElementById("phX");
-  if (x) x.onclick = function () { el.classList.add("hide"); try { localStorage.setItem(KEY, "1"); } catch (e) {} };
+  if (x) x.onclick = function () { el.classList.add("hide"); try { sessionStorage.setItem(CLOSED, "1"); } catch (e) {} };
   // autoplay only after a real user gesture
   var started = false;
   var kick = function () {
