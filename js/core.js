@@ -281,7 +281,8 @@ const PKW = (() => {
     const st = S.settings || {};
     const text = nm(st, "announce") || (Number(st.freeOver || 0) > 0 ? t("freeShip") + " " + money(Number(st.freeOver)) : "");
     if (!text) return "";
-    if (st.announceOn === false) return "";
+    // الشريط مش بيظهر غير لما صاحب المتجر يشغّله بنفسه من اللوحة (announceOn === true)
+    if (st.announceOn !== true) return "";
     const link = String(st.announceLink || "").trim();
     const safe = /^https?:\/\//i.test(link) || /^[a-z0-9-]+\.html/i.test(link) ? link : "";
     const inner = `<span class="ann-track">${esc(text)}</span>`;
