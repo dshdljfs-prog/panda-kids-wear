@@ -787,6 +787,7 @@ async function couponsPane(pane) {
     if (!code) return PKW.toast("اكتب الكود");
     const sv = document.getElementById("cs").value, ev = document.getElementById("ce").value;
     await DB.collection("pkw_coupons").doc(code).set({
+      code: code,
       type: document.getElementById("ct").value, value: Number(document.getElementById("cv").value || 0),
       minOrder: Number(document.getElementById("cm").value || 0), active: true,
       startsAt: sv ? new Date(sv + "T00:00:00").getTime() : null, endsAt: ev ? new Date(ev + "T23:59:59").getTime() : null,

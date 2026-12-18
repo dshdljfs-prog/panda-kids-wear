@@ -205,7 +205,12 @@ const PKW = (() => {
     const v = d.data();
     if (v.active === false) return null;
     if (v.used === true) return null;
-    if (v.expires && Number(v.expires) < Date.now()) return null;
+    // الكوبونات من اللوحة بتتخزن بـ startsAt/endsAt، واللي من العجلة بـ expires — الاتنين بيتحسبوا
+    const now = Date.now();
+    const ends = Number(v.endsAt || v.expires || 0);
+    if (ends && ends < now) return null;
+    const starts = Number(v.startsAt || 0);
+    if (starts && starts > now) return null;
     return { id: d.id, ...v };
   }
   async function getReviews(pid) {

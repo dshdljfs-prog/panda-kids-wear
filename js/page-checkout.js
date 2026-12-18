@@ -153,7 +153,9 @@ document.getElementById("submit").onclick = async () => {
   if (PKW.S.user && sv && sv.checked) {
     try { await PKW.saveShip({ name, phone, gov, address: addr, notes }); } catch (e) { console.error(e); }
   }
-  if (coupon && coupon.id) {
+  // كوبون العجلة بيتعلّم مستخدم لصاحبه بس (ده اللي القواعد بتسمح بيه)،
+  // كوبون اللوحة بيبقى كود دعائي بيتستخدم لكل عميل مرة واحدة (المنع في السلة بالطلبات السابقة)
+  if (coupon && coupon.id && coupon.ownerUid && PKW.S.user && String(coupon.ownerUid) === String(PKW.S.user.uid)) {
    try { await PKW.db.collection("pkw_coupons").doc(coupon.id).set({ used: true, usedAt: Date.now(), usedOrder: order.code }, { merge: true }); }
    catch (e) { console.error("coupon mark used", e); }
   }
