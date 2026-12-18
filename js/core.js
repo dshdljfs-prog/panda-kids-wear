@@ -297,7 +297,11 @@ const PKW = (() => {
     + code);
   function newsItems() {
     const st = S.settings || {};
-    const list = Array.isArray(st.news) ? st.news : [];
+    let list = Array.isArray(st.news) ? st.news : [];
+    // توافق مع الإعداد القديم: نص الإعلان المفرد لسه بيتعرض كخبر واحد
+    if (!list.length && String(st.announce || "").trim() && st.announceOn !== false) {
+      list = [{ id: "legacy", text: st.announce, link: st.announceLink || "", on: true }];
+    }
     const now = Date.now();
     return list.filter((n) => n && n.on !== false && String(n.text || "").trim())
       .filter((n) => {
