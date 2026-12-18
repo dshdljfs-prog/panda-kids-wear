@@ -11,8 +11,8 @@ let fps = { frames: 0, last: 0, value: 0 };
 function mat(color, rough = 0.75, metal = 0.05) {
   return new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
 }
-const WHITE = () => mat(0xf7f3ea, 0.85);
-const BLACK = () => mat(0x14130f, 0.55);
+const WHITE = () => mat(0xfdfaf4, 0.92);
+const BLACK = () => mat(0x1b1916, 0.62);
 const GOLD = () => mat(0xc9a227, 0.35, 0.65);
 
 function sphere(r, seg = 24, matr = WHITE()) {
@@ -36,7 +36,7 @@ function build() {
   const head = new THREE.Group();
   head.position.y = 0.25;
   root.add(head);
-  const skull = sphere(0.72, 32, WHITE());
+  const skull = sphere(0.72, 40, WHITE());
   skull.scale.set(1, 0.94, 0.92);
   head.add(skull);
 
@@ -127,6 +127,20 @@ function build() {
   ring.position.y = -0.36;
   root.add(ring);
 
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d");
+  const rg = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+  rg.addColorStop(0, "rgba(20,18,14,.34)");
+  rg.addColorStop(0.55, "rgba(20,18,14,.14)");
+  rg.addColorStop(1, "rgba(20,18,14,0)");
+  g.fillStyle = rg; g.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = -1.78;
+  root.add(shadow);
+
   parts = { head, eyes, brows, jaw, arms, body };
   return root;
 }
@@ -190,16 +204,19 @@ export function mount(el) {
 
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 20);
-  camera.position.set(0, -0.08, 3.25);
-  camera.lookAt(0, -0.22, 0);
+  camera.position.set(0, -0.1, 2.95);
+  camera.lookAt(0, -0.26, 0);
 
-  scene.add(new THREE.HemisphereLight(0xfff6e0, 0x2a2620, 1.15));
-  const key = new THREE.DirectionalLight(0xffffff, 1.25);
-  key.position.set(2.2, 3, 3.2);
+  scene.add(new THREE.HemisphereLight(0xfffaf0, 0x3a342a, 1.45));
+  const key = new THREE.DirectionalLight(0xfff3dd, 1.7);
+  key.position.set(2.4, 3.2, 3.4);
   scene.add(key);
-  const rim = new THREE.DirectionalLight(0xc9a227, 0.9);
-  rim.position.set(-2.5, 1.2, -2);
+  const rim = new THREE.DirectionalLight(0xc9a227, 1.25);
+  rim.position.set(-2.6, 1.4, -2.2);
   scene.add(rim);
+  const fill = new THREE.DirectionalLight(0xffffff, 0.45);
+  fill.position.set(-1.2, -0.6, 2.6);
+  scene.add(fill);
 
   scene.add(build());
   clock = new THREE.Clock();
