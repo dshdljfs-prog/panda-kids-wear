@@ -613,6 +613,8 @@ body[data-page="contact"] .wa-fab{display:none}
 body[data-page="product"] .wa-fab{display:none}
 .act + .panel{margin-bottom:18px}
 @media(max-width:820px){body[data-page="product"] #main{padding-bottom:calc(24px + env(safe-area-inset-bottom))}}
+/* السلة: مساحة تحت كارت الإجمالي عشان أزرار التعويم ما تقعدش على نص الأرقام */
+@media(max-width:820px){body[data-page="cart"] #cartWrap{padding-bottom:calc(104px + env(safe-area-inset-bottom))}}
 
 /* ---- شريط الأخبار المتحرك ---- */
 .announce.ticker{padding:0;height:42px;overflow:hidden;display:flex;align-items:center;background:linear-gradient(90deg,#0b0b0a,#141310 45%,#0b0b0a);border-bottom:1px solid rgba(201,162,39,.28)}
