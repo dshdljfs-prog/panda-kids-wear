@@ -8,8 +8,38 @@ let renderer, scene, camera, root, parts = {}, clock, raf = 0, running = false;
 let state = { blinkAt: 0, waveUntil: 0, thinkUntil: 0, hopAt: 0, jawUntil: 0 };
 let fps = { frames: 0, last: 0, value: 0 };
 
+
+function furTexture(size = 256) {
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const g = c.getContext("2d");
+  g.fillStyle = "#808080";
+  g.fillRect(0, 0, size, size);
+  for (let i = 0; i < 9000; i++) {
+    const x = Math.random() * size, y = Math.random() * size;
+    const a = 0.05 + Math.random() * 0.16;
+    const w = 1 + Math.random() * 2.2;
+    g.strokeStyle = Math.random() > 0.5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`;
+    g.lineWidth = w;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + (Math.random() - 0.5) * 2, y + 2 + Math.random() * 3);
+    g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(3, 3);
+  return t;
+}
+
+let FUR = null;
 function mat(color, rough = 0.75, metal = 0.05) {
-  return new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+  const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+  if (!FUR) FUR = furTexture();
+  m.roughnessMap = FUR;
+  m.bumpMap = FUR;
+  m.bumpScale = 0.012;
+  return m;
 }
 const WHITE = () => mat(0xfdfaf4, 0.92);
 const BLACK = () => mat(0x1b1916, 0.62);
@@ -23,7 +53,7 @@ function build() {
   root = new THREE.Group();
 
   // الجسم
-  const body = sphere(0.78, 24, BLACK());
+  const body = sphere(0.78, 36, BLACK());
   body.scale.set(1, 0.95, 0.85);
   body.position.y = -0.85;
   root.add(body);
@@ -36,7 +66,7 @@ function build() {
   const head = new THREE.Group();
   head.position.y = 0.25;
   root.add(head);
-  const skull = sphere(0.72, 40, WHITE());
+  const skull = sphere(0.72, 56, WHITE());
   skull.scale.set(1, 0.94, 0.92);
   head.add(skull);
 
@@ -61,15 +91,21 @@ function build() {
   const eyes = new THREE.Group();
   head.add(eyes);
   [-1, 1].forEach((s) => {
-    const white = sphere(0.082, 18, mat(0xffffff, 0.5));
+    const white = sphere(0.084, 24, new THREE.MeshStandardMaterial({ color: 0xf3efe6, roughness: 0.18, metalness: 0.0 }));
     white.position.set(0.26 * s, 0.08, 0.7);
     eyes.add(white);
-    const pupil = sphere(0.05, 16, mat(0x0a0a0a, 0.4));
-    pupil.position.set(0.26 * s, 0.085, 0.775);
+    const iris = sphere(0.052, 22, new THREE.MeshStandardMaterial({ color: 0x2a2118, roughness: 0.12, metalness: 0.15 }));
+    iris.position.set(0.26 * s, 0.082, 0.762);
+    eyes.add(iris);
+    const pupil = sphere(0.03, 18, new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.06 }));
+    pupil.position.set(0.26 * s, 0.082, 0.792);
     eyes.add(pupil);
-    const glint = sphere(0.014, 8, mat(0xffffff, 0.2));
-    glint.position.set(0.24 * s, 0.11, 0.82);
-    eyes.add(glint);
+    const wet = sphere(0.016, 12, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.02, metalness: 0.0 }));
+    wet.position.set(0.243 * s, 0.104, 0.812);
+    eyes.add(wet);
+    const wet2 = sphere(0.008, 10, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.02 }));
+    wet2.position.set(0.281 * s, 0.062, 0.808);
+    eyes.add(wet2);
   });
 
   // الحواجب
@@ -217,6 +253,9 @@ export function mount(el) {
   const fill = new THREE.DirectionalLight(0xffffff, 0.45);
   fill.position.set(-1.2, -0.6, 2.6);
   scene.add(fill);
+  const kick = new THREE.DirectionalLight(0xfff0d0, 0.55);
+  kick.position.set(0.6, 2.2, -3.2);
+  scene.add(kick);
 
   scene.add(build());
   clock = new THREE.Clock();
@@ -240,6 +279,29 @@ export function mount(el) {
     if (document.hidden) { running = false; cancelAnimationFrame(raf); }
     else if (renderer) { running = true; clock.getDelta(); loop(); }
   });
+}
+
+export function writeTo(p) {
+  if (!parts.arms) return;
+  const t = Math.max(0, Math.min(1, p));
+  const arm = parts.arms[1];
+  // الدراع بتتحرك مع الكتابة: من بداية السطر (يمين) لآخره (شمال)
+  arm.rotation.z = -1.15 + t * 0.35;
+  arm.rotation.x = -0.25 + Math.sin(t * Math.PI) * 0.1;
+  if (parts.head) {
+    parts.head.rotation.y = -0.28 + t * 0.5;
+    parts.head.rotation.x = 0.06;
+  }
+  if (parts.jaw) parts.jaw.rotation.x = Math.abs(Math.sin(t * 22)) * 0.08;
+}
+
+export function endWrite() {
+  if (!parts.arms) return;
+  const arm = parts.arms[1];
+  arm.rotation.z = -0.18;
+  arm.rotation.x = 0;
+  if (parts.head) { parts.head.rotation.y = 0; parts.head.rotation.x = 0; }
+  if (parts.jaw) parts.jaw.rotation.x = 0;
 }
 
 export function react(name) {

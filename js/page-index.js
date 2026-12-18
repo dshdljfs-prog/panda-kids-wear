@@ -144,42 +144,52 @@ PKW.boot("index.html");
   }).catch(function () {});
 })();
 
-/* الباندا 3D في الهيرو */
+/* الباندا 3D + الكتابة بالقلم: نفس قيمة التقدم بتحرك الدراع وتكشف الحروف */
 (function () {
   var host = document.getElementById("heroPanda");
-  if (!host) return;
-  var mod = null, started = false;
-  function start() {
-    if (started) return;
-    started = true;
-    import("./panda-3d.js?v=6").then(function (m) { mod = m; m.mount(host); }).catch(function () {});
-  }
-  if ("IntersectionObserver" in window) {
-    new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) {
-        if (e.isIntersecting) start();
-        else if (mod && mod.unmount) { mod.unmount(); mod = null; started = false; }
-      });
-    }, { threshold: 0.05, rootMargin: "200px 0px" }).observe(host);
-  } else start();
-})();
-
-/* اسم المتجر بيكتب نفسه مرة واحدة في الزيارة */
-(function () {
   var band = document.getElementById("mascotBand");
   var name = document.getElementById("mbName");
-  if (!band || !name) return;
+  if (!host || !band || !name) return;
+
   var RM = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var seen = false;
   try { seen = sessionStorage.getItem("pkw_name_written") === "1"; } catch (e) {}
   if (RM || seen) { band.classList.add("static"); return; }
-  var io = new IntersectionObserver(function (es) {
-    es.forEach(function (e) {
-      if (!e.isIntersecting) return;
-      band.classList.add("write");
-      try { sessionStorage.setItem("pkw_name_written", "1"); } catch (err) {}
-      io.disconnect();
+
+  var mod = null, mounted = false, started = false;
+
+  function mount() {
+    if (mounted) return Promise.resolve(mod);
+    mounted = true;
+    return import("./panda-3d.js?v=7").then(function (m) { mod = m; m.mount(host); return m; }).catch(function () { return null; });
+  }
+
+  function write() {
+    if (started) return;
+    started = true;
+    mount().then(function (m) {
+      var t0 = performance.now(), DUR = 2300;
+      function frame(now) {
+        var p = Math.min(1, (now - t0) / DUR);
+        var eased = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+        name.style.clipPath = "inset(0 " + (100 - eased * 100).toFixed(2) + "% 0 0)";
+        if (m && m.writeTo) m.writeTo(eased);
+        if (p < 1) requestAnimationFrame(frame);
+        else {
+          name.style.clipPath = "none";
+          band.classList.add("written");
+          if (m && m.endWrite) m.endWrite();
+          try { sessionStorage.setItem("pkw_name_written", "1"); } catch (e) {}
+        }
+      }
+      requestAnimationFrame(frame);
     });
-  }, { threshold: 0.4 });
-  io.observe(band);
+  }
+
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { if (e.isIntersecting) { mount(); write(); } });
+    }, { threshold: 0.35 }).observe(band);
+  } else { mount(); write(); }
 })();
+
