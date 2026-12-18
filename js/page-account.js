@@ -110,6 +110,23 @@ async function userView() {
         <button class="btn btn-line" id="sclear" style="width:100%;margin-top:8px">مسح البيانات المحفوظة</button>
       </div>
       <div class="panel" style="margin-top:16px">
+        <h3 style="margin-top:0;font-size:15px">عناوين التوصيل</h3>
+        <p class="muted" style="font-size:12.5px;margin:0 0 10px">تقدر تحفظ أكتر من عنوان (البيت، الشغل، بيت العيلة) وتختار واحد وقت الطلب.</p>
+        <div id="addrList">${((prof.addresses) || []).map((a, i) => `<div class="row-line" style="align-items:flex-start">
+          <div><b style="font-size:13px">${PKW.esc(a.label || "عنوان")}${a.isDefault ? ' <span class="status done">افتراضي</span>' : ""}</b>
+            <div class="muted" style="font-size:12px">${PKW.esc(a.name || "")} · ${PKW.esc(a.phone || "")} · ${PKW.esc(a.gov || "")}<br>${PKW.esc(a.address || "")}</div></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            ${a.isDefault ? "" : `<button class="btn btn-ghost btn-sm" data-addrdef="${i}">افتراضي</button>`}
+            <button class="btn btn-ghost btn-sm" data-addrdel="${i}" style="color:#b03a2e">حذف</button>
+          </div></div>`).join("") || '<div class="muted" style="font-size:12.5px">لسه مفيش عناوين محفوظة</div>'}</div>
+        <div class="field" style="margin-top:10px"><label>اسم العنوان</label><input id="a_label" placeholder="البيت / الشغل"></div>
+        <div class="row2"><div class="field"><label>اسم المستلم</label><input id="a_name"></div>
+          <div class="field"><label>الموبايل</label><input id="a_phone" inputmode="tel"></div></div>
+        <div class="field"><label>المحافظة</label><select id="a_gov">${PKW.govs.map((g) => `<option>${g}</option>`).join("")}</select></div>
+        <div class="field"><label>العنوان بالتفصيل</label><textarea id="a_addr" rows="2"></textarea></div>
+        <button class="btn btn-line btn-sm" id="a_add">إضافة عنوان</button>
+      </div>
+      <div class="panel" style="margin-top:16px">
         <h3 style="margin-top:0;font-size:15px">${PKW.t("track")}</h3>
         <div style="display:flex;gap:8px"><input id="tcode" placeholder="PKW-XXXXXXXX" style="flex:1;padding:12px;border:1.5px solid var(--line);border-radius:11px"><button class="btn btn-dark btn-sm" id="tbtn">${PKW.t("track")}</button></div>
         <div id="tres" style="margin-top:12px"></div>
@@ -189,6 +206,30 @@ async function userView() {
     if (!added.length) return PKW.toast("المنتجات دي مش متاحة دلوقتي");
     PKW.toast("اتضاف للسلة: " + added.length + " منتج");
     setTimeout(() => (location.href = "cart.html"), 700);
+  });
+  const saveAddrs = async (list) => { await PKW.saveProfile({ addresses: list }); await PKW.toast("تم حفظ العناوين"); userView(); };
+  document.getElementById("a_add").onclick = async () => {
+    const a = {
+      label: document.getElementById("a_label").value.trim() || "عنوان",
+      name: document.getElementById("a_name").value.trim(),
+      phone: document.getElementById("a_phone").value.trim(),
+      gov: document.getElementById("a_gov").value,
+      address: document.getElementById("a_addr").value.trim(),
+      isDefault: !((prof.addresses || []).length)
+    };
+    if (a.name.length < 3) return PKW.toast("اكتب اسم المستلم");
+    if (!/^01[0-9]{9}$/.test(a.phone)) return PKW.toast("رقم الموبايل مش صحيح (11 رقم يبدأ ب 01)");
+    if (a.address.length < 8) return PKW.toast("اكتب عنوان أوضح");
+    await saveAddrs((prof.addresses || []).concat([a]));
+  };
+  document.querySelectorAll("[data-addrdel]").forEach((b) => b.onclick = async () => {
+    const list = (prof.addresses || []).filter((_, i) => i !== Number(b.dataset.addrdel));
+    await saveAddrs(list);
+  });
+  document.querySelectorAll("[data-addrdef]").forEach((b) => b.onclick = async () => {
+    const idx = Number(b.dataset.addrdef);
+    const list = (prof.addresses || []).map((a, i) => ({ ...a, isDefault: i === idx }));
+    await saveAddrs(list);
   });
   document.getElementById("out").onclick = () => PKW.signOut();
   document.getElementById("tbtn").onclick = doTrack;
