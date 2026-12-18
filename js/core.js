@@ -232,7 +232,7 @@ const PKW = (() => {
   const isAdmin = () => !!(S.user && S.user.emailVerified && ["dshdljfs@gmail.com", "bod01276461885@gmail.com"].includes(S.user.email));
 
   /* ---------- ui ---------- */
-  const logo = (cls) => '<img src="assets/logo.svg" alt="Panda Kids Wear">';
+  const logo = (cls) => '<img src="assets/logo-panda.png" alt="Panda Kids Wear" width="44" height="44">';
   const waLink = (msg) => {
     const n = String(S.settings.whatsapp || "").replace(/[^0-9]/g, "");
     if (!n) return "";
