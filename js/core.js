@@ -453,7 +453,7 @@ const PKW = (() => {
     <footer class="site"><div class="wrap">
       <div class="f-grid">
         <div>
-          <div class="f-brand">${logo()} PANDA KIDS WEAR</div>
+          <div class="f-brand">${logo()}<span class="f-mark">PANDA KIDS WEAR</span></div>
           <p class="f-note">${S.lang === "ar" ? "ملابس أطفال بتصميم فخم وخامات قطنية مريحة، من أول يوم لطفلك لحد أول يوم مدرسة." : "Premium kids clothing in soft cotton, from baby's first day to the first day of school."}</p>
         </div>
         <div><h4>${t("shop")}</h4>${S.cats.slice(0, 6).map((c) => `<a href="cat-${c.id}.html">${esc(nm(c, "name"))}</a>`).join("")}</div>
