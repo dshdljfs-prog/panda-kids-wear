@@ -318,6 +318,7 @@ function orderCard(o, withActions) {
     </div>
     <div class="adm-row-sub">${PKW.esc(c.name || "")} · <span class="nw">${PKW.esc(c.phone || "")}</span> · ${PKW.esc(c.gov || "")}</div>
     <div class="adm-row-sub">${new Date(o.createdAt || Date.now()).toLocaleString("ar-EG")} · ${o.payment === "wallet" ? "فودافون كاش" : "الدفع عند الاستلام"}</div>
+    <div class="adm-row-sub">الشحن: ${o.shipping == null ? "يتحدد عند التأكيد" : PKW.money(o.shipping)}${Number(o.discount || 0) ? " · الخصم: " + PKW.money(o.discount) : ""}${o.coupon ? " · كوبون " + PKW.esc(o.coupon) : ""}</div>
     <div class="adm-row-sub">${(o.items || []).map((i) => PKW.esc(i.name) + " ×" + i.qty).join(" · ")}</div>
     <div class="adm-row-sub">${PKW.esc(c.address || "")}${c.notes ? " — " + PKW.esc(c.notes) : ""}</div>
     ${(() => { const p = priceProblems(o); return p.length ? `<div class="adm-warn"><b>السعر المُرسل لا يطابق الكتالوج</b>${p.map((x) => `<div>${PKW.esc(x.name)}: المُرسل ${PKW.money(x.sent)}${x.cat === null ? " — المنتج مش موجود في الكتالوج" : " — الكتالوج " + PKW.money(x.cat)}</div>`).join("")}</div>` : ""; })()}
