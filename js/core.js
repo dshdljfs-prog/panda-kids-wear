@@ -419,6 +419,8 @@ const PKW = (() => {
 
   // لينك العجلة في الهيدر بيتبع إعدادات العجلة نفسها: مخفية أو مقفولة أو مفيش جائزة مفعّلة = مفيش لينك
   const wheelOn = () => !!(S.wheel && S.wheel.enabled !== false && S.wheel.hidden !== true && S.wheelPrizes > 0);
+  // صفحة العجلة موجودة في جذر الموقع بس، فلازم لينك صح من صفحات /en
+  const wheelHref = () => (S.lang === "ar" ? "wheel.html" : "../wheel.html");
   function loadWheelState() {
     const cfgOk = () => !!(S.wheel && S.wheel.enabled !== false && S.wheel.hidden !== true);
     return db.collection("pkw_wheel_config").doc("main").get()
@@ -436,7 +438,7 @@ const PKW = (() => {
   function header(active) {
     const el = document.getElementById("app-header"); if (!el) return;
     const items = [["index.html", t("home")], ["shop.html", t("shop")], ["wardrobe.html", S.lang === "ar" ? "دولاب باندا الذكي" : "Smart Wardrobe"]];
-    if (wheelOn()) items.push(["wheel.html", S.lang === "ar" ? "عجلة الحظ" : "Lucky Wheel"]);
+    if (wheelOn()) items.push([wheelHref(), S.lang === "ar" ? "عجلة الحظ" : "Lucky Wheel"]);
     items.push(["shop.html#cats", t("cats")], ["about.html", t("about")], ["contact.html", t("contact")]);
     el.innerHTML = `
     ${announceBar()}
@@ -575,6 +577,7 @@ const PKW = (() => {
     document.documentElement.dir = S.lang === "ar" ? "rtl" : "ltr";
     document.body.dir = S.lang === "ar" ? "rtl" : "ltr";
     paintCartBadge();
+    syncGiftFab();
     document.querySelectorAll("[data-t]").forEach((n) => {
       const v = (T[S.lang] || T.ar)[n.dataset.t];
       if (v != null && typeof v === "string") n.textContent = v;
@@ -586,6 +589,27 @@ const PKW = (() => {
     const n = cartCount(); b.textContent = n; b.classList.toggle("hide", n === 0);
     const f = document.getElementById("favBadge");
     if (f) { f.textContent = S.favs.length; f.classList.toggle("hide", !S.favs.length); }
+  }
+  // زر الهدية العائم: نفس شرط لينك الهيدر بالظبط (العجلة مفعّلة، مش مخفية، وفيه جائزة واحدة على الأقل)
+  function syncGiftFab() {
+    const page = document.body.dataset.page || "";
+    const here = (location.pathname.split("/").pop() || "").toLowerCase();
+    const show = wheelOn() && page !== "admin" && page !== "maintenance" && here !== "wheel.html";
+    let el = document.getElementById("giftFab");
+    if (!show) {
+      if (el) el.remove();
+      document.body.classList.remove("has-gift");
+      return;
+    }
+    if (el) return;
+    el = document.createElement("a");
+    el.id = "giftFab";
+    el.className = "gift-fab";
+    el.href = wheelHref();
+    el.setAttribute("aria-label", S.lang === "ar" ? "عجلة الحظ - جرب حظك واكسب هدية" : "Lucky Wheel - spin and win a prize");
+    el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 11h15.6v8.6H4.2z"/><path d="M2.8 7.6h18.4V11H2.8z"/><path d="M12 7.6v12"/><path d="M12 7.6C10.7 4.7 9.5 3.6 8.1 3.6a2.2 2.2 0 0 0 0 4.4"/><path d="M12 7.6c1.3-2.9 2.5-4 3.9-4a2.2 2.2 0 0 1 0 4.4"/></svg>';
+    document.body.appendChild(el);
+    document.body.classList.add("has-gift");
   }
   function setLang(l) { S.lang = l; localStorage.setItem("pkw_lang", l); header(document.body.dataset.page === "home" ? "index.html" : (document.body.dataset.page || "") + ".html"); footer(); paint(); }
   let toastTimer;
