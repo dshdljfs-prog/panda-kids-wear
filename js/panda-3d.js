@@ -226,12 +226,16 @@ export function mount(el) {
   running = true;
   loop();
 
-  window.addEventListener("resize", () => {
+  const fit = () => {
     if (!renderer || !el.clientWidth) return;
-    const W = el.clientWidth, H = el.clientHeight;
+    const W = el.clientWidth, H = el.clientHeight || el.clientWidth;
     renderer.setSize(W, H, false);
     camera.aspect = W / H; camera.updateProjectionMatrix();
-  });
+  };
+  fit();
+  requestAnimationFrame(fit);
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(el);
+  window.addEventListener("resize", fit);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { running = false; cancelAnimationFrame(raf); }
     else if (renderer) { running = true; clock.getDelta(); loop(); }
