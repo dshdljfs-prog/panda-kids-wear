@@ -473,3 +473,13 @@ body[data-page="contact"] .wa-fab{display:none}
 .sty-total b{display:block;font-size:22px;color:var(--gold3)}
 .sty-total-actions{display:flex;gap:8px;flex-wrap:wrap}
 @media(max-width:430px){.sty-card{grid-template-columns:88px 1fr}.sty-thumb img{width:88px;height:104px}.sty-start{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}.sty-startcard img{height:112px}.sty-total-actions .btn{flex:1 1 100%}}
+
+/* كارت نسّقلي في الرئيسية */
+.style-cta{display:flex;align-items:center;gap:14px;justify-content:space-between;flex-wrap:wrap;text-decoration:none;
+  background:linear-gradient(120deg,#201f1c 0%,#0b0b0a 62%,#241f14 100%);border:1px solid rgba(201,162,39,.4);
+  border-radius:18px;padding:16px 18px;box-shadow:0 18px 40px -26px rgba(11,11,11,.6)}
+.style-cta .sc-txt{display:grid;gap:4px;min-width:0}
+.style-cta b{color:#f3ecdd;font-size:15px}
+.style-cta span{color:#cdc4b4;font-size:12.5px;overflow-wrap:anywhere}
+.style-cta .sc-go{flex:none;background:var(--gold);color:#1a1710;font-weight:900;font-size:12.5px;padding:10px 16px;border-radius:999px}
+@media(max-width:430px){.style-cta{padding:14px}.style-cta .sc-go{width:100%;text-align:center}}
