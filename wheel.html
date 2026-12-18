@@ -10,12 +10,15 @@
 <link rel="icon" href="favicon.ico" sizes="any">
 <meta name="theme-color" content="#0b0b0b">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/wheel.css?v=1">
+<link rel="stylesheet" href="css/wheel.css?v=2">
 </head>
 <body>
 <header class="wh-head">
   <a class="wh-brand" href="index.html"><img src="assets/logo-panda.png" alt="" width="34" height="34"><span>PANDA KIDS</span></a>
-  <a class="wh-back" href="index.html">رجوع للمتجر</a>
+  <div class="wh-head-right">
+    <button class="wh-mute" id="whMute" type="button" aria-pressed="false" aria-label="الصوت شغال" title="الصوت شغال">🔊</button>
+    <a class="wh-back" href="index.html">رجوع للمتجر</a>
+  </div>
 </header>
 
 <main class="wh-wrap">
@@ -48,6 +51,14 @@
     <a class="wh-cta" href="index.html">ارجع للمتجر</a>
   </section>
 
+  <section class="wh-card wh-paused" id="whClosed" hidden>
+    <div class="wh-paused-ico" aria-hidden="true">🎡</div>
+    <h1>العجلة مقفولة دلوقتي</h1>
+    <p id="whClosedWhen"></p>
+    <p class="wh-count" id="whClosedCount" hidden></p>
+    <a class="wh-cta" href="index.html">ارجع للمتجر</a>
+  </section>
+
   <section class="wh-card wh-paused" id="whLoading">
     <p>بنجهز العجلة…</p>
   </section>
@@ -56,6 +67,6 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="js/wheel.js?v=3"></script>
+<script src="js/wheel.js?v=4"></script>
 </body>
 </html>
