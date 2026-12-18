@@ -1335,7 +1335,9 @@ function productForm(p) {
     </div>
     <div class="row2">
       <div class="field"><label>المخزون</label><input id="p_stock" type="number" inputmode="numeric" value="${Number(v.stock||0)}">
-        <label class="sold-chk"><input type="checkbox" id="p_soldout" ${Number(v.stock||0) === 0 ? "checked" : ""}> خلص من المخزون (يخلي المخزون صفر)</label></div>
+        ${Number(v.stock||0) === 0
+          ? `<button type="button" class="sold-btn on" id="p_soldout_btn" data-prev="8">رجّعه للمخزون</button>`
+          : `<button type="button" class="sold-btn" id="p_soldout_btn" data-prev="">خلص من المخزون</button>`}</div>
       <div class="field"><label>شارة</label><select id="p_badge">${[["","بدون"],["new","جديد"],["best","الأكثر مبيعًا"],["offer","عرض"]].map(([k,l])=>`<option value="${k}" ${v.badge===k?"selected":""}>${l}</option>`).join("")}</select></div>
     </div>
 
@@ -1410,6 +1412,20 @@ function productForm(p) {
     PKW.toast("تم إضافة الصور");
   };
 
+  const soldBtn = document.getElementById("p_soldout_btn");
+  if (soldBtn) soldBtn.onclick = () => {
+    const st = document.getElementById("p_stock");
+    if (Number(st.value || 0) > 0) {
+      soldBtn.dataset.prev = st.value;
+      st.value = "0";
+      soldBtn.classList.add("on");
+      soldBtn.textContent = "رجّعه للمخزون";
+    } else {
+      st.value = soldBtn.dataset.prev || "8";
+      soldBtn.classList.remove("on");
+      soldBtn.textContent = "خلص من المخزون";
+    }
+  };
   document.getElementById("p_cancel").onclick = () => el.innerHTML = "";
   document.getElementById("p_save").onclick = async () => {
     const free = document.getElementById("p_sizes_free").value.split(",").map((x)=>x.trim()).filter(Boolean);
@@ -1420,7 +1436,7 @@ function productForm(p) {
       cat: document.getElementById("p_cat").value,
       badge: document.getElementById("p_badge").value,
       price: Number(document.getElementById("p_price").value||0),
-      stock: document.getElementById("p_soldout").checked ? 0 : Number(document.getElementById("p_stock").value||0),
+      stock: Number(document.getElementById("p_stock").value||0),
       cost: Number(document.getElementById("p_cost").value||0),
       hidden: document.getElementById("p_hidden").value === "1",
       sizes: Array.from(new Set(sizes.concat(free))),
