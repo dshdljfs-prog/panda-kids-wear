@@ -22,9 +22,22 @@ function walletEnabled() {
   return !!(s.payments && s.payments.wallet) && num.length >= 10;
 }
 function applyPayMethods() {
-  const opt = document.getElementById("walletOpt");
-  if (!opt) return;
+  let opt = document.getElementById("walletOpt");
   const on = walletEnabled();
+  if (!opt && on) {
+    // خيار المحفظة بيتضاف بس لما الإدارة تفعّله وتحط رقم المحفظة
+    const wrap = document.querySelector('input[name=pay][value=cod]').closest("div");
+    const lbl = document.createElement("label");
+    lbl.className = "panel";
+    lbl.id = "walletOpt";
+    lbl.style.cssText = "display:flex;gap:10px;align-items:center;cursor:pointer;padding:14px";
+    lbl.innerHTML = '<input type="radio" name="pay" value="wallet"><b style="font-size:14px">' +
+      (PKW.S.lang === "ar" ? "فودافون كاش / محفظة إلكترونية" : "Vodafone Cash / mobile wallet") + "</b>";
+    wrap.appendChild(lbl);
+    lbl.querySelector("input").onchange = paintPayNotes;
+    opt = lbl;
+  }
+  if (!opt) return;
   opt.classList.toggle("hide", !on);
   if (!on) {
     const r = opt.querySelector("input");

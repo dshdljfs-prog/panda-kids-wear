@@ -4,7 +4,7 @@ const AR = {
  statProducts: "منتج متاح", statCod: "الدفع عند الاستلام", statCodSub: "متاح على كل الطلبات",
  fc1: "خامات قطن 100%", fc2: "الدفع عند الاستلام", shopByCat: "اتفرج على أقسام المتجر",
  promoTitle: "خصومات على مختار من أطقم الخروج", promoSub: "العرض ساري على المختار من أطقم الخروج والبيجامات، والكميات محدودة.",
- f1t: "شحن لكل المحافظات", f1s: "بيتحدد حسب المحافظة وبيتأكد معاك قبل التسليم", f2t: "الدفع عند الاستلام", f2s: "أو فودافون كاش",
+ f1t: "الشحن بيتأكد قبل التسليم", f1s: "بنكلمك نأكد التفاصيل والسعر قبل ما نجهز الطلب", f2t: "الدفع عند الاستلام", f2s: "بتدفع كاش للمندوب عند التسليم",
  f3t: "استبدال واسترجاع", f3s: "خلال {n} يوم", f4t: "دعم على واتساب", f4s: "بنساعدك تختار المقاس",
  catProducts: "منتج"
 };
@@ -13,7 +13,7 @@ const EN = {
  statProducts: "products", statCod: "Cash on delivery", statCodSub: "available on every order",
  fc1: "100% cotton fabrics", fc2: "Cash on delivery", shopByCat: "Browse the store categories",
  promoTitle: "Discounts on selected outfit sets", promoSub: "Valid on selected outfit sets and pyjamas, limited quantities.",
- f1t: "Nationwide delivery", f1s: "set by governorate and confirmed with you before delivery", f2t: "Cash on delivery", f2s: "or Vodafone Cash",
+ f1t: "Nationwide delivery", f1s: "set by governorate and confirmed with you before delivery", f2t: "Cash on delivery", f2s: "you pay the courier on delivery",
  f3t: "Returns & exchange", f3s: "within {n} days", f4t: "WhatsApp support", f4s: "we help you pick a size",
  catProducts: "products"
 };

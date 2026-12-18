@@ -812,6 +812,7 @@ function settingsPane(pane) {
     <div class="row2"><div class="field"><label>اسم المتجر (عربي)</label><input id="s_ar" value="${PKW.esc(s.store_ar || "")}"></div>
       <div class="field"><label>Store name (EN)</label><input id="s_en" value="${PKW.esc(s.store_en || "")}"></div></div>
     <div class="field"><label>وصف المتجر</label><textarea id="s_desc" rows="2">${PKW.esc(s.desc_ar || "")}</textarea></div>
+    <div class="field"><label><input type="checkbox" id="s_shipok" ${s.shippingConfirmed === true ? "checked" : ""}> قيمة الشحن مؤكدة (لازم تتعلّم قبل ما تظهر للعميل)</label></div>
     <div class="field"><label>مدة الاستبدال والاسترجاع (أيام)</label><input id="s_ret" type="number" min="0" max="60" value="${PKW.esc(s.returnsDays || 14)}"></div>
     <div class="field"><label>صفحة فيسبوك (رابط كامل)</label><input id="s_fb" value="${PKW.esc(s.facebook || "https://www.facebook.com/pandakids53")}" placeholder="https://www.facebook.com/pandakids53" dir="ltr"></div>
     <div class="field"><label>رقم واتساب (بكود الدولة)</label><input id="s_wa" value="${PKW.esc(s.whatsapp || "")}" placeholder="201207419368"></div>
@@ -1081,6 +1082,7 @@ function settingsPane(pane) {
       whatsapp: document.getElementById("s_wa").value.replace(/[^0-9]/g, ""),
       facebook: document.getElementById("s_fb").value.trim(),
       returnsDays: Number(document.getElementById("s_ret").value) || 14,
+      shippingConfirmed: document.getElementById("s_shipok").checked,
       logo: document.getElementById("s_logo").value.trim(),
       bannerUrl: document.getElementById("s_banner").value.trim(),
       shipping: document.getElementById("s_ship").value === "" ? null : Number(document.getElementById("s_ship").value),

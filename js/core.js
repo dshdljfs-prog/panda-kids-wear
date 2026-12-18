@@ -126,7 +126,7 @@ const PKW = (() => {
   function cartTotals(coupon) {
     const lines = cartLines();
     const sub = lines.reduce((n, l) => n + l.line, 0);
-    const shipSet = S.settings.shipping != null && S.settings.shipping !== "";
+    const shipSet = S.settings.shipping != null && S.settings.shipping !== "" && S.settings.shippingConfirmed === true;
     const ship = shipSet ? Number(S.settings.shipping) : null;
     const freeOver = Number(S.settings.freeOver || 0);
     let shipCost = sub === 0 ? 0 : (ship === null ? null : (freeOver && sub >= freeOver ? 0 : ship));
@@ -463,7 +463,7 @@ const PKW = (() => {
         ${wa ? `<div class="soc-row"><a class="soc" href="${waGeneral()}" target="_blank" rel="noopener" aria-label="WhatsApp"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2c-5.5 0-9.96 4.46-9.96 9.96 0 1.76.46 3.42 1.27 4.86L2 22l5.3-1.32a9.9 9.9 0 0 0 4.74 1.2c5.5 0 9.96-4.46 9.96-9.96S17.54 2 12.04 2zm0 18.1c-1.53 0-2.96-.42-4.18-1.14l-.3-.18-3.1.77.8-3.02-.2-.31a8.1 8.1 0 0 1-1.25-4.36c0-4.5 3.66-8.15 8.16-8.15s8.15 3.65 8.15 8.15-3.65 8.24-8.08 8.24zm4.5-6.1c-.25-.13-1.47-.72-1.7-.8-.23-.09-.4-.13-.56.12-.17.25-.64.8-.79.96-.14.17-.29.19-.54.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.38-1.72-.15-.25-.02-.39.11-.51.11-.11.25-.29.37-.43.12-.15.16-.25.25-.42.08-.17.04-.31-.02-.44-.06-.12-.56-1.35-.77-1.85-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.44.06-.67.31-.23.25-.88.86-.88 2.1s.9 2.44 1.03 2.61c.12.17 1.77 2.7 4.29 3.79.6.26 1.06.41 1.43.53.6.19 1.15.16 1.58.1.48-.07 1.47-.6 1.68-1.18.21-.58.21-1.08.15-1.18-.06-.11-.23-.17-.48-.3z"/></svg></a><span class="soc-lbl">${S.lang === "ar" ? "واتساب المتجر" : "Store WhatsApp"}</span></div>` : ""}
         <button class="soc-row share-row" id="shareStore" type="button"><span class="soc" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg></span><span class="soc-lbl">${S.lang === "ar" ? "شارك المتجر" : "Share the store"}</span></button>
           <p class="f-note">${S.lang === "ar" ? "الدفع عند الاستلام متاح — والشحن بيتأكد معاك قبل التسليم." : "Cash on delivery available - shipping is confirmed with you before delivery."}</p>
-          <div class="pay"><span>${t("cod")}</span><span>Vodafone Cash</span></div>
+          <div class="pay"><span>${t("cod")}</span>${(S.settings.payments && S.settings.payments.wallet && String(S.settings.walletNumber||"").replace(/[^0-9]/g,"").length >= 10) ? "<span>" + (S.lang === "ar" ? "فودافون كاش" : "Vodafone Cash") + "</span>" : ""}</div>
         </div>
       </div>
       <div class="f-bottom"><span>© ${new Date().getFullYear()} Panda Kids Wear — ${S.lang === "ar" ? "كل الحقوق محفوظة" : "All rights reserved"}</span>
