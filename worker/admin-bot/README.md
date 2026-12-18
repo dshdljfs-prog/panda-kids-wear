@@ -57,6 +57,16 @@ npx wrangler secret put BOT_CLAIM_CODE
 `panda-admin-bot@boda-store-44a77.iam.gserviceaccount.com` بدور **Cloud Datastore User**،
 ومفتاحه في secret `FIREBASE_SERVICE_ACCOUNT` على Cloudflare بس — مش في الريبو.
 
+## إشعارات الويب (Web Push)
+
+- المفتاح العام: `GET /push/key` → `{"key":"B…"}` (65 بايت base64url، VAPID P-256).
+- المفتاح الخاص في secret `VAPID_PRIVATE` (JWK) — مش في الريبو.
+- الاشتراكات في `pkw_push_subs/{id}` = `{endpoint, keys:{p256dh, auth}, uid, ua, createdAt}`، الموقع هو اللي بيكتبها.
+- الإرسال من البوت: 🔔 إشعارات (للمالك) → عنوان → نص → لينك → كل المسجلين أو حساب واحد → معاينة → إرسال.
+- شكل الرسالة اللي بتوصل: `{title, body, url, tag, at}` (JSON).
+- التشفير aes128gcm (RFC 8291) + توقيع VAPID ES256، كله Web Crypto من غير أي مكتبة.
+- الأجهزة الميتة (404/410) بتتمسح، وفيه حد أدنى دقيقة بين كل إرسال والتاني.
+
 ## الخطوات الجارية
 
 حالة أي خطوة متعددة (إضافة منتج، كوبون، إدمن، منح) بتتحفظ في KV باسم `STATE`

@@ -27,6 +27,7 @@ const plain = (doc) => Object.fromEntries(Object.entries(doc.fields || {}).map((
 const put = (path, obj) => store.set(path, { fields: Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, enc(v)])) });
 
 const tgCalls = [];
+const pushCalls = [];
 let msgId = 100;
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init = {}) => {
@@ -41,6 +42,12 @@ globalThis.fetch = async (url, init = {}) => {
     tgCalls.push({ method: m, body });
     if (m === "getFile") return new Response(JSON.stringify({ ok: true, result: { file_path: "photos/p.jpg" } }), { status: 200 });
     return new Response(JSON.stringify({ ok: true, result: { message_id: ++msgId } }), { status: 200 });
+  }
+  if (u.startsWith("https://push.example/")) {
+    const hdrs = {};
+    for (const [k, v] of Object.entries(init.headers || {})) hdrs[k.toLowerCase()] = v;
+    pushCalls.push({ url: u, headers: hdrs, body: init.body });
+    return new Response("", { status: u.includes("dead") ? 410 : 201 });
   }
   if (u.startsWith("https://firestore.googleapis.com/")) {
     const prefix = "/v1/projects/boda-store-44a77/databases/(default)/documents";
@@ -83,6 +90,7 @@ const { privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }
 const env = {
   BOT_TOKEN: "T", WEBHOOK_SECRET: "S", BOT_CLAIM_CODE: "CLAIM", PROJECT_ID: "boda-store-44a77",
   WORKER_URL: "https://bot.example", OWNER_TELEGRAM_ID: "555",
+  VAPID_PRIVATE: JSON.stringify(crypto.generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ format: "jwk" })),
   FIREBASE_SERVICE_ACCOUNT: JSON.stringify({ client_email: "b@x.iam", private_key: privateKey.export({ type: "pkcs8", format: "pem" }).toString() }),
 };
 const worker = (await import("./worker.js")).default;
@@ -318,6 +326,116 @@ ok("wheel grant created with the agreed shape");
 await post(cb("wg:delx:u1"));
 assert.ok(!store.get("pkw_wheel_grants/u1"));
 ok("grant revoked");
+
+
+/* Web Push */
+{
+  const r = await worker.fetch(new Request("https://bot.example/push/key"), env, {});
+  const j = await r.json();
+  assert.match(j.key, /^B[A-Za-z0-9_-]{80,}$/);
+  ok("push public key endpoint");
+}
+{
+  const b64u = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const mk = () => {
+    const { publicKey } = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const raw = publicKey.export({ format: "jwk" });
+    const d64 = (x) => Buffer.from(String(x).replace(/-/g, "+").replace(/_/g, "/"), "base64");
+    return { p256dh: b64u(Buffer.concat([Buffer.from([4]), d64(raw.x), d64(raw.y)])), auth: b64u(crypto.randomBytes(16)) };
+  };
+  put("pkw_push_subs/s1", { endpoint: "https://push.example/good/1", keys: mk(), uid: "u1", createdAt: Date.now() });
+  put("pkw_push_subs/s2", { endpoint: "https://push.example/dead/1", keys: mk(), uid: "u2", createdAt: Date.now() });
+  await post(cb("n:h"));
+  assert.match(lastEdit().body.text, /أجهزة مشتركة/);
+  await post(cb("n:new"));
+  await post(msg("خصم النهاردة"));
+  await post(msg("خصم 20% على كل الملابس"));
+  await post(msg("/shop.html"));
+  await post(cb("n:aud:all"));
+  assert.match(lastSend().body.text, /هيبعت/);
+  await post(cb("n:ok"));
+  assert.equal(pushCalls.length, 2);
+  const c0 = pushCalls[0];
+  assert.match(c0.headers.authorization, /^vapid t=.+\..+\..+, k=B/);
+  assert.equal(c0.headers["content-encoding"], "aes128gcm");
+  const body = new Uint8Array(c0.body);
+  assert.equal(body[20], 65); // idlen
+  assert.equal(body[21], 4); // uncompressed point
+  assert.ok(body.length > 86);
+  assert.ok(!store.get("pkw_push_subs/s2"));
+  assert.ok(store.get("pkw_push_subs/s1"));
+  assert.match(lastEdit().body.text, /وصل: <b>1<\/b>/);
+  const logs = [...store.keys()].filter((k) => k.startsWith("pkw_logs/")).map((k) => plain(store.get(k)));
+  assert.ok(logs.some((l) => /إرسال إشعارات/.test(l.action) && /وصل 1/.test(l.target)));
+  ok("push send, dead prune, audit");
+  await post(cb("n:new"));
+  await post(msg("تاني"));
+  await post(msg("مش هينفع دلوقتي"));
+  await post(msg("-"));
+  await post(cb("n:aud:all"));
+  await post(cb("n:ok"));
+  assert.match(lastSend().body.text, /استنى دقيقة/);
+  ok("push rate limit");
+}
+
+
+/* فك التشفير والتأكد من توقيع VAPID (تحقق حقيقي، مش شكلي) */
+{
+  const wc = globalThis.crypto;
+  const ua = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const uaJwk = ua.publicKey.export({ format: "jwk" });
+  const b64u = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const d64 = (x) => Buffer.from(String(x).replace(/-/g, "+").replace(/_/g, "/"), "base64");
+  const uaRaw = Buffer.concat([Buffer.from([4]), d64(uaJwk.x), d64(uaJwk.y)]);
+  const auth = crypto.randomBytes(16);
+  put("pkw_push_subs/dec1", { endpoint: "https://push.example/good/dec", keys: { p256dh: b64u(uaRaw), auth: b64u(auth) }, uid: "u1", createdAt: Date.now() });
+  pushCalls.length = 0;
+  put("pkw_bot/state", { ...plain(store.get("pkw_bot/state") || { fields: {} }), lastPushAt: 0 });
+  await post(cb("n:h"));
+  await post(cb("n:new"));
+  await post(msg("عنوان"));
+  await post(msg("نص"));
+  await post(msg("-"));
+  await post(cb("n:aud:all"));
+  await post(cb("n:ok"));
+  const call = pushCalls.find((c) => c.url.includes("/dec")) || pushCalls[0];
+  const body = new Uint8Array(call.body);
+  const salt = body.slice(0, 16);
+  const idlen = body[20];
+  const asPub = body.slice(21, 21 + idlen);
+  const ct = body.slice(21 + idlen);
+  const uaPriv = await wc.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: uaJwk.x, y: uaJwk.y, d: ua.privateKey.export({ format: "jwk" }).d }, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
+  const asKey = await wc.subtle.importKey("raw", asPub, { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const shared = new Uint8Array(await wc.subtle.deriveBits({ name: "ECDH", public: asKey }, uaPriv, 256));
+  const cat = (...a) => { const n = a.reduce((x, y) => x + y.length, 0); const o = new Uint8Array(n); let off = 0; for (const x of a) { o.set(x, off); off += x.length; } return o; };
+  const hk = async (ikm, sl, info, len) => {
+    const k = await wc.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
+    return new Uint8Array(await wc.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: sl, info }, k, len * 8));
+  };
+  const info = cat(new TextEncoder().encode("WebPush: info\0"), uaRaw, asPub);
+  const ikm = await hk(shared, auth, info, 32);
+  const cek = await hk(ikm, salt, new TextEncoder().encode("Content-Encoding: aes128gcm\0"), 16);
+  const nonce = await hk(ikm, salt, new TextEncoder().encode("Content-Encoding: nonce\0"), 12);
+  const aes = await wc.subtle.importKey("raw", cek, "AES-GCM", false, ["decrypt"]);
+  const decoded = new TextDecoder().decode(await wc.subtle.decrypt({ name: "AES-GCM", iv: nonce }, aes, ct));
+  assert.ok(decoded.endsWith("\u0002"));
+  const msgObj = JSON.parse(decoded.slice(0, -1));
+  assert.equal(msgObj.title, "عنوان");
+  assert.equal(msgObj.body, "نص");
+  assert.equal(msgObj.url, "/");
+  ok("push payload decrypts with the subscription key");
+
+  const authz = call.headers.authorization;
+  const jwt = /t=([^,]+)/.exec(authz)[1];
+  const [h, c, sig] = jwt.split(".");
+  const claims = JSON.parse(Buffer.from(c.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString());
+  assert.equal(claims.aud, "https://push.example");
+  assert.ok(claims.exp > Date.now() / 1000);
+  const pubKey = crypto.createPublicKey({ key: { kty: "EC", crv: "P-256", x: JSON.parse(env.VAPID_PRIVATE).x, y: JSON.parse(env.VAPID_PRIVATE).y }, format: "jwk" });
+  const okSig = crypto.verify("sha256", Buffer.from(h + "." + c), { key: pubKey, dsaEncoding: "ieee-p1363" }, Buffer.from(sig.replace(/-/g, "+").replace(/_/g, "/"), "base64"));
+  assert.ok(okSig);
+  ok("VAPID JWT signature verifies");
+}
 
 console.log("\nALL TESTS PASSED");
 await realFetch;

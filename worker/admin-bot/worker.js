@@ -182,7 +182,7 @@ async function allowed(env, fromId, perm) {
   return p.perms.includes(perm);
 }
 function permFor(data) {
-  if (data.startsWith("ad:")) return "owner";
+  if (data.startsWith("ad:") || data.startsWith("n:")) return "owner";
   if (data.startsWith("lg:")) return "owner";
   if (data.startsWith("o:") || data.startsWith("os:") || data.startsWith("oc:") || data.startsWith("cu:") || data.startsWith("cuo:") || data.startsWith("st:")) return "orders";
   if (data.startsWith("p:") || data.startsWith("pf:") || data.startsWith("pc:") || data.startsWith("pcat:") || data.startsWith("ph:") || data.startsWith("pd:") || data.startsWith("pa:") || data.startsWith("px:") || data.startsWith("cat:")) return "products";
@@ -241,7 +241,7 @@ function menuKb(p) {
   if (has("orders")) line5.push({ text: "📊 الأرقام", callback_data: "st:h" });
   if (p.owner) line5.push({ text: "📋 السجل", callback_data: "lg:l" });
   if (line5.length) rows.push(line5);
-  if (p.owner) rows.push([{ text: "👤 الإدمنز", callback_data: "ad:l" }]);
+  if (p.owner) rows.push([{ text: "👤 الإدمنز", callback_data: "ad:l" }, { text: "🔔 إشعارات", callback_data: "n:h" }]);
   if (!rows.length) rows.push([{ text: "مفيش صلاحيات لسه", callback_data: "m:home" }]);
   return kb(rows);
 }
@@ -800,6 +800,114 @@ async function grantDetail(env, chatId, messageId, uid) {
   return edit(env, chatId, messageId, text, kb(rows));
 }
 
+
+/* ============================ Web Push ============================ */
+const PUSH_PUBLIC = "BBiSxm4GX-B6T2wCcGIi4iIxKICw1hp-4m2EURcUHzIH-L1_SLgK1YnyWSJEyuzHvJwtqQRbFvt5AzzE1Ns8084";
+const b64uToBytes = (s) => {
+  s = String(s || "").replace(/-/g, "+").replace(/_/g, "/");
+  while (s.length % 4) s += "=";
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+};
+const concatBytes = (...arrs) => {
+  const len = arrs.reduce((n, a) => n + a.length, 0);
+  const out = new Uint8Array(len);
+  let off = 0;
+  for (const a of arrs) { out.set(a, off); off += a.length; }
+  return out;
+};
+async function hkdf(ikm, salt, info, len) {
+  const k = await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info }, k, len * 8));
+}
+async function vapidHeader(env, endpoint) {
+  const priv = JSON.parse(env.VAPID_PRIVATE);
+  const aud = new URL(endpoint).origin;
+  const header = b64url(JSON.stringify({ typ: "JWT", alg: "ES256" }));
+  const claims = b64url(JSON.stringify({ aud, exp: nowSec() + 12 * 3600, sub: env.VAPID_SUBJECT || "mailto:admin@panda-kids-wear" }));
+  const key = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: priv.x, y: priv.y, d: priv.d }, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(`${header}.${claims}`));
+  return `vapid t=${header}.${claims}.${b64urlBytes(new Uint8Array(sig))}, k=${PUSH_PUBLIC}`;
+}
+async function encryptPush(sub, plaintext) {
+  const uaPub = b64uToBytes(sub.keys.p256dh);
+  const auth = b64uToBytes(sub.keys.auth);
+  const eph = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
+  const ephPub = new Uint8Array(await crypto.subtle.exportKey("raw", eph.publicKey));
+  const uaKey = await crypto.subtle.importKey("raw", uaPub, { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: uaKey }, eph.privateKey, 256));
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const keyInfo = concatBytes(new TextEncoder().encode("WebPush: info\0"), uaPub, ephPub);
+  const ikm = await hkdf(shared, auth, keyInfo, 32);
+  const cek = await hkdf(ikm, salt, new TextEncoder().encode("Content-Encoding: aes128gcm\0"), 16);
+  const nonce = await hkdf(ikm, salt, new TextEncoder().encode("Content-Encoding: nonce\0"), 12);
+  const aes = await crypto.subtle.importKey("raw", cek, "AES-GCM", false, ["encrypt"]);
+  const padded = concatBytes(new TextEncoder().encode(plaintext), new Uint8Array([2]));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, aes, padded));
+  const rs = new Uint8Array(4);
+  new DataView(rs.buffer).setUint32(0, 4096);
+  return concatBytes(salt, rs, new Uint8Array([ephPub.length]), ephPub, ct);
+}
+async function sendPush(env, sub, payload) {
+  const body = await encryptPush(sub, JSON.stringify(payload));
+  const authz = await vapidHeader(env, sub.endpoint);
+  const r = await fetch(sub.endpoint, {
+    method: "POST",
+    headers: {
+      authorization: authz, "content-encoding": "aes128gcm", "content-type": "application/octet-stream",
+      ttl: "86400", urgency: "normal", topic: payload.tag || "panda",
+    },
+    body,
+  });
+  return r.status;
+}
+async function pushSubs(env) {
+  const out = [];
+  let page = await fsQuery(env, "pkw_push_subs", { limit: 300 });
+  out.push(...page);
+  return out;
+}
+async function notifyScreen(env, chatId, messageId) {
+  const subs = await pushSubs(env);
+  const last = await getState(env);
+  return edit(env, chatId, messageId,
+    `🔔 <b>إشعارات الموقع</b>\nأجهزة مشتركة: <b>${subs.length}</b>` +
+    (last.lastPushAt ? `\nآخر إرسال: ${new Date(Number(last.lastPushAt)).toLocaleString("en-GB")} — ${Number(last.lastPushOk) || 0} وصل` : ""),
+    kb([[{ text: "✏️ رسالة جديدة", callback_data: "n:new" }], [back("m:home", "🏠 القائمة")]]));
+}
+async function pushPreview(env, chatId, f) {
+  const d = f.data || {};
+  return send(env, chatId,
+    `هيبعت للـ <b>${d.audience === "one" ? "حساب واحد" : "كل المسجلين"}</b>:\n\n<b>${esc(d.title)}</b>\n${esc(d.body)}` +
+    (d.url ? `\n🔗 ${esc(d.url)}` : ""),
+    kb([[{ text: "✅ ابعت", callback_data: "n:ok" }, { text: "إلغاء", callback_data: "n:no" }]]));
+}
+async function pushSend(env, fromId, chatId, messageId, d) {
+  const st = await getState(env);
+  const lastAt = Number(st.lastPushAt || 0);
+  if (Date.now() - lastAt < 60 * 1000) return send(env, chatId, "استنى دقيقة بين كل إرسال والتاني.");
+  let subs = await pushSubs(env);
+  if (d.audience === "one" && d.uid) subs = subs.filter((s) => s.uid === d.uid);
+  if (!subs.length) return send(env, chatId, "مفيش أجهزة مشتركة تبع الحساب ده.");
+  const payload = { title: d.title, body: d.body, url: d.url || "/", tag: "panda-" + Date.now(), at: Date.now() };
+  let ok = 0, dead = 0, fail = 0;
+  for (const s of subs) {
+    try {
+      const code = await sendPush(env, s, payload);
+      if (code >= 200 && code < 300) ok++;
+      else if (code === 404 || code === 410) { dead++; await fsDelete(env, "pkw_push_subs/" + s.id); }
+      else fail++;
+    } catch (e) { fail++; }
+  }
+  await patchState(env, { lastPushAt: Date.now(), lastPushOk: ok });
+  await audit(env, fromId, "إرسال إشعارات", `وصل ${ok} · فشل ${fail} · اتمسح ${dead}`);
+  return edit(env, chatId, messageId,
+    `📨 خلص الإرسال\nوصل: <b>${ok}</b>\nفشل: ${fail}\nأجهزة ميتة اتمسحت: ${dead}`,
+    kb([[{ text: "🔔 الإشعارات", callback_data: "n:h" }], [back("m:home", "🏠 القائمة")]]));
+}
+
 /* ============================ الرسائل ============================ */
 async function onMessage(env, msg, fromId) {
   const chatId = msg.chat.id;
@@ -827,7 +935,7 @@ async function onMessage(env, msg, fromId) {
   if (Array.isArray(msg.photo) && msg.photo.length) return handlePhoto(env, msg, chatId);
 
   const f = await flowGet(env, chatId);
-  const FLOW_PERM = { product_new: "products", product_field: "products", cat_new: "products", cat_rename: "products", order_search: "orders", coupon_new: "coupons", setting: "settings", wheel_prize: "wheel", wheel_time: "wheel", prize_field: "wheel", grant: "wheel", grant_search: "wheel", admin_add: "owner" };
+  const FLOW_PERM = { product_new: "products", product_field: "products", cat_new: "products", cat_rename: "products", order_search: "orders", coupon_new: "coupons", setting: "settings", wheel_prize: "wheel", wheel_time: "wheel", prize_field: "wheel", grant: "wheel", grant_search: "wheel", admin_add: "owner", notif: "owner" };
   if (f && Date.now() - Number(f.at || 0) <= FLOW_TTL) {
     const fp = FLOW_PERM[f.kind];
     if (fp === "owner" && !(await permsOf(env, fromId)).owner) { await flowClear(env, chatId); return send(env, chatId, "ده للمالك بس."); }
@@ -920,6 +1028,35 @@ async function onMessage(env, msg, fromId) {
           return adminAddPerms(env, chatId, nf);
         }
       }
+      if (f.kind === "notif") {
+        const d0 = f.data || {};
+        if (f.step === "title") {
+          const t = text1(msg.text, 60);
+          if (!t) return send(env, chatId, "العنوان لازم من 1 لـ 60 حرف.");
+          await flowSet(env, chatId, { kind: "notif", step: "body", data: { ...d0, title: t } });
+          return ask(env, chatId, "نص الإشعار:", "خصم 20% على كل الملابس لحد بكرة");
+        }
+        if (f.step === "body") {
+          const t = text1(msg.text, 200);
+          if (!t) return send(env, chatId, "النص لازم من 1 لـ 200 حرف.");
+          await flowSet(env, chatId, { kind: "notif", step: "link", data: { ...d0, body: t } });
+          return ask(env, chatId, "لينك يفتح لما يدوس (أو «-» لو مفيش):", "/shop.html");
+        }
+        if (f.step === "link") {
+          const raw = String(msg.text || "").trim();
+          const url = raw === "-" ? "" : raw;
+          if (url && !/^\/(?!\/)|^https?:\/\//.test(url)) return send(env, chatId, "اللينك لازم يبدأ بـ / أو https://");
+          await flowSet(env, chatId, { kind: "notif", step: "aud", data: { ...d0, url } });
+          return send(env, chatId, "هيبعت لمين؟", kb([[{ text: "👥 كل المسجلين", callback_data: "n:aud:all" }, { text: "👤 حساب واحد", callback_data: "n:aud:one" }]]));
+        }
+        if (f.step === "who") {
+          const who = await resolveUid(env, msg.text);
+          if (!who) return send(env, chatId, "مش لاقي الحساب ده.");
+          const full = { ...d0, uid: who.uid, name: who.name };
+          await flowSet(env, chatId, { kind: "notif", step: "confirm", data: full });
+          return pushPreview(env, chatId, { data: full });
+        }
+      }
       if (f.kind === "grant_search") {
         await flowClear(env, chatId);
         return grantsScreen(env, chatId, null, 0, msg.text);
@@ -1002,6 +1139,29 @@ async function onCallback(env, cq, fromId) {
     if (d === "lg:l") return logScreen(env, chatId, messageId);
     if (d === "lg:x") return;
     if (d === "st:h") return statsScreen(env, chatId, messageId);
+
+    /* الإشعارات */
+    if (d === "n:h") return notifyScreen(env, chatId, messageId);
+    if (d === "n:new") { await flowSet(env, chatId, { kind: "notif", step: "title", data: {} }); return ask(env, chatId, "عنوان الإشعار (سطر قصير):", "خصم النهاردة"); }
+    if (d === "n:no") { await flowClear(env, chatId); return notifyScreen(env, chatId, messageId); }
+    if (d === "n:aud:all") {
+      const f = await flowTake(env, chatId, "notif");
+      if (!f || f.step !== "aud") return send(env, chatId, "الخطوة انتهت — ابدأ من الأول.");
+      await flowSet(env, chatId, { kind: "notif", step: "confirm", data: { ...f.data, audience: "all" } });
+      return pushPreview(env, chatId, { data: { ...f.data, audience: "all" } });
+    }
+    if (d === "n:aud:one") {
+      const f = await flowTake(env, chatId, "notif");
+      if (!f || f.step !== "aud") return send(env, chatId, "الخطوة انتهت — ابدأ من الأول.");
+      await flowSet(env, chatId, { kind: "notif", step: "who", data: { ...f.data, audience: "one" } });
+      return ask(env, chatId, "مين الحساب؟ اكتب رقم الموبايل أو uid:", "01012345678");
+    }
+    if (d === "n:ok") {
+      const f = await flowTake(env, chatId, "notif");
+      if (!f || f.step !== "confirm") return send(env, chatId, "الخطوة انتهت — ابدأ من الأول.");
+      await flowClear(env, chatId);
+      return pushSend(env, fromId, chatId, messageId, f.data);
+    }
 
     /* الإدمنز */
     if (d === "ad:l") return adminsScreen(env, chatId, messageId);
@@ -1363,6 +1523,7 @@ export default {
     const url = new URL(req.url);
     if (req.method === "GET") {
       if (url.pathname === "/health") return jsonRes({ ok: true, service: "panda-admin-bot" });
+      if (url.pathname === "/push/key") return jsonRes({ key: PUSH_PUBLIC });
       return new Response("panda admin bot", { status: 200 });
     }
     if (req.method !== "POST") return new Response("method", { status: 405 });
