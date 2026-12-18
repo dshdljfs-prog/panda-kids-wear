@@ -4,5 +4,10 @@ Disallow: /admin.html
 Disallow: /cart.html
 Disallow: /checkout.html
 Disallow: /account.html
+Disallow: /en/admin.html
+Disallow: /en/cart.html
+Disallow: /en/checkout.html
+Disallow: /en/account.html
 
 Sitemap: https://dshdljfs-prog.github.io/panda-kids-wear/sitemap.xml
+Sitemap: https://dshdljfs-prog.github.io/panda-kids-wear/en/sitemap.xml

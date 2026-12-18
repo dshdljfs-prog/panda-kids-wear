@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://*.googleapis.com https://securetoken.googleapis.com https://identitytoolkit.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com; frame-src https://*.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout | Panda Kids Wear</title>
+<meta property="og:locale" content="en_US">
+<meta property="og:site_name" content="Panda Kids Wear">
+<meta property="og:url" content="https://dshdljfs-prog.github.io/panda-kids-wear/en/checkout.html">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://dshdljfs-prog.github.io/panda-kids-wear/assets/og-storefront.jpg">
+<meta name="twitter:image" content="https://dshdljfs-prog.github.io/panda-kids-wear/assets/og-storefront.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Checkout | Panda Kids Wear">
+<meta name="twitter:description" content="Complete your order with cash on delivery or Vodafone Cash.">
+<meta name="twitter:image" content="https://dshdljfs-prog.github.io/panda-kids-wear/assets/og-storefront.jpg">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="../assets/favicon-16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../assets/apple-touch-icon.png">
+<link rel="manifest" href="../site.webmanifest">
+<meta name="theme-color" content="#0b0b0b">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Playfair+Display:wght@600;700&family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/style.css?v=55">
+<link rel="alternate" hreflang="ar" href="https://dshdljfs-prog.github.io/panda-kids-wear/checkout.html">
+<link rel="alternate" hreflang="en" href="https://dshdljfs-prog.github.io/panda-kids-wear/en/checkout.html">
+<link rel="alternate" hreflang="x-default" href="https://dshdljfs-prog.github.io/panda-kids-wear/checkout.html">
+<link rel="canonical" href="https://dshdljfs-prog.github.io/panda-kids-wear/en/checkout.html">
+</head>
+<body data-page="cart">
+<div id="app-header"></div>
+<section class="page-head"><div class="wrap">
+ <div class="crumbs"><a href="../index.html" data-t="home">الرئيسية</a> / <a href="../cart.html" data-t="cart">السلة</a> / <span data-t="checkout">إتمام الطلب</span></div>
+ <h1 style="font-size:clamp(24px,3vw,34px)" data-t="checkout">إتمام الطلب</h1>
+</div></section>
+<section class="sec"><div class="wrap" style="display:grid;grid-template-columns:1.4fr .9fr;gap:22px;align-items:start" id="wrap">
+ <div class="panel">
+  <h3 style="margin-top:0">بيانات التوصيل</h3>
+  <div id="authBox" class="panel" style="padding:14px;margin-bottom:14px;background:var(--cream)">
+   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between">
+    <span id="authMsg" class="muted" style="font-size:13px">ادخل بحساب جوجل وبياناتك هتتعبّى لوحدها، وتقدر تتابع طلبك من حسابك.</span>
+    <button class="btn btn-line btn-sm" id="gbtn" type="button">الدخول بحساب جوجل</button>
+   </div>
+  </div>
+  <div class="row2">
+   <div class="field"><label data-t="name">الاسم بالكامل</label><input id="f_name" autocomplete="name"></div>
+   <div class="field"><label data-t="phone">رقم الموبايل</label><input id="f_phone" inputmode="tel" placeholder="01xxxxxxxxx" autocomplete="tel"></div>
+  </div>
+  <div class="field"><label data-t="gov">المحافظة</label><select id="f_gov"></select></div>
+  <div class="field"><label data-t="address">العنوان بالتفصيل</label><textarea id="f_addr" rows="3" placeholder="الشارع، رقم العمارة، الدور، علامة مميزة"></textarea></div>
+  <div class="field"><label data-t="notes">ملاحظات (اختياري)</label><input id="f_notes"></div>
+  <div id="saveBox" class="hide" style="margin:2px 0 14px;padding:12px;border:1.5px dashed var(--line);border-radius:12px">
+   <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;font-size:13px">
+    <input type="checkbox" id="f_save" style="margin-top:3px">
+    <span>احفظ التعديلات لحسابي<br><span class="muted" style="font-size:12px">هتتعبّى لوحدها في الطلب الجاي. محفوظة في حسابك بس.</span></span>
+   </label>
+  </div>
+  <h3>طريقة الدفع</h3>
+  <div style="display:grid;gap:10px">
+   <label class="panel" style="display:flex;gap:10px;align-items:center;cursor:pointer;padding:14px">
+    <input type="radio" name="pay" value="cod" checked><b style="font-size:14px">الدفع عند الاستلام</b></label>
+   <label class="panel hide" id="walletOpt" style="display:flex;gap:10px;align-items:center;cursor:pointer;padding:14px">
+    <input type="radio" name="pay" value="wallet"><b style="font-size:14px">فودافون كاش / محفظة إلكترونية</b></label>
+  </div>
+  <input id="f_hp" name="company_website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;opacity:0">
+  <div id="walletNote" class="muted hide" style="font-size:12.5px;margin-top:10px">هنتواصل معاك على واتساب بعد الطلب لتأكيد التحويل.</div>
+  <button class="btn btn-gold" id="submit" style="width:100%;margin-top:18px">تأكيد الطلب</button>
+  <p class="muted" style="font-size:12px;margin:10px 0 0">بالضغط على تأكيد الطلب أنت موافق على سياسة الاستبدال والاسترجاع.</p>
+ </div>
+ <div class="panel" id="summary"></div>
+</div>
+<div class="wrap hide" id="done">
+ <div class="panel center" style="padding:40px 22px">
+  <div style="font-size:44px"></div>
+  <h2>تم استلام طلبك</h2>
+  <p class="muted">رقم الطلب</p>
+  <div style="font-size:26px;font-weight:900;letter-spacing:2px" id="code"></div>
+  <p class="muted" style="margin-top:10px">هنتواصل معاك لتأكيد الطلب. تقدر تتابع حالة الطلب من صفحة حسابي في أي وقت.</p>
+  <div style="display:flex;gap:10px;justify-content:center;margin-top:18px;flex-wrap:wrap">
+   <a class="btn btn-gold" href="account.html#track">متابعة الطلب</a>
+   <a class="btn btn-line" id="waOrderBtn" href="#" target="_blank" rel="noopener">اسأل عن طلبك على واتساب</a>
+   <a class="btn btn-line" href="../shop.html" data-t="continue">متابعة التسوق</a>
+  </div>
+ </div>
+</div>
+</section>
+<div id="app-footer"></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>window.PKW_FORCE_LANG="en";</script>
+<script src="../js/core.js?v=51"></script>
+<script src="../js/page-checkout.js?v=41"></script>
+</body>
+</html>

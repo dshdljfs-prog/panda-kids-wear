@@ -15,7 +15,7 @@ const PKW = (() => {
 
   const S = {
     products: [], cats: [], settings: {}, cart: [], favs: [], user: null,
-    lang: localStorage.getItem("pkw_lang") || "ar", ready: false
+    lang: window.PKW_FORCE_LANG || localStorage.getItem("pkw_lang") || "ar", ready: false
   };
 
   const T = {
@@ -418,7 +418,17 @@ const PKW = (() => {
       location.href = "shop.html" + (v ? "?q=" + encodeURIComponent(v) : "");
     };
     document.getElementById("menuBtn").onclick = () => document.getElementById("nav").classList.toggle("open");
-    document.getElementById("langBtn").onclick = () => setLang(S.lang === "ar" ? "en" : "ar");
+    document.getElementById("langBtn").onclick = () => {
+      const toEn = S.lang === "ar";
+      const file = location.pathname.split("/").pop() || "index.html";
+      if (window.PKW_FORCE_LANG) {
+        // إحنا في النسخة الإنجليزية: نرجع للعربية
+        location.href = "../" + file + location.search;
+        return;
+      }
+      if (toEn) { location.href = "en/" + file + location.search; return; }
+      setLang("ar");
+    };
   }
   function footer() {
     const el = document.getElementById("app-footer"); if (!el) return;
