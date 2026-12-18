@@ -160,6 +160,6 @@ PKW.boot("index.html");
         if (e.isIntersecting) start();
         else if (mod && mod.unmount) { mod.unmount(); mod = null; started = false; }
       });
-    }, { threshold: 0.25 }).observe(host);
+    }, { threshold: 0.05, rootMargin: "200px 0px" }).observe(host);
   } else start();
 })();
