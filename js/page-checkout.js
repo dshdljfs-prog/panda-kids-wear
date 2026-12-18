@@ -109,6 +109,20 @@ document.getElementById("submit").onclick = async () => {
  const T = PKW.cartTotals(coupon);
  if (coupon && coupon.type === "shipping") { T.ship = 0; T.total = Math.max(0, T.sub - T.disc); }
  if (!T.lines.length) return PKW.toast("السلة فاضية");
+ if (coupon && coupon.id) {
+  // الكوبون لازم يكون لسه موجود ومش مستخدم وقت التأكيد
+  const fresh = await PKW.getCoupon(coupon.id);
+  if (!fresh) {
+   coupon = null; sessionStorage.removeItem("pkw_coupon"); render();
+   return PKW.toast(PKW.S.lang === "ar" ? "الكود ده مستخدم قبل كده أو منتهي — اتشال من الطلب" : "This code was already used or expired - removed from the order");
+  }
+  if (PKW.S.user) {
+   const mine = await PKW.myOrders();
+   if (mine.some((o) => String(o.coupon || "").toUpperCase() === String(coupon.id).toUpperCase())) {
+    return PKW.toast(PKW.S.lang === "ar" ? "الكود ده استخدم قبل كده في طلب" : "This code was already used in an order");
+   }
+  }
+ }
  const minOrder = Number((PKW.S.settings || {}).minOrder || 0);
  if (minOrder > 0 && T.sub < minOrder) return PKW.toast("أقل قيمة للطلب " + PKW.money(minOrder) + " — ضيف منتجات تانية");
  const btn = document.getElementById("submit"); btn.disabled = true; btn.textContent = "جاري التأكيد...";
@@ -121,6 +135,10 @@ document.getElementById("submit").onclick = async () => {
   const sv = document.getElementById("f_save");
   if (PKW.S.user && sv && sv.checked) {
     try { await PKW.saveShip({ name, phone, gov, address: addr, notes }); } catch (e) { console.error(e); }
+  }
+  if (coupon && coupon.id) {
+   try { await PKW.db.collection("pkw_coupons").doc(coupon.id).set({ used: true, usedAt: Date.now(), usedOrder: order.code }, { merge: true }); }
+   catch (e) { console.error("coupon mark used", e); }
   }
   localStorage.setItem("pkw_last_order", order.code);
   PKW.S.cart = []; PKW.saveCart(); sessionStorage.removeItem("pkw_coupon");
@@ -136,4 +154,10 @@ document.getElementById("submit").onclick = async () => {
   btn.disabled = false; btn.textContent = "تأكيد الطلب";
  }
 };
+// كوبون قديم محفوظ في الجلسة ومستخدم/منتهي يتشال أول ما الصفحة تفتح
+if (coupon && coupon.id) {
+ PKW.getCoupon(coupon.id).then((fresh) => {
+  if (!fresh) { coupon = null; sessionStorage.removeItem("pkw_coupon"); render(); }
+ }).catch(() => {});
+}
 PKW.boot("checkout.html");

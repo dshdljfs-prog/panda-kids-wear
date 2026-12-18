@@ -133,6 +133,8 @@ const PKW = (() => {
     let disc = 0;
     if (coupon) {
       if (coupon.type === "percent") disc = Math.round(sub * Number(coupon.value) / 100);
+      // كوبون الشحن بيصفّر الشحن بس — أي قيمة على الكوبون مش بتتخصم من تمن البضاعة
+      else if (coupon.type === "shipping") disc = 0;
       else disc = Number(coupon.value || 0);
       disc = Math.min(disc, sub);
     }
@@ -201,6 +203,7 @@ const PKW = (() => {
     if (!d.exists) return null;
     const v = d.data();
     if (v.active === false) return null;
+    if (v.used === true) return null;
     if (v.expires && Number(v.expires) < Date.now()) return null;
     return { id: d.id, ...v };
   }

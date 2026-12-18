@@ -32,7 +32,7 @@ function render() {
   if (cb) cb.onclick = async () => {
     const code = document.getElementById("cp").value;
     const c = await PKW.getCoupon(code);
-    if (!c) return PKW.toast(PKW.S.lang === "ar" ? "الكود غير صحيح أو منتهي" : "Invalid or expired code");
+    if (!c) return PKW.toast(PKW.S.lang === "ar" ? "الكود غير صحيح أو منتهي أو مستخدم قبل كده" : "Invalid, expired or already-used code");
     if (c.minOrder && PKW.cartTotals().sub < c.minOrder) return PKW.toast((PKW.S.lang === "ar" ? "أقل مبلغ للكود " : "Minimum order ") + PKW.money(c.minOrder));
     coupon = c; sessionStorage.setItem("pkw_coupon", JSON.stringify(c)); render();
     PKW.toast(PKW.S.lang === "ar" ? "تم تطبيق الكود ✓" : "Coupon applied ✓");
