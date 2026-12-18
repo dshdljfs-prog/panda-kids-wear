@@ -495,6 +495,8 @@ const PKW = (() => {
   }
   function paint() {
     document.documentElement.lang = S.lang;
+    // الهيدر بيعيد رسمه بعد تحميل الإعدادات، عشان الشريط/الشعار يظهروا بالبيانات الحقيقية
+    if (S.ready && document.getElementById("app-header")) header(location.pathname.split("/").pop() || "index.html");
     document.documentElement.dir = S.lang === "ar" ? "rtl" : "ltr";
     document.body.dir = S.lang === "ar" ? "rtl" : "ltr";
     paintCartBadge();
