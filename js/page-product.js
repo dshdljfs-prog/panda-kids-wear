@@ -5,6 +5,7 @@ function render() {
   const p = PKW.product(id);
   if (!p) { document.getElementById("main").innerHTML = `<div class="empty">المنتج غير موجود <br><a class="btn btn-gold" style="margin-top:14px" href="shop.html">${PKW.t("shop")}</a></div>`; return; }
   document.title = PKW.nm(p, "name") + " | " + (p.name_en || "") + " — Panda Kids Wear";
+  const BADGE = { new: "جديد", best: "الأكثر مبيعًا", offer: "عرض" }[p.badge] || "";
   (function () {
     const url = location.origin + location.pathname + (location.pathname.endsWith("product.html") ? "?id=" + encodeURIComponent(p.id) : "");
     const setA = (sel, attr, val) => { const el = document.querySelector(sel); if (el) el.setAttribute(attr, val); };
@@ -32,6 +33,7 @@ function render() {
   <div>
     <span class="cat-lbl muted" style="font-size:12px">${PKW.esc(PKW.catName(p.cat))}</span>
     <h1 style="font-size:clamp(22px,3vw,32px);margin:6px 0">${PKW.esc(PKW.nm(p, "name"))}</h1>
+    ${BADGE ? `<div style="margin:0 0 8px"><span class="tag new" style="position:static;display:inline-block">${BADGE}</span></div>` : ""}
     <div style="display:flex;align-items:baseline;gap:12px;margin:16px 0">
       <b style="font-size:28px">${PKW.money(p.price)}</b>
     </div>
@@ -54,6 +56,7 @@ function render() {
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
       <button class="btn btn-gold" id="add" style="flex:1" ${Number(p.stock) === 0 ? "disabled" : ""}>${PKW.t("add")}</button>
+      <button class="btn btn-dark" id="buyNow" style="flex:1" ${Number(p.stock) === 0 ? "disabled" : ""}>${PKW.S.lang === "ar" ? "اشتري دلوقتي" : "Buy now"}</button>
       <button class="btn btn-ghost" id="waAsk">${PKW.S.lang === "ar" ? "اسأل على واتساب" : "Ask on WhatsApp"}</button>
       <button class="btn btn-ghost" id="fav" style="display:inline-flex;align-items:center;gap:8px"><span class="fav-ic ${PKW.favs().includes(p.id) ? "on" : ""}" style="width:20px;height:20px;display:inline-block"><svg viewBox="0 0 24 24" fill="currentColor" class="h-on" aria-hidden="true"><path d="M12 20.9S3.4 15.9 3.4 9.9A4.9 4.9 0 0 1 12 6.6a4.9 4.9 0 0 1 8.6 3.3c0 6-8.6 11-8.6 11z"/></svg><svg class="h-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 20.4S3.9 15.6 3.9 9.9A4.6 4.6 0 0 1 12 6.9a4.6 4.6 0 0 1 8.1 3c0 5.7-8.1 10.5-8.1 10.5z"/></svg></span>${PKW.t("favorites")}</button>
     </div>
@@ -68,6 +71,8 @@ function render() {
   document.getElementById("inc").onclick = () => { sel.qty++; render(); };
   document.getElementById("dec").onclick = () => { sel.qty = Math.max(1, sel.qty - 1); render(); };
   document.getElementById("add").onclick = () => { PKW.addToCart(p.id, sel.size, sel.color, sel.qty); PKW.toast(PKW.t("added") + " ✓"); };
+  const bn = document.getElementById("buyNow");
+  if (bn) bn.onclick = () => { PKW.addToCart(p.id, sel.size, sel.color, sel.qty); location.href = "checkout.html"; };
   document.getElementById("waAsk").onclick = () => window.open(PKW.waProduct(p), "_blank");
   document.getElementById("fav").onclick = () => { PKW.toggleFav(p.id); render(); };
   const rel = PKW.S.products.filter((x) => x.cat === p.cat && x.id !== p.id).slice(0, 4);
@@ -83,6 +88,21 @@ async function loadReviews(pid) {
       <div style="display:flex;justify-content:space-between"><b style="font-size:13.5px">${PKW.esc(r.name || "عميل")}</b><span class="stars">${PKW.stars(r.rating)}</span></div>
       <p style="margin:8px 0 0;font-size:13.5px" class="muted">${PKW.esc(r.text)}</p></div>`).join("")
     : `<div class="panel muted">${PKW.S.lang === "ar" ? "لسه مفيش تقييمات على المنتج ده — كن أول واحد يقيّمه." : "No reviews yet — be the first to review it."}</div>`;
+  let canReview = false;
+  if (PKW.S.user) {
+    try {
+      const mine = await PKW.myOrders();
+      canReview = mine.some((o) => (o.items || []).some((i) => i.id === pid));
+    } catch (e) { canReview = false; }
+  }
+  if (!canReview) {
+    document.getElementById("revForm").innerHTML = `<h3 style="margin-top:0;font-size:16px">${PKW.t("writeReview")}</h3>
+      <p class="muted" style="font-size:13px">${PKW.S.user
+        ? "التقييم متاح للعملاء اللي اشتروا المنتج ده بالفعل. لو اشتريته من حساب تاني، سجّل دخول بيه."
+        : "التقييم متاح للعملاء اللي اشتروا المنتج ده بالفعل. سجّل دخولك الأول."}</p>
+      ${PKW.S.user ? "" : `<a class="btn btn-line btn-sm" href="account.html">تسجيل الدخول</a>`}`;
+    return;
+  }
   document.getElementById("revForm").innerHTML = `
     <h3 style="margin-top:0;font-size:16px">${PKW.t("writeReview")}</h3>
     <div class="field"><label>${PKW.S.lang === "ar" ? "اسمك" : "Your name"}</label><input id="rn"></div>
