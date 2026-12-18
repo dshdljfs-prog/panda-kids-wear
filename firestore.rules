@@ -60,8 +60,11 @@ service cloud.firestore {
  && isStr(request.resource.data.cat, 1, 40)
  && request.resource.data.price is number
  && request.resource.data.price >= 0 && request.resource.data.price <= 100000
- // سعر التكلفة مش بيتخزن على المنتج (المنتج مقروء للعامة) — مكانه pkw_costs
- && !('cost' in request.resource.data);
+ // سعر التكلفة مش بيتخزن على المنتج (المنتج مقروء للعامة) — مكانه pkw_costs.
+ // الحقل القديم على منتجات موجودة مسموح بس من غير تغيير قيمته (ترحيل نضيف)
+ && (request.method == 'create'
+   ? !('cost' in request.resource.data)
+   : (!('cost' in request.resource.data) || request.resource.data.cost == resource.data.get('cost', null)));
  allow delete: if can('products');
  }
 
