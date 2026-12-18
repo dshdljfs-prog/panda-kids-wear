@@ -41,6 +41,8 @@ function render() {
   const ct = S.cats.find((c) => c.id === state.cat);
   document.getElementById("shopTitle").textContent = ct ? PKW.nm(ct, "name") : PKW.t("shop");
   PKW.bindCards(document);
+  const onChip = document.querySelector("#catChips .chip.on");
+  if (onChip) requestAnimationFrame(() => { try { onChip.scrollIntoView({ inline: "center", block: "nearest" }); } catch (e) {} });
   document.querySelectorAll("[data-cat]").forEach((b) => b.onclick = () => {
     state.cat = b.dataset.cat;
     const target = state.cat ? "cat-" + state.cat + ".html" : "shop.html";

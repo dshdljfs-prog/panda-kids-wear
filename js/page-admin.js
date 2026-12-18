@@ -2,7 +2,7 @@
    الحماية الحقيقية في قواعد Firestore: المالك (allowlist) أو موظف مسجّل في pkw_staff بصلاحيات محددة. */
 const DB = PKW.db;
 const ALL = ["dashboard", "products", "orders", "customers", "coupons", "banners", "settings", "staff", "logs"];
-let tab = (location.hash || "#dashboard").slice(1) || "dashboard";
+let tab = ((location.hash || "").slice(1)) || sessionStorage.getItem("pkw_tab") || "dashboard";
 let unlocked = false;
 let ME = { owner: false, staff: false, perms: [], email: "" };
 
@@ -97,9 +97,36 @@ async function route() {
 /* ---------- الهيكل ---------- */
 const TABS = [["dashboard", "الرئيسية", "grid"], ["products", "المنتجات", "tag"], ["orders", "الطلبات", "box"], ["customers", "العملاء", "user"],
   ["coupons", "الخصومات", "percent"], ["banners", "البانرات", "image"], ["settings", "إعدادات المتجر", "cog"], ["staff", "الفريق", "shield"], ["logs", "سجل العمليات", "list"]];
+
+function setTab(next) {
+  tab = next;
+  try { sessionStorage.setItem("pkw_tab", tab); } catch (e) {}
+  history.replaceState(null, "", "#" + tab);
+  shell();
+}
+
+/* الشريط بيفضل مكانه، والتاب المختار بيتظبط في النص بعد ما المحتوى يترسم */
+function keepStripVisible(prevScroll, prevY) {
+  const strip = document.querySelector(".adm aside");
+  if (strip) {
+    if (typeof prevScroll === "number") strip.scrollLeft = prevScroll;
+    const active = strip.querySelector("[data-tab].on");
+    if (active) {
+      requestAnimationFrame(function () {
+        try { active.scrollIntoView({ inline: "center", block: "nearest" }); } catch (e) {}
+        window.scrollTo(0, prevY || 0);
+      });
+    }
+  }
+  window.scrollTo(0, prevY || 0);
+}
+
 function shell() {
   if (!unlocked) return route();
   if (!can(tab)) tab = ME.perms[0] || "dashboard";
+  const prevStrip = document.querySelector(".adm aside");
+  const prevScroll = prevStrip ? prevStrip.scrollLeft : 0;
+  const prevY = window.scrollY;
   const maint = (PKW.S.settings || {}).maintenance === true;
   root().innerHTML = `
   ${maint ? `<div class="maint-bar"><b>المتجر في وضع الصيانة — الزوار بيشوفوا صفحة صيانة دلوقتي.</b>
@@ -109,11 +136,12 @@ function shell() {
       <button id="out" style="color:#b03a2e">تسجيل الخروج</button></aside>
     <div id="pane"><div class="panel">جاري تحميل بيانات المتجر…</div></div>
   </div>`;
-  document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { tab = b.dataset.tab; history.replaceState(null, "", "#" + tab); shell(); });
+  document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { setTab(b.dataset.tab); });
   document.getElementById("out").onclick = () => { sessionStorage.removeItem("pkw_panel"); PKW.signOut(); };
   const rp = document.getElementById("reopen");
   if (rp) rp.onclick = () => setMaintenance(false);
-  PKW.loadCatalog(true).then(() => paintPane()).catch((e) => {
+  keepStripVisible(prevScroll, prevY);
+  PKW.loadCatalog(true).then(() => { keepStripVisible(prevScroll, prevY); return paintPane(); }).catch((e) => {
     document.getElementById("pane").innerHTML = `<div class="panel">تعذر تحميل البيانات: ${PKW.esc(e.message)}</div>`;
   });
 }
@@ -215,7 +243,7 @@ async function dashPane(pane) {
   <div class="panel" style="margin-top:16px"><h3 class="ph">أحدث الطلبات</h3>
     ${orders.slice(0, 5).map(orderCard).join("") || '<div class="muted">مفيش طلبات لسه</div>'}
     <button class="btn btn-line btn-sm" data-goto="orders" style="margin-top:10px">كل الطلبات</button></div>`;
-  pane.querySelectorAll("[data-goto]").forEach((b) => b.onclick = () => { tab = b.dataset.goto; shell(); });
+  pane.querySelectorAll("[data-goto]").forEach((b) => b.onclick = () => { setTab(b.dataset.goto); });
 }
 
 function priceProblems(o) {
