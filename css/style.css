@@ -438,3 +438,38 @@ body[data-page="contact"] .wa-fab{display:none}
 @media(max-width:400px){.mb-in{padding-block:14px;min-height:118px}.mb-en{letter-spacing:.26em}}
 @media(prefers-reduced-motion:reduce){.mascot-band.write .mb-name,.mascot-band.write .mb-en,.mascot-band.write .mb-sub{animation:none}
   .mb-name{clip-path:none}.mb-en,.mb-sub{opacity:1;transform:none}}
+
+/* نسّقلي لبس طفلي */
+.sty-top{margin-bottom:14px}
+.sty-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.seg{display:inline-flex;border:1.5px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+.seg button{border:0;background:transparent;padding:10px 14px;font-family:inherit;font-weight:800;font-size:13px;color:var(--ink);cursor:pointer}
+.seg button.on{background:var(--ink);color:#fff}
+.sty-field{display:grid;gap:6px;font-size:12px;font-weight:800;min-width:110px}
+.sty-field select{padding:10px;border:1.5px solid var(--line);border-radius:10px;font-family:inherit;font-size:13px;background:#fff}
+.sty-hint{font-size:13px;color:var(--muted);margin:12px 0 0}
+.sty-h{font-size:15px;margin:6px 0 10px}
+.sty-start{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.sty-startcard{display:grid;gap:6px;padding:0;border:1.5px solid var(--line);border-radius:14px;background:#fff;overflow:hidden;text-align:start;cursor:pointer;font-family:inherit}
+.sty-startcard img{width:100%;height:130px;object-fit:cover;display:block}
+.sty-startcard span{font-size:12.5px;padding:0 10px;color:var(--ink);font-weight:700;overflow-wrap:anywhere}
+.sty-startcard b{font-size:13px;padding:0 10px 10px;color:var(--gold3)}
+.sty-grid{display:grid;gap:12px}
+.sty-card{display:grid;grid-template-columns:104px 1fr;gap:12px;background:#fff;border:1.5px solid var(--line);border-radius:16px;padding:10px;align-items:start}
+.sty-card.base{border-color:rgba(201,162,39,.55);box-shadow:0 10px 26px -18px rgba(11,11,11,.4)}
+.sty-thumb img{width:104px;height:120px;object-fit:cover;border-radius:12px;display:block;background:var(--cream2)}
+.sty-info{min-width:0}
+.sty-info h4{margin:2px 0 6px;font-size:14px;overflow-wrap:anywhere}
+.sty-meta{display:flex;gap:10px;align-items:baseline;font-size:12.5px;color:var(--muted);flex-wrap:wrap}
+.sty-meta b{color:var(--gold3);font-size:14px}
+.sty-sizes{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+.sty-sizes i{font-style:normal;font-size:11px;padding:3px 7px;border:1px solid var(--line);border-radius:8px;color:var(--muted)}
+.sty-sizes i.on{border-color:var(--gold);color:var(--gold3);font-weight:800}
+.sty-actions{grid-column:1 / -1;display:flex;gap:8px;flex-wrap:wrap}
+.sty-actions .btn{flex:1 1 0;min-width:0}
+.sty-note{font-size:12.5px;color:#8a5a12;background:#fdf6e3;border:1px solid #f0e0b8;border-radius:12px;padding:10px 12px;margin:12px 0 0}
+.sty-total{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;margin-top:14px}
+.sty-total span{font-size:13px;color:var(--muted)}
+.sty-total b{display:block;font-size:22px;color:var(--gold3)}
+.sty-total-actions{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:430px){.sty-card{grid-template-columns:88px 1fr}.sty-thumb img{width:88px;height:104px}.sty-start{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}.sty-startcard img{height:112px}.sty-total-actions .btn{flex:1 1 100%}}
