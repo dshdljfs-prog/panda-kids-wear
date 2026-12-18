@@ -1,20 +1,20 @@
 
 const AR = {
  heroLead: "ملابس أطفال بتصميم فخم وخامات قطنية مريحة، مختارة بعناية لكل مرحلة: من أول يوم لحد أول يوم مدرسة.",
- statProducts: "منتج متاح", statGov: "محافظة بنشحن لها",
+ statProducts: "منتج متاح", statCod: "الدفع عند الاستلام", statCodSub: "متاح على كل الطلبات",
  fc1: "خامات قطن 100%", fc2: "الدفع عند الاستلام", shopByCat: "اتفرج على أقسام المتجر",
  promoTitle: "خصومات على مختار من أطقم الخروج", promoSub: "العرض ساري على المختار من أطقم الخروج والبيجامات، والكميات محدودة.",
  f1t: "شحن لكل المحافظات", f1s: "بيتحدد حسب المحافظة وبيتأكد معاك قبل التسليم", f2t: "الدفع عند الاستلام", f2s: "أو فودافون كاش",
- f3t: "استبدال واسترجاع", f3s: "خلال 14 يوم", f4t: "دعم على واتساب", f4s: "بنساعدك تختار المقاس",
+ f3t: "استبدال واسترجاع", f3s: "خلال {n} يوم", f4t: "دعم على واتساب", f4s: "بنساعدك تختار المقاس",
  catProducts: "منتج"
 };
 const EN = {
  heroLead: "Premium kids clothing in soft cotton, picked for every stage: from baby's first day to the first day of school.",
- statProducts: "products", statGov: "governorates covered",
+ statProducts: "products", statCod: "Cash on delivery", statCodSub: "available on every order",
  fc1: "100% cotton fabrics", fc2: "Cash on delivery", shopByCat: "Browse the store categories",
  promoTitle: "Discounts on selected outfit sets", promoSub: "Valid on selected outfit sets and pyjamas, limited quantities.",
  f1t: "Nationwide delivery", f1s: "set by governorate and confirmed with you before delivery", f2t: "Cash on delivery", f2s: "or Vodafone Cash",
- f3t: "Returns & exchange", f3s: "within 14 days", f4t: "WhatsApp support", f4s: "we help you pick a size",
+ f3t: "Returns & exchange", f3s: "within {n} days", f4t: "WhatsApp support", f4s: "we help you pick a size",
  catProducts: "products"
 };
 const CAT_ICON = {"boys": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" style=\"width:26px;height:26px;color:var(--gold3)\"><path d=\"M8 4l4 2 4-2 3 3-2 3v9H7V10L5 7z\"/></svg>", "girls": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" style=\"width:26px;height:26px;color:var(--gold3)\"><path d=\"M9 3h6l3 6-2 1 3 11H5l3-11-2-1z\"/></svg>", "newborn": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" style=\"width:26px;height:26px;color:var(--gold3)\"><path d=\"M12 8a4 4 0 0 1 4 4v7H8v-7a4 4 0 0 1 4-4z\"/><path d=\"M9 6a3 3 0 0 1 6 0\"/></svg>", "sets": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" style=\"width:26px;height:26px;color:var(--gold3)\"><rect x=\"4\" y=\"8\" width=\"16\" height=\"12\" rx=\"2\"/><path d=\"M8 8V6a4 4 0 0 1 8 0v2\"/></svg>", "home": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" style=\"width:26px;height:26px;color:var(--gold3)\"><path d=\"M4 11l8-7 8 7v9H4z\"/></svg>", "pajamas": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" style=\"width:26px;height:26px;color:var(--gold3)\"><path d=\"M20 14a8 8 0 1 0-16 0z\"/><path d=\"M12 2v4\"/></svg>", "shoes": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" style=\"width:26px;height:26px;color:var(--gold3)\"><path d=\"M3 16h11l4-3 3 3v3H3z\"/><path d=\"M7 13v3\"/></svg>", "accessories": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" style=\"width:26px;height:26px;color:var(--gold3)\"><path d=\"M6 12a6 6 0 0 1 12 0z\"/><path d=\"M4 12h16v2H4z\"/></svg>"};
@@ -174,4 +174,14 @@ PKW.boot("index.html");
   } else band.classList.add("write");
 })();
 
-
+/* مدة الاستبدال بتتقرأ من الإعدادات (افتراضي 14 يوم) */
+(function () {
+  function paintReturns() {
+    const n = Number((PKW.S.settings || {}).returnsDays) || 14;
+    document.querySelectorAll('[data-t="f3s"]').forEach(function (el) {
+      el.textContent = (PKW.S.lang === "ar" ? "خلال " : "within ") + n + (PKW.S.lang === "ar" ? " يوم" : " days");
+    });
+  }
+  paintReturns();
+  setTimeout(paintReturns, 1200);
+})();

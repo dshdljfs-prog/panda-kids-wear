@@ -1,5 +1,10 @@
 const waCard = document.getElementById("waCard");
 if (waCard) waCard.href = PKW.waGeneral();
+  const retEl = document.getElementById("retLine");
+  if (retEl) {
+    const n = Number((PKW.S.settings || {}).returnsDays) || 14;
+    retEl.textContent = (PKW.S.lang === "ar" ? "خلال " + n + " يوم بشرط عدم الاستخدام" : "within " + n + " days, unused");
+  }
 
 
 document.getElementById("c_btn").onclick = () => {
