@@ -414,3 +414,6 @@ footer.site a:hover{color:var(--gold2)}
 .hero-panda canvas{display:block;width:100%;height:100%}
 @media(max-width:900px){.hero-panda{position:static;width:132px;height:132px;margin:8px auto 16px;inset-inline-start:auto;top:auto}}
 @media(max-width:400px){.hero-panda{width:118px;height:118px}}
+
+/* صفحة التواصل فيها كارت واتساب وفورم، فالزر العايم مش محتاج يغطي النص */
+body[data-page="contact"] .wa-fab{display:none}
