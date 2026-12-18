@@ -113,9 +113,12 @@
     }
   }
   const denied = (e) => typeof e?.code === 'string' && e.code.endsWith('permission-denied');
+  const unauth = (e) => typeof e?.code === 'string' && e.code.endsWith('unauthenticated');
   const failPrivate = (error, token) => {
     if (s.session !== token) return;
     s.saves = s.outfits = null;
+    // جلسة انتهت أو حساب اخرج: نرجّعه لدعوة تسجيل الدخول مش لرسالة عطل
+    if (unauth(error)) { s.user = null; s.privateError = ''; render(); return; }
     s.privateError = denied(error) ? 'rules' : 'other';
     render();
   };
