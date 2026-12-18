@@ -192,6 +192,7 @@ async function paintPane() {
       <div class="row2"><div class="field"><label>سعر الشحن</label><input id="s_ship" type="number" value="${Number(s.shipping||0)}"></div>
       <div class="field"><label>شحن مجاني فوق</label><input id="s_free" type="number" value="${Number(s.freeOver||0)}"></div></div>
       <div class="field"><label>شريط الإعلان (عربي)</label><input id="s_ann" value="${PKW.esc(s.announce_ar||"")}"></div>
+      <div class="field"><label>لينك صورة البانر في الصفحة الرئيسية (سيبه فاضي لصورة المتجر الافتراضية)</label><input id="s_banner" value="${PKW.esc(s.bannerUrl||"")}" placeholder="assets/banner-shop.jpg أو https://..."></div>
       <button class="btn btn-gold" id="ssave">حفظ الإعدادات</button>
       <p class="muted" style="font-size:12.5px;margin-top:12px">الإعدادات دي هي اللي المتجر بيقراها (شحن، إعلان، رقم واتساب). مفيش فيها أي بيانات عملاء.</p></div>`;
     document.getElementById("ssave").onclick = async () => {
@@ -200,7 +201,7 @@ async function paintPane() {
         whatsapp: document.getElementById("s_wa").value.replace(/[^0-9]/g,""),
         shipping: Number(document.getElementById("s_ship").value||0), freeOver: Number(document.getElementById("s_free").value||0),
         announce_ar: document.getElementById("s_ann").value,
-        currency: "EGP" }, { merge: true });
+        bannerUrl: String(document.getElementById("s_banner").value || "").trim(), currency: "EGP" }, { merge: true });
       await PKW.loadCatalog(true); PKW.toast("تم الحفظ");
     };
   }
