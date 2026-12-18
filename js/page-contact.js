@@ -10,3 +10,13 @@ document.getElementById("c_btn").onclick = () => {
   window.open(link, "_blank");
 };
 PKW.boot("contact.html");
+
+/* فيسبوك المتجر */
+(function () {
+  const card = document.getElementById("fbCard");
+  if (!card) return;
+  const url = String((PKW.S.settings || {}).facebook || "https://www.facebook.com/pandakids53");
+  card.href = url;
+  card.setAttribute("target", "_blank");
+  card.setAttribute("rel", "noopener");
+})();

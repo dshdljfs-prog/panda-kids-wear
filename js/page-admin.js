@@ -2,7 +2,7 @@
    الحماية الحقيقية في قواعد Firestore: المالك (allowlist) أو موظف مسجّل في pkw_staff بصلاحيات محددة. */
 const DB = PKW.db;
 const ALL = ["dashboard", "products", "orders", "customers", "coupons", "banners", "settings", "staff", "logs"];
-const BUILD = "2026-12-18 12:37";
+const BUILD = "2026-12-18 14:03";
 let tab = ((location.hash || "").slice(1)) || sessionStorage.getItem("pkw_tab") || "dashboard";
 let unlocked = false;
 let ME = { owner: false, staff: false, perms: [], email: "" };
@@ -26,7 +26,7 @@ function gateView(msg) {
     <div class="field"><input id="p" type="password" placeholder="كلمة السر" autocomplete="current-password"></div>
     <button class="btn btn-dark" id="go" style="width:100%">دخول</button>
     <div id="err" class="muted" style="font-size:12.5px;margin-top:10px;text-align:center">${PKW.esc(msg || "")}</div>
-    <div class="build-mark" style="text-align:center;margin-top:12px">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v35</span></div>
+    <div class="build-mark" style="text-align:center;margin-top:12px">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v36</span></div>
   </div></div>`;
   document.getElementById("g").onclick = () => {
     document.getElementById("err").textContent = "جاري فتح تسجيل الدخول…";
@@ -143,7 +143,7 @@ function shell() {
       <button id="out" style="color:#b03a2e">تسجيل الخروج</button></aside>
     <div id="pane"><div class="panel">جاري تحميل بيانات المتجر…</div></div>
   </div>
-  <div class="build-mark">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v35</span></div>`;
+  <div class="build-mark">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v36</span></div>`;
   document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { setTab(b.dataset.tab); });
   document.getElementById("out").onclick = () => { sessionStorage.removeItem("pkw_panel"); PKW.signOut(); };
   const rp = document.getElementById("reopen");
@@ -812,6 +812,7 @@ function settingsPane(pane) {
     <div class="row2"><div class="field"><label>اسم المتجر (عربي)</label><input id="s_ar" value="${PKW.esc(s.store_ar || "")}"></div>
       <div class="field"><label>Store name (EN)</label><input id="s_en" value="${PKW.esc(s.store_en || "")}"></div></div>
     <div class="field"><label>وصف المتجر</label><textarea id="s_desc" rows="2">${PKW.esc(s.desc_ar || "")}</textarea></div>
+    <div class="field"><label>صفحة فيسبوك (رابط كامل)</label><input id="s_fb" value="${PKW.esc(s.facebook || "https://www.facebook.com/pandakids53")}" placeholder="https://www.facebook.com/pandakids53" dir="ltr"></div>
     <div class="field"><label>رقم واتساب (بكود الدولة)</label><input id="s_wa" value="${PKW.esc(s.whatsapp || "")}" placeholder="201207419368"></div>
     <div class="field"><label>لينك الشعار</label><input id="s_logo" value="${PKW.esc(s.logo || "")}" placeholder="assets/logo-panda.png"></div>
     <div class="field"><label>لينك صورة البانر الافتراضية</label><input id="s_banner" value="${PKW.esc(s.bannerUrl || "")}" placeholder="assets/banner-shop.jpg"></div>
@@ -1077,6 +1078,7 @@ function settingsPane(pane) {
       store_ar: document.getElementById("s_ar").value, store_en: document.getElementById("s_en").value,
       desc_ar: document.getElementById("s_desc").value,
       whatsapp: document.getElementById("s_wa").value.replace(/[^0-9]/g, ""),
+      facebook: document.getElementById("s_fb").value.trim(),
       logo: document.getElementById("s_logo").value.trim(),
       bannerUrl: document.getElementById("s_banner").value.trim(),
       shipping: document.getElementById("s_ship").value === "" ? null : Number(document.getElementById("s_ship").value),
