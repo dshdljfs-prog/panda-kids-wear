@@ -140,10 +140,17 @@ var WHEEL_CFG = {
       } else next.hidden = true;
     }
   }
+  function clearCode() {
+    var row = $("whCodeRow"), code = $("whCode");
+    if (row) row.hidden = true;
+    if (code) code.textContent = "";
+  }
   function showResult(res) {
     var box = $("whResult"); if (!box) return;
     box.hidden = false;
     var p = res.prize || {}, line = "";
+    /* a prize with no coupon must not inherit the code of an earlier win */
+    if (!res.coupon) clearCode();
     $("whRTitle").textContent = (txt(S.cfg, "win") || (EN ? "You won" : "مبروك! كسبت")) + " " + txt(p, "label");
     if (res.coupon) {
       $("whCodeRow").hidden = false;
@@ -168,6 +175,8 @@ var WHEEL_CFG = {
   function spin() {
     if (S.busy || S.left <= 0) return;
     setBusy(true);
+    var rb = $("whResult"); if (rb) rb.hidden = true;
+    clearCode();
     withToken().then(function (tok) { return api("/v1/spin", tok ? { idToken: tok } : { guest: S.guest }); })
       .then(function (res) {
         if (res.guest) { S.guest = res.guest; localStorage.setItem(WHEEL_CFG.guestKey, res.guest); }
@@ -200,6 +209,8 @@ var WHEEL_CFG = {
     $("whLoading").hidden = true;
     if (!cfg || cfg.hidden || cfg.enabled === false || !S.prizes.length) return paused(cfg && cfg.pausedMsg);
     $("whPaused").hidden = true; $("whMain").hidden = false;
+    var rr = $("whResult"); if (rr) rr.hidden = true;
+    clearCode();
     $("whTitle").textContent = txt(cfg, "title") || "عجلة الحظ";
     $("whDesc").textContent = txt(cfg, "desc"); $("whDesc").hidden = !txt(cfg, "desc");
     var msgs = (EN ? cfg.panda_en : cfg.panda_ar) || [];
