@@ -186,7 +186,10 @@
         <div class="sty-grid">${pieces}</div>
         ${missing.length ? `<p class="sty-note">${L("مفيش قطع متاحة تكمل الجزء ده دلوقتي: " + missing.map(slotLabel).join("، "), "Nothing available to complete: " + missing.map(slotLabel).join(", "))}</p>` : ""}
         <div class="sty-total panel">
-          <div><span>${L("إجمالي الطقم", "Outfit total")}</span><b>${money(sum)}</b></div>
+          <div><span>${L("إجمالي الطقم", "Outfit total")}</span><b>${money(sum)}</b>
+          ${(P.S.settings && Number(P.S.settings.outfitDiscount) > 0 && P.S.settings.outfitCoupon)
+            ? `<span class="sty-disc">خصم ${Number(P.S.settings.outfitDiscount)}% على الطقم بكود ${P.esc(String(P.S.settings.outfitCoupon))} — بيتطبق في السلة</span>`
+            : ""}</div>
           <div class="sty-total-actions">
             <button class="btn btn-gold" id="styAdd">${L("ضيف الطقم كله للسلة", "Add the whole outfit")}</button>
             <button class="btn btn-line" id="styShare">${L("شارك الطقم", "Share")}</button>
@@ -245,10 +248,11 @@
     // تسجيل حقيقي للاستخدام (حدث فعلي، مش عدّاد عند التحميل)
     try {
       await P.db.collection("pkw_outfit_events").add({
-        type: "add_all", at: new Date().toISOString(), items: items.map((p) => p.id),
+        type: "add_all", at: new Date().toISOString(), at_ms: Date.now(), items: items.map((p) => p.id),
         total: total(), uid: (P.S.user && P.S.user.uid) || null, added: added,
       });
     } catch (e) { /* القواعد ممكن تمنع، مش بنكسر التجربة */ }
+    await applyOutfitCoupon();
     if (flags.length) P.toast(L("اتضاف " + added + "، ومحتاج تراجع: " + flags.join(" · "), "Added " + added + "; check: " + flags.join(" · ")));
     else P.toast(L("الطقم اتضاف للسلة", "Outfit added to cart"));
     setTimeout(() => { location.href = "cart.html"; }, 700);
@@ -297,8 +301,25 @@
 
   async function boot() {
     await P.boot();
+    const st = P.S.settings || {};
+    if (st.outfitOn === false) {
+      root().innerHTML = `<div class="panel"><h3 style="margin-top:0">نسّقلي لبس طفلي</h3>
+        <p class="muted">الفيتشر متوقف حاليًا في المتجر. تقدر تكمل تسوق عادي من <a href="shop.html">المتجر</a>.</p></div>`;
+      return;
+    }
     fromUrl();
     render();
+  }
+
+  /* خصم الطقم بيتطبق في السلة بكوبون حقيقي، مش بحساب في المتصفح */
+  async function applyOutfitCoupon() {
+    const st = P.S.settings || {};
+    const code = String(st.outfitCoupon || "").trim().toUpperCase();
+    if (!code) return;
+    try {
+      const c = await P.getCoupon(code);
+      if (c) sessionStorage.setItem("pkw_coupon", JSON.stringify(c));
+    } catch (e) { /* الكوبون مش موجود: السلة هتكمل من غير خصم */ }
   }
 
   document.addEventListener("DOMContentLoaded", boot);

@@ -2,7 +2,7 @@
    الحماية الحقيقية في قواعد Firestore: المالك (allowlist) أو موظف مسجّل في pkw_staff بصلاحيات محددة. */
 const DB = PKW.db;
 const ALL = ["dashboard", "products", "orders", "customers", "coupons", "banners", "settings", "staff", "logs"];
-const BUILD = "2026-12-18 12:26";
+const BUILD = "2026-12-18 12:33";
 let tab = ((location.hash || "").slice(1)) || sessionStorage.getItem("pkw_tab") || "dashboard";
 let unlocked = false;
 let ME = { owner: false, staff: false, perms: [], email: "" };
@@ -26,7 +26,7 @@ function gateView(msg) {
     <div class="field"><input id="p" type="password" placeholder="كلمة السر" autocomplete="current-password"></div>
     <button class="btn btn-dark" id="go" style="width:100%">دخول</button>
     <div id="err" class="muted" style="font-size:12.5px;margin-top:10px;text-align:center">${PKW.esc(msg || "")}</div>
-    <div class="build-mark" style="text-align:center;margin-top:12px">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v29</span></div>
+    <div class="build-mark" style="text-align:center;margin-top:12px">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v30</span></div>
   </div></div>`;
   document.getElementById("g").onclick = () => {
     document.getElementById("err").textContent = "جاري فتح تسجيل الدخول…";
@@ -143,7 +143,7 @@ function shell() {
       <button id="out" style="color:#b03a2e">تسجيل الخروج</button></aside>
     <div id="pane"><div class="panel">جاري تحميل بيانات المتجر…</div></div>
   </div>
-  <div class="build-mark">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v29</span></div>`;
+  <div class="build-mark">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v30</span></div>`;
   document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { setTab(b.dataset.tab); });
   document.getElementById("out").onclick = () => { sessionStorage.removeItem("pkw_panel"); PKW.signOut(); };
   const rp = document.getElementById("reopen");
@@ -672,6 +672,15 @@ function settingsPane(pane) {
       <label class="pay-opt"><input type="checkbox" id="s_cod" ${s.payments && s.payments.cod === false ? "" : "checked"}><span>الدفع عند الاستلام</span></label>
       <label class="pay-opt"><input type="checkbox" id="s_wallet" ${s.payments && s.payments.wallet ? "checked" : ""}><span>فودافون كاش <i class="pay-note">مش هيظهر للعميل غير لما تحط رقم المحفظة تحت</i></span></label>
       <div class="field" style="margin-top:8px"><label>رقم محفظة فودافون كاش (لو فاضي، الخيار مش بيظهر في الدفع)</label><input id="s_wnum" value="${PKW.esc(s.walletNumber || "")}" placeholder="010xxxxxxxx" inputmode="tel"></div></div>
+    <div class="field"><label>نسّقلي لبس طفلي</label>
+      <label class="pay-opt"><input type="checkbox" id="s_of_on" ${s.outfitOn === false ? "" : "checked"}><span>الفيتشر شغّال في المتجر</span></label>
+      <div class="row2" style="margin-top:8px">
+        <div class="field"><label>نسبة خصم الطقم % (اختياري)</label><input id="s_of_disc" type="number" inputmode="numeric" min="0" max="50" value="${Number(s.outfitDiscount || 0) || ""}" placeholder="—"></div>
+        <div class="field"><label>كود كوبون خصم الطقم (لازم يكون موجود في الخصومات)</label><input id="s_of_code" value="${PKW.esc(s.outfitCoupon || "")}" placeholder="OUTFIT10" dir="ltr"></div>
+      </div>
+      <div class="muted" style="font-size:12px;margin-top:4px">الخصم بيتطبق فعليًا في السلة من خلال الكوبون ده — مفيش خصم بيتحسب في المتصفح من غير كوبون حقيقي.</div>
+      <div id="of_stats" class="muted" style="font-size:12px;margin-top:8px">جاري قراءة إحصائيات الاستخدام…</div>
+    </div>
     <button class="btn btn-gold" id="ssave">حفظ الإعدادات</button></div>
 
   <div class="panel" style="margin-top:16px"><h3 class="ph">الشحن لكل محافظة</h3>
@@ -704,6 +713,20 @@ function settingsPane(pane) {
     <div class="field"><label>نص صفحة "الاستبدال والاسترجاع"</label><textarea id="s_ret" rows="4">${PKW.esc(s.returnsText || "")}</textarea></div>
     <button class="btn btn-dark btn-sm" id="ptsave">حفظ النصوص</button></div>`;
 
+  (async function outfitStats() {
+    const box = document.getElementById("of_stats");
+    if (!box) return;
+    try {
+      const q = await DB.collection("pkw_outfit_events").where("type", "==", "add_all").limit(500).get();
+      const rows = q.docs.map((d) => d.data()).filter((e) => Number(e.at_ms || Date.parse(e.at) || 0) > Date.now() - 30 * 86400000);
+      const week = rows.filter((e) => Number(e.at_ms || Date.parse(e.at) || 0) > Date.now() - 7 * 86400000);
+      const value = rows.reduce((n, e) => n + Number(e.total || 0), 0);
+      const weekValue = week.reduce((n, e) => n + Number(e.total || 0), 0);
+      box.textContent = "أطقم اتضافت للسلة: " + rows.length + " في 30 يوم (" + week.length + " في آخر 7 أيام) · قيمتها " + PKW.money(value) + " (" + PKW.money(weekValue) + " في 7 أيام)";
+    } catch (e) {
+      box.textContent = "تعذر قراءة الإحصائيات: " + (e.message || e);
+    }
+  })();
   document.getElementById("ssave").onclick = async () => {
     await DB.collection("pkw_public").doc("config").set({
       store_ar: document.getElementById("s_ar").value, store_en: document.getElementById("s_en").value,
@@ -715,6 +738,9 @@ function settingsPane(pane) {
       announce: document.getElementById("s_ann").value.trim(),
       announceLink: document.getElementById("s_ann_link").value.trim(),
       announceOn: document.getElementById("s_ann_on").checked,
+      outfitOn: document.getElementById("s_of_on").checked,
+      outfitDiscount: Number(document.getElementById("s_of_disc").value || 0),
+      outfitCoupon: document.getElementById("s_of_code").value.trim().toUpperCase(),
       freeOver: Number(document.getElementById("s_free").value || 0),
       minOrder: Number(document.getElementById("s_min").value || 0),
       payments: { cod: document.getElementById("s_cod").checked, wallet: document.getElementById("s_wallet").checked },
