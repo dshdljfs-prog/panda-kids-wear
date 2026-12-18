@@ -343,7 +343,7 @@ const PKW = (() => {
     const badge = `<span class="ann-badge" aria-hidden="true"><i></i><b>${S.lang === "ar" ? "أخبار" : "NEWS"}</b></span>`;
     return `<div class="announce ticker${reduced || single ? " still" : ""}" role="region" aria-label="${S.lang === "ar" ? "أخبار المتجر" : "Store news"}">`
       + badge
-      + `<div class="ann-viewport"><div class="ann-move">${half}${reduced ? "" : half}</div></div></div>`;
+      + `<div class="ann-viewport"><div class="ann-move">${half}${(reduced || single) ? "" : half}</div></div></div>`;
   }
 
   /* شريط أخبار متحرك: بيتحرك من اليمين للشمال بسرعة مقروءة، بيقف على اللمس، ويثبت لو الحركة متوقفة */
