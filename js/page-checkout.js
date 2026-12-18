@@ -3,6 +3,7 @@ let coupon = null;
 try { coupon = JSON.parse(sessionStorage.getItem("pkw_coupon") || "null"); } catch (e) {}
 function render() {
  const T = PKW.cartTotals(coupon);
+ if (coupon && coupon.type === "shipping") { T.ship = 0; T.total = Math.max(0, T.sub - T.disc); }
  document.getElementById("summary").innerHTML = `
   <h3 style="margin-top:0">${PKW.t("cart")}</h3>
   ${T.lines.map((l) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;font-size:13px;border-bottom:1px solid var(--line)">
@@ -106,6 +107,7 @@ document.getElementById("submit").onclick = async () => {
  if (!/^01[0-9]{9}$/.test(phone)) return PKW.toast("رقم الموبايل مش صحيح (11 رقم يبدأ ب 01)");
  if (addr.length < 8) return PKW.toast("اكتب عنوان أوضح");
  const T = PKW.cartTotals(coupon);
+ if (coupon && coupon.type === "shipping") { T.ship = 0; T.total = Math.max(0, T.sub - T.disc); }
  if (!T.lines.length) return PKW.toast("السلة فاضية");
  const minOrder = Number((PKW.S.settings || {}).minOrder || 0);
  if (minOrder > 0 && T.sub < minOrder) return PKW.toast("أقل قيمة للطلب " + PKW.money(minOrder) + " — ضيف منتجات تانية");
