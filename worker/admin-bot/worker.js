@@ -1521,9 +1521,19 @@ const jsonRes = (o, status = 200) => new Response(JSON.stringify(o), { status, h
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    const origin = req.headers.get("origin") || "*";
+    const cors = {
+      "access-control-allow-origin": origin,
+      "access-control-allow-methods": "GET,OPTIONS",
+      "access-control-allow-headers": "*",
+      "access-control-max-age": "86400",
+      vary: "Origin",
+      "cache-control": "no-store",
+    };
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (req.method === "GET") {
       if (url.pathname === "/health") return jsonRes({ ok: true, service: "panda-admin-bot" });
-      if (url.pathname === "/push/key") return jsonRes({ key: PUSH_PUBLIC });
+      if (url.pathname === "/push/key") return new Response(JSON.stringify({ key: PUSH_PUBLIC }), { status: 200, headers: { ...cors, "content-type": "application/json; charset=utf-8" } });
       return new Response("panda admin bot", { status: 200 });
     }
     if (req.method !== "POST") return new Response("method", { status: 405 });
