@@ -94,6 +94,8 @@ document.getElementById("submit").onclick = async () => {
  if (addr.length < 8) return PKW.toast("اكتب عنوان أوضح");
  const T = PKW.cartTotals(coupon);
  if (!T.lines.length) return PKW.toast("السلة فاضية");
+ const minOrder = Number((PKW.S.settings || {}).minOrder || 0);
+ if (minOrder > 0 && T.sub < minOrder) return PKW.toast("أقل قيمة للطلب " + PKW.money(minOrder) + " — ضيف منتجات تانية");
  const btn = document.getElementById("submit"); btn.disabled = true; btn.textContent = "جاري التأكيد...";
  try {
   const order = await PKW.createOrder({
