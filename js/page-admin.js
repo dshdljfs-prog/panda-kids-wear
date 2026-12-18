@@ -228,7 +228,24 @@ async function dashPane(pane) {
     const p = PKW.S.allProducts.find((x) => x.id === i.id);
     if (p && Number(p.cost) > 0) { haveCost = true; profit += (Number(i.price || 0) - Number(p.cost)) * Number(i.qty || 0); }
   }));
+  const lowStock = PKW.S.allProducts.filter((p) => Number(p.stock) > 0 && Number(p.stock) <= 5);
+  const outStock = PKW.S.allProducts.filter((p) => Number(p.stock) === 0);
+  const pending = orders.filter((o) => (o.status || "new") === "new").length;
+  const newsOn = (PKW.S.settings || {}).newsOn !== false && ((PKW.S.settings || {}).news || []).length > 0;
   pane.innerHTML = `
+  <div class="adm-tools">
+    <a class="btn btn-line btn-sm" href="index.html" target="_blank" rel="noopener">شوف المتجر</a>
+    <button class="btn btn-line btn-sm" id="admBackup" type="button">نسخة احتياطية</button>
+    <button class="btn btn-line btn-sm" id="admRefresh" type="button">تحديث البيانات</button>
+  </div>
+  <div class="adm-kpis">
+    <div class="adm-kpi"><b class="nw">${today.length}</b><span>طلبات النهاردة</span></div>
+    <div class="adm-kpi"><b class="nw">${PKW.money(sum(today))}</b><span>مبيعات النهاردة</span></div>
+    <div class="adm-kpi${pending ? " warn" : ""}"><b class="nw">${pending}</b><span>طلبات مستنية متابعة</span></div>
+    <div class="adm-kpi${lowStock.length ? " warn" : ""}"><b class="nw">${lowStock.length}${outStock.length ? " / " + outStock.length : ""}</b><span>قارب يخلص / خلص</span></div>
+    <div class="adm-kpi"><b class="nw">${newsOn ? "شغال" : "مقفول"}</b><span>شريط الأخبار</span></div>
+    <div class="adm-kpi"><b class="nw">${PKW.S.products.length}</b><span>منتجات ظاهرة</span></div>
+  </div>
   <div class="kpi">
     <div class="stat"><span>مبيعات النهاردة</span><b class="nw">${PKW.money(sum(today))}</b><small>${today.length} طلب</small></div>
     <div class="stat"><span>مبيعات الشهر</span><b class="nw">${PKW.money(sum(month))}</b><small>${month.length} طلب</small></div>
@@ -252,6 +269,17 @@ async function dashPane(pane) {
   <div class="panel" style="margin-top:16px"><h3 class="ph">أحدث الطلبات</h3>
     ${orders.slice(0, 5).map(orderCard).join("") || '<div class="muted">مفيش طلبات لسه</div>'}
     <button class="btn btn-line btn-sm" data-goto="orders" style="margin-top:10px">كل الطلبات</button></div>`;
+  (function () {
+    const b = document.getElementById("admBackup");
+    if (b) b.onclick = () => {
+      const payload = backupPayload();
+      payload.orders = orders || [];
+      downloadJSON(payload, "pkw-backup-" + new Date().toISOString().slice(0, 10) + ".json");
+      PKW.toast("نزلت نسخة احتياطية");
+    };
+    const r = document.getElementById("admRefresh");
+    if (r) r.onclick = async () => { r.disabled = true; try { await PKW.loadCatalog(true); dashPane(pane); } catch (e) { r.disabled = false; } };
+  })();
   pane.querySelectorAll("[data-goto]").forEach((b) => b.onclick = () => { setTab(b.dataset.goto); });
 }
 
@@ -808,20 +836,21 @@ function settingsPane(pane) {
   const fees = s.govFees || {};
   const missing = govs.filter((g) => !Number(fees[g]));
   pane.innerHTML = `
-  <div class="panel"><h3 class="ph">إعدادات المتجر</h3>
+  <div class="panel"><h3 class="ph">إعدادات المتجر<span class="dirty-chip" id="dirtyChip">تغييرات غير محفوظة</span></h3>
+    <p class="ph-desc">كل اللي هنا بيظهر في المتجر مباشرة بعد الحفظ. أي خانة فاضية معناها إن الحاجة دي مش مفعّلة.</p>
     <div class="row2"><div class="field"><label>اسم المتجر (عربي)</label><input id="s_ar" value="${PKW.esc(s.store_ar || "")}"></div>
       <div class="field"><label>Store name (EN)</label><input id="s_en" value="${PKW.esc(s.store_en || "")}"></div></div>
     <div class="field"><label>وصف المتجر</label><textarea id="s_desc" rows="2">${PKW.esc(s.desc_ar || "")}</textarea></div>
     <div class="field"><label><input type="checkbox" id="s_shipok" ${s.shippingConfirmed === true ? "checked" : ""}> قيمة الشحن مؤكدة (لازم تتعلّم قبل ما تظهر للعميل)</label></div>
-    <div class="field"><label>مدة الاستبدال والاسترجاع (أيام)</label><input id="s_ret" type="number" min="0" max="60" value="${PKW.esc(s.returnsDays || 14)}"></div>
+    <div class="field"><label>مدة الاستبدال والاسترجاع (أيام)</label><div class="hint">بتظهر في الرئيسية وصفحة التواصل. لو مش متأكد من المدة، قول لنا ونغيّرها.</div><input id="s_ret" type="number" min="0" max="60" value="${PKW.esc(s.returnsDays || 14)}"></div>
     <div class="field"><label>إنستجرام (رابط كامل)</label><input id="s_ig" value="${PKW.esc(s.instagram || "https://www.instagram.com/2pandamini")}" placeholder="https://www.instagram.com/2pandamini" dir="ltr"></div>
     <div class="field"><label>تيك توك (رابط كامل)</label><input id="s_tt" value="${PKW.esc(s.tiktok || "https://www.tiktok.com/@pandakidswear0")}" placeholder="https://www.tiktok.com/@pandakidswear0" dir="ltr"></div>
     <div class="field"><label>صفحة فيسبوك (رابط كامل)</label><input id="s_fb" value="${PKW.esc(s.facebook || "https://www.facebook.com/pandakids53")}" placeholder="https://www.facebook.com/pandakids53" dir="ltr"></div>
-    <div class="field"><label>رقم واتساب (بكود الدولة)</label><input id="s_wa" value="${PKW.esc(s.whatsapp || "")}" placeholder="201207419368"></div>
+    <div class="field"><label>رقم واتساب (بكود الدولة)</label><div class="hint">مثال: 201207419368 — من غير + ومن غير مسافات. ده رقم زرار الواتساب في كل الموقع.</div><input id="s_wa" value="${PKW.esc(s.whatsapp || "")}" placeholder="201207419368"></div>
     <div class="field"><label>لينك الشعار</label><input id="s_logo" value="${PKW.esc(s.logo || "")}" placeholder="assets/logo-panda.png"></div>
     <div class="field"><label>لينك صورة البانر الافتراضية</label><input id="s_banner" value="${PKW.esc(s.bannerUrl || "")}" placeholder="assets/banner-shop.jpg"></div>
-    <div class="row2"><div class="field"><label>قيمة الشحن (اتركها فاضية لحد ما تتأكد — المتجر هيقول للعميل "يتأكد قبل التسليم")</label><input id="s_ship" type="number" inputmode="decimal" value="${s.shipping != null && s.shipping !== "" ? Number(s.shipping) : ""}" placeholder="—"></div>
-      <div class="field"><label>شحن مجاني فوق (فاضي أو 0 = مفيش)</label><input id="s_free" type="number" inputmode="decimal" value="${Number(s.freeOver || 0) || ""}" placeholder="—"></div></div>
+    <div class="row2"><div class="field"><label>قيمة الشحن (جنيه)</label><div class="hint">سيبها فاضية لحد ما تتأكد — وقتها المتجر بيقول للعميل "الشحن بيتأكد قبل التسليم" بدل ما يحسب رقم.</div><input id="s_ship" type="number" inputmode="decimal" value="${s.shipping != null && s.shipping !== "" ? Number(s.shipping) : ""}" placeholder="—"></div>
+      <div class="field"><label>شحن مجاني فوق (جنيه)</label><div class="hint">فاضي أو 0 = مفيش شحن مجاني.</div><input id="s_free" type="number" inputmode="decimal" value="${Number(s.freeOver || 0) || ""}" placeholder="—"></div></div>
     <div class="field"><label>أقل قيمة للطلب (فاضي أو 0 = بدون)</label><input id="s_min" type="number" inputmode="decimal" value="${Number(s.minOrder || 0) || ""}" placeholder="—"></div>
     <div class="field"><label>شريط الأخبار في أعلى الموقع</label>
       <label class="pay-opt"><input type="checkbox" id="s_news_on" ${s.newsOn === false ? "" : "checked"}><span>الشريط شغّال <i class="pay-note">لو مفيش أخبار نشطة أو الشريط مقفول، مش هيظهر أي شريط خالص</i></span></label>
@@ -863,7 +892,8 @@ function settingsPane(pane) {
     <div class="field"><label>أطقم جاهزة</label>
       <div id="ofReady" class="muted" style="font-size:12px">جاري التحميل…</div>
     </div>
-    <button class="btn btn-gold" id="ssave">حفظ الإعدادات</button></div>
+    <div class="save-wrap"><button class="btn btn-gold" id="ssave">حفظ الإعدادات</button>
+      <div class="save-state" id="ssaveState"></div></div></div>
 
   <div class="panel" style="margin-top:16px"><h3 class="ph">الشحن لكل محافظة</h3>
     <p class="muted" style="font-size:12.5px">أي محافظة من غير سعر، المتجر بيقول للعميل "الشحن بيتأكد معاك قبل التسليم" — مفيش أرقام مخترعة. ${missing.length ? `<b>${missing.length} محافظة لسه بدون سعر.</b>` : "كل المحافظات مسعّرة."}</p>
@@ -1077,7 +1107,27 @@ function settingsPane(pane) {
       box.textContent = "تعذر قراءة الإحصائيات: " + (e.message || e);
     }
   })();
-  document.getElementById("ssave").onclick = async () => {
+  const stateEl = document.getElementById("ssaveState");
+  const saveBtn = document.getElementById("ssave");
+  const setState = (txt, cls) => { if (stateEl) { stateEl.textContent = txt || ""; stateEl.className = "save-state" + (cls ? " " + cls : ""); } };
+  const markDirty = (on) => {
+    if (saveBtn) saveBtn.classList.toggle("dirty", on);
+    const chip = document.getElementById("dirtyChip");
+    if (chip) chip.classList.toggle("on", on);
+    window.__admDirty = on;
+  };
+  if (pane.dataset.dirtyBound !== "1") {
+    pane.dataset.dirtyBound = "1";
+    pane.addEventListener("input", () => { markDirty(true); setState("فيه تغييرات لسه متحفظتش", ""); });
+    pane.addEventListener("change", () => { markDirty(true); });
+  }
+  window.onbeforeunload = () => (window.__admDirty ? "فيه تغييرات لسه متحفظتش — تحب تسيب الصفحة؟" : undefined);
+
+  saveBtn.onclick = async () => {
+    saveBtn.disabled = true;
+    saveBtn.textContent = "جاري الحفظ…";
+    setState("بنجهز البيانات…", "");
+    try {
     await DB.collection("pkw_public").doc("config").set({
       store_ar: document.getElementById("s_ar").value, store_en: document.getElementById("s_en").value,
       desc_ar: document.getElementById("s_desc").value,
@@ -1102,7 +1152,20 @@ function settingsPane(pane) {
       currency: "EGP"
     }, { merge: true });
     await log("حفظ إعدادات المتجر");
-    await PKW.loadCatalog(true); PKW.toast("تم الحفظ"); settingsPane(pane);
+    await PKW.loadCatalog(true); PKW.toast("تم الحفظ");
+    const t = new Date().toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" });
+    saveBtn.textContent = "تم الحفظ";
+    saveBtn.classList.remove("dirty");
+    markDirty(false);
+    setState("تم الحفظ في " + t, "ok");
+    setTimeout(() => { saveBtn.textContent = "حفظ الإعدادات"; }, 2200);
+    settingsPane(pane);
+    return;
+    } catch (e) {
+      saveBtn.disabled = false;
+      saveBtn.textContent = "حفظ الإعدادات";
+      setState("مقدرناش نحفظ: " + arErr(e), "err");
+    }
   };
   document.getElementById("gsave").onclick = async () => {
     const out = {};

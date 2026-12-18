@@ -70,6 +70,47 @@ body[data-page="admin"] .wa-fab,body[data-page="admin"] .panda-hello,body[data-p
 .gate{max-width:430px;margin:0 auto}
 .gate .panel{padding:26px 22px}
 .lock{width:56px;height:56px;border-radius:50%;background:var(--cream2);display:grid;place-items:center;margin:0 auto 12px;font-size:22px}
+
+/* ===== نظام تصميم اللوحة ===== */
+.adm{padding-bottom:90px}
+.adm .panel{border-radius:16px;padding:18px 16px;box-shadow:0 10px 24px -22px rgba(11,11,11,.5)}
+.adm .ph{font-size:15.5px;font-weight:900;margin:0 0 4px;color:var(--ink)}
+.adm .panel>.ph+.muted,.adm .panel>p.muted:first-of-type{margin-top:2px}
+.adm .ph-desc{font-size:12px;color:#7a746a;margin:0 0 14px;line-height:1.6}
+.adm .field{margin-bottom:16px}
+.adm .field>label{font-size:12.5px;font-weight:800;color:#2b2a26;margin-bottom:7px;display:block;line-height:1.6}
+.adm .hint{font-size:11.5px;color:#8a8478;margin-top:6px;line-height:1.6}
+.adm .field input,.adm .field select,.adm .field textarea{background:#fbf8f2;border:1.5px solid #e6e0d3;border-radius:12px;padding:12px 13px;font-size:14px}
+.adm .field input:focus,.adm .field select:focus,.adm .field textarea:focus{border-color:var(--gold);background:#fff;box-shadow:0 0 0 3px rgba(201,162,39,.14)}
+/* مفاتيح بدل التشيك بوكس */
+.adm input[type=checkbox]{appearance:none;-webkit-appearance:none;width:46px;height:27px;border-radius:999px;background:#dcd6c8;position:relative;transition:background .18s ease;border:0;cursor:pointer;flex:0 0 auto;margin:0;vertical-align:middle}
+.adm input[type=checkbox]::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:inset-inline-start .18s ease}
+.adm input[type=checkbox]:checked{background:linear-gradient(160deg,#d4af37,#a9861c)}
+.adm input[type=checkbox]:checked::after{inset-inline-start:22px}
+.adm input[type=checkbox]:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.adm .pay-opt{display:flex;align-items:center;gap:10px;padding:11px 12px;border:1px solid #ece6d8;border-radius:12px;background:#fff;margin-bottom:8px;font-size:13px;font-weight:700}
+.adm .pay-opt .pay-note{display:block;font-weight:400;font-size:11.5px;color:#8a8478;margin-top:3px;font-style:normal}
+.adm .field>label>input[type=checkbox]{margin-inline-end:10px}
+/* شريط التابات ثابت */
+.adm aside{position:sticky;top:0;z-index:30;background:var(--cream);padding-bottom:8px}
+@media(max-width:900px){.adm aside{top:0;padding-top:8px;box-shadow:0 8px 14px -14px rgba(0,0,0,.5)}}
+/* زرار الحفظ ثابت + حالته */
+.adm .save-wrap{position:sticky;bottom:0;background:linear-gradient(to top,var(--cream) 70%,rgba(250,247,241,0));padding:12px 0 6px;z-index:25}
+.adm #ssave,.adm #gsave{width:100%;height:50px;border-radius:14px;font-size:15px;position:relative}
+.adm #ssave.dirty{box-shadow:0 0 0 3px rgba(201,162,39,.25)}
+.adm .save-state{font-size:12px;text-align:center;margin-top:8px;min-height:16px;color:#8a8478;font-weight:700}
+.adm .save-state.ok{color:#1f7a3d}
+.adm .save-state.err{color:#b3261e}
+.adm .dirty-chip{display:none;font-size:11.5px;font-weight:800;color:#8a6a00;background:#fdf3d3;border:1px solid #efdca6;border-radius:999px;padding:4px 10px;margin-inline-start:8px}
+.adm .dirty-chip.on{display:inline-block}
+/* كروت الداشبورد */
+.adm-kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:6px 0 14px}
+.adm-kpi{background:#fff;border:1px solid #ece6d8;border-radius:14px;padding:12px}
+.adm-kpi b{display:block;font-size:19px;font-weight:900;color:var(--ink);line-height:1.2}
+.adm-kpi span{display:block;font-size:11.5px;color:#8a8478;margin-top:4px}
+.adm-kpi.warn b{color:#b3261e}
+.adm-tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+
 </style>
 <meta property="og:image" content="https://dshdljfs-prog.github.io/panda-kids-wear/assets/og-storefront.jpg">
 <meta name="twitter:image" content="https://dshdljfs-prog.github.io/panda-kids-wear/assets/og-storefront.jpg">
@@ -86,6 +127,6 @@ body[data-page="admin"] .wa-fab,body[data-page="admin"] .panda-hello,body[data-p
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="js/core.js?v=67"></script>
-<script src="js/page-admin.js?v=40"></script>
+<script src="js/page-admin.js?v=41"></script>
 </body>
 </html>
