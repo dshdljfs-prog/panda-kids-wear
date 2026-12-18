@@ -251,7 +251,8 @@ function priceProblems(o) {
   (o.items || []).forEach((i) => {
     const p = PKW.S.allProducts.find((x) => x.id === i.id);
     const sent = Number(i.price);
-    if (!p) { out.push({ name: i.name, sent, cat: null }); return; }
+    // منتج اتشال من الكتالوج مش تلاعب: الطلب محتفظ باسمه وسعره وقت الشراء
+    if (!p) return;
     if (Number(p.price) !== sent) out.push({ name: i.name, sent, cat: Number(p.price) });
   });
   const itemsSum = (o.items || []).reduce((n, i) => n + Number(i.price) * Number(i.qty || 0), 0);
