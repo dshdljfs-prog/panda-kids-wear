@@ -69,12 +69,16 @@ function render() {
       <div class="qty"><button id="dec">−</button><span id="q">${sel.qty}</span><button id="inc">+</button></div>
       <span class="status ${Number(p.stock) > 0 ? "done" : "cancel"}">${Number(p.stock) > 0 ? PKW.t("inStock") + " (" + p.stock + ")" : PKW.t("outOfStock")}</span>
     </div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap">
-      <button class="btn btn-gold" id="add" style="flex:1" ${Number(p.stock) === 0 ? "disabled" : ""}>${PKW.t("add")}</button>
-      <a class="btn btn-line" href="style.html?o=${encodeURIComponent(p.id)}" style="flex:1;text-align:center">نسّق معاها</a>
-      <button class="btn btn-dark" id="buyNow" style="flex:1" ${Number(p.stock) === 0 ? "disabled" : ""}>${PKW.S.lang === "ar" ? "اشتري دلوقتي" : "Buy now"}</button>
-      <button class="btn btn-ghost" id="waAsk">${PKW.S.lang === "ar" ? "اسأل على واتساب" : "Ask on WhatsApp"}</button>
-      <button class="btn btn-ghost" id="fav" style="display:inline-flex;align-items:center;gap:8px"><span class="fav-ic ${PKW.favs().includes(p.id) ? "on" : ""}" style="width:20px;height:20px;display:inline-block"><svg viewBox="0 0 24 24" fill="currentColor" class="h-on" aria-hidden="true"><path d="M12 20.9S3.4 15.9 3.4 9.9A4.9 4.9 0 0 1 12 6.6a4.9 4.9 0 0 1 8.6 3.3c0 6-8.6 11-8.6 11z"/></svg><svg class="h-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 20.4S3.9 15.6 3.9 9.9A4.6 4.6 0 0 1 12 6.9a4.6 4.6 0 0 1 8.1 3c0 5.7-8.1 10.5-8.1 10.5z"/></svg></span>${PKW.t("favorites")}</button>
+    <div class="act">
+      <button class="btn btn-gold act-primary" id="add" ${Number(p.stock) === 0 ? "disabled" : ""}>${PKW.t("add")}</button>
+      <div class="act-row">
+        <button class="btn btn-dark act-sec" id="buyNow" ${Number(p.stock) === 0 ? "disabled" : ""}>${PKW.S.lang === "ar" ? "اشتري دلوقتي" : "Buy now"}</button>
+        <a class="btn btn-line act-sec" href="style.html?o=${encodeURIComponent(p.id)}">${PKW.S.lang === "ar" ? "نسّق معاها" : "Style it"}</a>
+      </div>
+      <div class="act-row act-quiet">
+        <button class="btn btn-ghost act-sec" id="fav"><span class="fav-ic ${PKW.favs().includes(p.id) ? "on" : ""}" style="width:18px;height:18px;display:inline-block"><svg viewBox="0 0 24 24" fill="currentColor" class="h-on" aria-hidden="true"><path d="M12 20.9S3.4 15.9 3.4 9.9A4.9 4.9 0 0 1 12 6.6a4.9 4.9 0 0 1 8.6 3.3c0 6-8.6 11-8.6 11z"/></svg><svg class="h-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 20.4S3.9 15.6 3.9 9.9A4.6 4.6 0 0 1 12 6.9a4.6 4.6 0 0 1 8.1 3c0 5.7-8.1 10.5-8.1 10.5z"/></svg></span>${PKW.t("favorites")}</button>
+        <button class="btn btn-ghost act-sec" id="waAsk">${PKW.S.lang === "ar" ? "اسأل على واتساب" : "Ask on WhatsApp"}</button>
+      </div>
     </div>
     <div class="panel" style="margin-top:18px;background:var(--cream)">
       <div style="display:flex;gap:10px;font-size:13px"><span><svg style="width:20px;height:20px;color:var(--gold3)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg></span><span>${PKW.S.lang === "ar" ? "الدفع عند الاستلام متاح — والشحن بيتأكد معاك قبل التسليم." : "Cash on delivery available - shipping is confirmed with you before delivery."}</span></div>
