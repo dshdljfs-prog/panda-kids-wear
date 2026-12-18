@@ -36,7 +36,13 @@ function render() {
   else if (state.sort === "rating") list.sort((a, b) => (b.rating || 0) - (a.rating || 0));
   else list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   document.getElementById("grid").innerHTML = list.map(PKW.card).join("");
-  document.getElementById("empty").classList.toggle("hide", list.length > 0);
+  const filtered = !!(state.cat || state.badge || state.q || state.size || state.color || state.price);
+  const emptyEl = document.getElementById("empty");
+  emptyEl.classList.toggle("hide", list.length > 0);
+  const ar = PKW.S.lang === "ar";
+  emptyEl.textContent = filtered
+    ? (ar ? "مفيش منتجات مطابقة للفلترة دي" : "No products match these filters")
+    : (ar ? "مفيش منتجات في المتجر دلوقتي — تابعنا قريب" : "No products in the store yet");
   document.getElementById("count").textContent = list.length + (PKW.S.lang === "ar" ? " منتج" : " products");
   const ct = S.cats.find((c) => c.id === state.cat);
   document.getElementById("shopTitle").textContent = ct ? PKW.nm(ct, "name") : PKW.t("shop");
