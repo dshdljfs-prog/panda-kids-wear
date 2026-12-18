@@ -620,7 +620,7 @@ body[data-page="product"] .wa-fab{display:none}
 .announce.ticker .ann-badge{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;padding:0 12px 0 10px;height:100%;background:rgba(201,162,39,.10);border-inline-end:1px solid rgba(201,162,39,.28)}
 .announce.ticker .ann-badge i{width:7px;height:7px;transform:rotate(45deg);background:var(--gold2);display:block;box-shadow:0 0 0 3px rgba(201,162,39,.14)}
 .announce.ticker .ann-badge b{color:var(--gold2);font-size:11.5px;font-weight:900;letter-spacing:.3px;white-space:nowrap}
-.announce.ticker .ann-move{display:inline-flex;align-items:center;white-space:nowrap;will-change:transform;animation-name:annMove;animation-timing-function:linear;animation-iteration-count:infinite;padding-inline-start:0}
+.announce.ticker .ann-move{display:inline-flex;flex:0 0 auto;align-items:center;white-space:nowrap;will-change:transform;animation-name:annMove;animation-timing-function:linear;animation-iteration-count:infinite;padding-inline-start:0}
 .announce.ticker .ann-item{color:#f3ecdd;font-size:12.5px;font-weight:700;text-decoration:none;padding:0 4px;display:inline-block}
 .announce.ticker a.ann-item:hover,.announce.ticker a.ann-item:focus-visible{color:var(--gold2);text-decoration:underline}
 .announce.ticker .ann-sep{color:var(--gold2);font-size:9px;padding:0 14px;opacity:.85}

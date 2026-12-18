@@ -362,13 +362,15 @@ const PKW = (() => {
     const vw = viewport.clientWidth || bar.clientWidth || 320;
     // الطول الكلي ناقص نسخة واحدة = مسافة اللفة، ولازم يغطي الشاشة كلها + نسخة زيادة للأمان
     const copies = Math.max(2, Math.ceil(vw / setW) + 2);
+    // سرعة مقروءة: 52 بكسل/ث للخبر القصير، وبتزيد شوية للخبر الطويل عشان اللفة ما تبقاش بطيئة (سقف 80)
+    const speed = setW <= 900 ? TICKER_SPEED : Math.min(80, TICKER_SPEED + (setW - 900) / 60);
     let html = "";
     for (let i = 0; i < copies; i++) html += tickerSet;
     move.innerHTML = html;
     move.style.setProperty("--shift", setW + "px");
-    move.style.animationDuration = Math.max(2, setW / TICKER_SPEED).toFixed(1) + "s";
+    move.style.animationDuration = Math.max(2, setW / speed).toFixed(1) + "s";
     move.style.animationName = "";
-    bar.dataset.speed = String(TICKER_SPEED);
+    bar.dataset.speed = speed.toFixed(1);
     bar.dataset.copies = String(copies);
     bar.dataset.setw = String(Math.round(setW));
   }
