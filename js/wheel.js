@@ -319,13 +319,18 @@ var WHEEL_CFG = {
     tick(0.08);
   }
   function isLosePrize(p) { return !!p && (p.type === "luck" || p.type === "none"); }
+  function cooling() { return !!(S.nextAt && S.nextAt > Date.now()); }
   function setBusy(b) {
     S.busy = b;
     var btn = $("whSpin");
-    if (btn) { btn.disabled = b || S.left <= 0; $("whHubTxt").textContent = b ? "…" : (EN ? "Spin" : "جرب حظك"); }
+    if (btn) {
+      btn.disabled = b || S.left <= 0 || cooling();
+      $("whHubTxt").textContent = b ? "…" : (cooling() ? (EN ? "Wait" : "استنى") : (EN ? "Spin" : "جرب حظك"));
+    }
   }
   function spin() {
     if (S.busy || S.left <= 0) return;
+    if (cooling()) { toast(EN ? "Your next spin is later" : "المحاولة الجاية بعد " + (document.getElementById("whNext") || {}).textContent); return; }
     setBusy(true);
     var rb = $("whResult"); if (rb) rb.hidden = true;
     clearCode();
