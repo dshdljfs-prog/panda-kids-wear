@@ -25,7 +25,11 @@ window.pagePaint = function () {
  document.getElementById("stProducts").textContent = S.products.length + "+";
  document.getElementById("catGrid").innerHTML = S.cats.map((c) => {
   const n = S.products.filter((p) => p.cat === c.id).length;
-  return `<a class="cat" href="cat-${c.id}.html"><div class="ico">${CAT_ICON[c.id] || ""}</div><b>${PKW.esc(PKW.nm(c, "name"))}</b><span>${n} ${L("catProducts")}</span></a>`;
+  const src = c.image || (window.CAT_IMG || {})[c.id] || "";
+  const ico = src
+    ? `<div class="ico has-img"><img src="${PKW.esc(src)}" alt="${PKW.esc(PKW.nm(c, "name"))}" loading="lazy" decoding="async"></div>`
+    : `<div class="ico">${CAT_ICON[c.id] || ""}</div>`;
+  return `<a class="cat" href="cat-${c.id}.html">${ico}<b>${PKW.esc(PKW.nm(c, "name"))}</b><span>${n} ${L("catProducts")}</span></a>`;
  }).join("");
  const grid = (el, list) => { document.getElementById(el).innerHTML = list.slice(0, 4).map(PKW.card).join(""); };
  grid("newGrid", S.products.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
