@@ -1,0 +1,11 @@
+name = "panda-wheel-store"
+main = "wheel-worker.js"
+compatibility_date = "2026-01-01"
+
+# The Panda store's wheel. Same code as his own site's wheel, different prefix
+# and coupon collection, so the two wheels never share state or logs.
+# Secrets (dashboard, never in this file): API_KEY, SERVICE_EMAIL, SERVICE_PASS, HMAC_KEY
+[vars]
+PROJECT_ID = "boda-store-44a77"
+PREFIX = "pkw_wheel"
+COUPON_COLLECTION = "pkw_coupons"
