@@ -166,6 +166,44 @@ async function fsCountInWindow(env, coll, key, periodStart) {
   return agg.n ? Number(plainValue(agg.n)) : 0;
 }
 
+async function fsLatestSpinAt(env, coll, key) {
+  const r = await fetch(`${fsBase(env)}:runQuery`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${await serviceToken(env)}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: coll }],
+        where: { fieldFilter: { field: { fieldPath: "key" }, op: "EQUAL", value: { stringValue: String(key) } } },
+        orderBy: [{ field: { fieldPath: "at" }, direction: "DESCENDING" }],
+        limit: 1,
+      },
+    }),
+  });
+  if (!r.ok) return null;
+  const rows = await r.json();
+  const doc = rows[0] && rows[0].document;
+  if (!doc) return 0;
+  return Number(plain(doc.fields).at) || 0;
+}
+
+/* Spin grants written by the Telegram admin bot: pkw_wheel_grants/{uid}
+   { extraSpins, noCooldown, expiresAt, grantedBy, createdAt }. Read only. */
+async function readGrant(env, uid) {
+  if (!uid) return null;
+  let d = null;
+  try { d = await fsGet(env, `${P(env)}_grants`, docId(uid)); } catch (e) { return null; }
+  if (!d) return null;
+  const g = d.data || {};
+  const exp = Number(g.expiresAt) || 0;
+  if (exp && exp < now()) return null;
+  return {
+    extraSpins: Math.max(0, Math.min(1000, Number(g.extraSpins) || 0)),
+    noCooldown: g.noCooldown === true,
+    expiresAt: exp,
+    grantedBy: g.grantedBy || "",
+  };
+}
+
 async function fsCount(env, coll, field, value) {
   const r = await fetch(`${fsBase(env)}:runAggregationQuery`, {
     method: "POST",
@@ -210,7 +248,7 @@ const DEFAULTS = {
   win_ar: "مبروك! كسبت",
   lose_ar: "قريب أوي! جرب تاني بكرة",
   soundOn: true,
-  play: { guestsAllowed: false, spinsPerPeriod: 1, period: "day", customDays: 7, cooldownSeconds: 0 },
+  play: { guestsAllowed: false, spinsPerPeriod: 1, period: "day", customDays: 7, cooldownSeconds: 86400 },
   coupon: { expiryDays: 14, minOrder: 0, singleUse: true },
   window: { on: false, fromAt: 0, toAt: 0, daily: false, dailyFrom: 1080, dailyTo: 1380, tzOffsetMinutes: 120 },
   colors: { ring: ["#c9a227", "#0b0b0b", "#e8d9a8", "#7a1f1f"], text: "#ffffff", hub: "#0b0b0b", pointer: "#c9a227", bg: "#faf7f1" },
@@ -363,16 +401,21 @@ async function stateRoute(req, env) {
      (or a cleared test run) can never leave a stale counter that refuses play */
   const fromSpins = await fsCountInWindow(env, C(env).spins, id.key, win.start);
   const used = fromSpins != null ? fromSpins : (st && Number(st.data.windowStart) === win.start ? Number(st.data.count) || 0 : 0);
-  const lastAt = st ? Number(st.data.lastAt) || 0 : 0;
-  const cdLeft = Math.max(0, lastAt + (Number(cfg.play.cooldownSeconds) || 0) * 1000 - now());
+  const fromSpin = await fsLatestSpinAt(env, C(env).spins, id.key);
+  const lastAt = Math.max(st ? Number(st.data.lastAt) || 0 : 0, fromSpin || 0);
+  const grant = await readGrant(env, id.uid);
+  const grantSpins = grant ? grant.extraSpins : 0;
+  const cdRaw = Math.max(0, lastAt + (Number(cfg.play.cooldownSeconds) || 0) * 1000 - now());
+  const cdLeft = grant && grant.noCooldown ? 0 : cdRaw;
   return json({
     guest: id.kind === "guest" ? id.guestT : null,
     identity: id.kind,
     enabled: cfg.enabled !== false,
     hidden: cfg.hidden === true,
     pausedMsg: cfg.pausedMsg,
-    spinsLeft: Math.max(0, (Number(cfg.play.spinsPerPeriod) || 0) - used),
+    spinsLeft: Math.max(0, (Number(cfg.play.spinsPerPeriod) || 0) + grantSpins - used),
     spinsPerPeriod: Number(cfg.play.spinsPerPeriod) || 0,
+    grant: grant || null,
     cooldownLeft: cdLeft,
     window: windowState(cfg, now()),
     periodStart: win.start,
@@ -409,12 +452,15 @@ async function spinRoute(req, env) {
   const sameWindow = st && Number(st.data.windowStart) === win.start;
   const fromSpins = await fsCountInWindow(env, col.spins, id.key, win.start);
   const used = fromSpins != null ? fromSpins : (sameWindow ? Number(st.data.count) || 0 : 0);
-  const lastAt = st ? Number(st.data.lastAt) || 0 : 0;
+  const fromSpin = await fsLatestSpinAt(env, col.spins, id.key);
+  const lastAt = Math.max(st ? Number(st.data.lastAt) || 0 : 0, fromSpin || 0);
+  const grant = await readGrant(env, id.uid);
+  const grantSpins = grant ? grant.extraSpins : 0;
   const cdMs = Math.max(0, Number(cfg.play.cooldownSeconds) || 0) * 1000;
-  if (cdMs && t < lastAt + cdMs) {
+  if (cdMs && t < lastAt + cdMs && !(grant && grant.noCooldown)) {
     return json({ error: "cooldown", waitMs: lastAt + cdMs - t, guest: guestOut }, 429);
   }
-  if (used >= per) {
+  if (used >= per + grantSpins) {
     return json({ error: "limit", spinsLeft: 0, resetAt: win.start + win.lengthMs, guest: guestOut }, 429);
   }
 
@@ -448,14 +494,14 @@ async function spinRoute(req, env) {
   const decisionHash = (await sha(`${id.key}|${win.start}|${slot}|${t}|${prize.id}|${env.HMAC_KEY}`)).slice(0, 32);
 
   /* coupon for money-like prizes */
-  const isMoney = prize.type === "discount" || prize.type === "shipping";
+  const isMoney = prize.type === "discount" || prize.type === "amount" || prize.type === "shipping";
   let coupon = null;
   if (isMoney) {
     const days = Math.max(1, Math.min(365, Number(cfg.coupon.expiryDays) || 14));
     const endsAt = t + days * 86400000;
     const pct = Math.max(0, Math.min(100, Number(prize.percent) || 0));
     const amt = Math.max(0, Number(prize.amount) || 0);
-    const fixedAmount = prize.type === "discount" && pct === 0 && amt > 0;
+    const fixedAmount = prize.type === "amount" || (prize.type === "discount" && pct === 0 && amt > 0);
     coupon = {
       code: couponCode(),
       type: prize.type === "shipping" ? "shipping" : (fixedAmount ? "amount" : "percent"),
@@ -549,7 +595,9 @@ async function spinRoute(req, env) {
     identity: id.kind,
     prize: publicPrize(prize),
     coupon: coupon ? { code: coupon.code, type: coupon.type, value: coupon.value, percent: coupon.percent, minOrder: coupon.minOrder, endsAt: coupon.endsAt } : null,
-    spinsLeft: Math.max(0, per - slot),
+    spinsLeft: Math.max(0, per + grantSpins - slot),
+    cooldownLeft: grant && grant.noCooldown ? 0 : cdMs,
+    nextSpinAt: t + cdMs,
     resetAt: win.start + win.lengthMs,
     serverTime: t,
   });
