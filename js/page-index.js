@@ -152,7 +152,7 @@ PKW.boot("index.html");
   function start() {
     if (started) return;
     started = true;
-    import("./panda-3d.js?v=5").then(function (m) { mod = m; m.mount(host); }).catch(function () {});
+    import("./panda-3d.js?v=6").then(function (m) { mod = m; m.mount(host); }).catch(function () {});
   }
   if ("IntersectionObserver" in window) {
     new IntersectionObserver(function (entries) {
@@ -162,4 +162,24 @@ PKW.boot("index.html");
       });
     }, { threshold: 0.05, rootMargin: "200px 0px" }).observe(host);
   } else start();
+})();
+
+/* اسم المتجر بيكتب نفسه مرة واحدة في الزيارة */
+(function () {
+  var band = document.getElementById("mascotBand");
+  var name = document.getElementById("mbName");
+  if (!band || !name) return;
+  var RM = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var seen = false;
+  try { seen = sessionStorage.getItem("pkw_name_written") === "1"; } catch (e) {}
+  if (RM || seen) { band.classList.add("static"); return; }
+  var io = new IntersectionObserver(function (es) {
+    es.forEach(function (e) {
+      if (!e.isIntersecting) return;
+      band.classList.add("write");
+      try { sessionStorage.setItem("pkw_name_written", "1"); } catch (err) {}
+      io.disconnect();
+    });
+  }, { threshold: 0.4 });
+  io.observe(band);
 })();

@@ -413,11 +413,24 @@ footer.site a:hover{color:var(--gold2)}
 /* صفحة التواصل فيها كارت واتساب وفورم، فالزر العايم مش محتاج يغطي النص */
 body[data-page="contact"] .wa-fab{display:none}
 
-/* الباندا 3D: من غير صندوق، على الخلفية الكريمي مباشرة */
-.hero-panda{position:absolute;inset-inline-start:-18px;top:6px;bottom:auto;width:min(330px,46%);aspect-ratio:1/1;z-index:6;pointer-events:none;background:none;border:0;box-shadow:none;border-radius:0}
-.hero-panda canvas{display:block;width:100%!important;height:100%!important;filter:drop-shadow(0 16px 22px rgba(11,11,11,.16))}
-@media(max-width:900px){
-  .hero-art{overflow:visible}
-  .hero-panda{position:absolute;inset-inline-start:-16px;top:10px;bottom:auto;width:198px;height:198px;aspect-ratio:auto}
-}
-@media(max-width:380px){.hero-panda{width:180px;height:180px;top:8px}}
+
+/* شريط الباندا: مساحة خاصة بيها + اسم المتجر بيكتب نفسه */
+.mascot-band{background:linear-gradient(180deg,var(--cream) 0%,#fbf6ec 100%);border-block:1px solid var(--line);overflow:hidden}
+.mb-in{display:flex;align-items:center;gap:14px;min-height:168px;padding-block:10px}
+.mb-panda{width:124px;height:124px;flex:none;pointer-events:none}
+.mb-panda canvas{display:block;width:100%!important;height:100%!important}
+.mb-text{min-width:0;flex:1}
+.mb-name{display:block;font-family:"Playfair Display",Cairo,serif;font-weight:800;font-size:clamp(24px,7vw,40px);line-height:1.25;
+  background:linear-gradient(100deg,#8a6a12 0%,#c9a227 28%,#f3dfa0 46%,#c9a227 62%,#8a6a12 100%);
+  background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;
+  clip-path:inset(0 100% 0 0);}
+.mascot-band.write .mb-name{animation:mb-write 1.5s cubic-bezier(.22,.9,.24,1) .15s forwards, mb-shine 1.1s ease-out 1.55s 1;}
+.mb-sub{display:block;margin-top:6px;font-size:12.5px;color:var(--muted);opacity:0;transform:translateY(4px)}
+.mascot-band.write .mb-sub{animation:mb-fade .6s ease-out 1.5s forwards}
+@keyframes mb-write{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes mb-shine{from{background-position:120% 0}to{background-position:-20% 0}}
+@keyframes mb-fade{to{opacity:1;transform:none}}
+.mascot-band.static .mb-name{clip-path:none}
+.mascot-band.static .mb-sub{opacity:1;transform:none}
+@media(max-width:400px){.mb-panda{width:104px;height:104px}.mb-in{min-height:150px;gap:10px}}
+@media(prefers-reduced-motion:reduce){.mascot-band.write .mb-name,.mascot-band.write .mb-sub{animation:none}.mb-name{clip-path:none}.mb-sub{opacity:1;transform:none}}
