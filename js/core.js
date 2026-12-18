@@ -348,28 +348,42 @@ const PKW = (() => {
 
   /* شريط أخبار متحرك: بيتحرك من اليمين للشمال بسرعة مقروءة، بيقف على اللمس، ويثبت لو الحركة متوقفة */
   let tickerSet = "";
+  const TICKER_SPEED = 52; // بكسل في الثانية
+  /* عدد النسخ بيتحسب من عرض نسخة واحدة ومن عرض الشريط، عشان الشريط يفضل مليان مهما كان الخبر قصير */
+  function tickerDensity(bar) {
+    const move = bar.querySelector(".ann-move");
+    const viewport = bar.querySelector(".ann-viewport");
+    if (!move || !viewport || !tickerSet) return;
+    if (bar.classList.contains("still")) { move.innerHTML = tickerSet + tickerSet; return; }
+    move.style.animationName = "none";
+    move.innerHTML = tickerSet;                 // نسخة واحدة بس، عشان نقيس عرضها الحقيقي
+    const setW = move.scrollWidth;
+    if (!setW) { move.style.animationName = ""; return; }
+    const vw = viewport.clientWidth || bar.clientWidth || 320;
+    // الطول الكلي ناقص نسخة واحدة = مسافة اللفة، ولازم يغطي الشاشة كلها + نسخة زيادة للأمان
+    const copies = Math.max(2, Math.ceil(vw / setW) + 2);
+    let html = "";
+    for (let i = 0; i < copies; i++) html += tickerSet;
+    move.innerHTML = html;
+    move.style.setProperty("--shift", setW + "px");
+    move.style.animationDuration = Math.max(2, setW / TICKER_SPEED).toFixed(1) + "s";
+    move.style.animationName = "";
+    bar.dataset.speed = String(TICKER_SPEED);
+    bar.dataset.copies = String(copies);
+    bar.dataset.setw = String(Math.round(setW));
+  }
   function startTicker() {
     const bar = document.querySelector(".announce.ticker");
     if (!bar) return;
     const move = bar.querySelector(".ann-move");
     if (!move) return;
-    const still = bar.classList.contains("still");
-    const viewport = bar.querySelector(".ann-viewport");
-    if (!still && tickerSet) {
-      move.innerHTML = tickerSet;
-      const setW = move.scrollWidth;
-      if (setW > 0) {
-        // نكرر المحتوى كفاية يغطي الشاشة مرتين، فاللفة تبقى سلسة من غير فجوة
-        const copies = Math.max(2, Math.ceil((viewport.clientWidth * 2) / setW) + 1);
-        let html = "";
-        for (let i = 0; i < copies; i++) html += tickerSet;
-        move.innerHTML = html;
-        const speed = 52; // بكسل في الثانية
-        move.style.setProperty("--shift", setW + "px");
-        move.style.animationDuration = Math.max(2, setW / speed).toFixed(1) + "s";
-        bar.dataset.speed = String(speed);
-      }
-    }
+    tickerDensity(bar);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => tickerDensity(bar));
+    let rt = 0;
+    window.addEventListener("resize", () => {
+      clearTimeout(rt);
+      rt = setTimeout(() => tickerDensity(bar), 150);
+    });
     const pause = () => bar.classList.add("paused");
     const play = () => bar.classList.remove("paused");
     bar.addEventListener("mouseenter", pause);
