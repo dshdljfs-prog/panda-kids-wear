@@ -161,7 +161,7 @@ PKW.boot("index.html");
   function mount() {
     if (mounted) return Promise.resolve(mod);
     mounted = true;
-    return import("./panda-3d.js?v=7").then(function (m) { mod = m; m.mount(host); return m; }).catch(function () { return null; });
+    return import("./panda-3d.js?v=8").then(function (m) { mod = m; m.mount(host); return m; }).catch(function () { return null; });
   }
 
   function write() {

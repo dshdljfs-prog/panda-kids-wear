@@ -417,7 +417,7 @@ body[data-page="contact"] .wa-fab{display:none}
 /* شريط الباندا: مساحة خاصة بيها + اسم المتجر بيكتب نفسه */
 .mascot-band{background:linear-gradient(180deg,var(--cream) 0%,#fbf6ec 100%);border-block:1px solid var(--line);overflow:hidden}
 .mb-in{display:flex;align-items:center;gap:14px;min-height:168px;padding-block:10px}
-.mb-panda{width:124px;height:124px;flex:none;pointer-events:none}
+.mb-panda{width:142px;height:142px;flex:none;pointer-events:none}
 .mb-panda canvas{display:block;width:100%!important;height:100%!important}
 .mb-text{min-width:0;flex:1}
 .mb-name{display:block;clip-path:inset(0 100% 0 0);font-family:"Playfair Display",Cairo,serif;font-weight:800;font-size:clamp(24px,7vw,40px);line-height:1.25;
@@ -432,7 +432,7 @@ body[data-page="contact"] .wa-fab{display:none}
 @keyframes mb-fade{to{opacity:1;transform:none}}
 .mascot-band.static .mb-name{clip-path:none}
 .mascot-band.static .mb-sub{opacity:1;transform:none}
-@media(max-width:400px){.mb-panda{width:104px;height:104px}.mb-in{min-height:150px;gap:10px}}
+@media(max-width:400px){.mb-panda{width:124px;height:124px}.mb-in{min-height:158px;gap:10px}}
 @media(prefers-reduced-motion:reduce){.mascot-band.write .mb-name,.mascot-band.write .mb-sub{animation:none}.mb-name{clip-path:none}.mb-sub{opacity:1;transform:none}}
 
 /* لوحة الإدارة على الموبايل: صفوف الدفع والجداول */

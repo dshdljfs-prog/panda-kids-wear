@@ -286,16 +286,18 @@ export function writeTo(p) {
   const t = Math.max(0, Math.min(1, p));
   const arm = parts.arms[1];
   // الدراع بتتحرك مع الكتابة: من بداية السطر (يمين) لآخره (شمال)
-  arm.rotation.z = -1.15 + t * 0.35;
-  arm.rotation.x = -0.25 + Math.sin(t * Math.PI) * 0.1;
+  arm.rotation.z = -1.45 + t * 0.75;
+  arm.rotation.x = -0.55 + Math.sin(t * Math.PI) * 0.25;
   if (parts.head) {
-    parts.head.rotation.y = -0.28 + t * 0.5;
-    parts.head.rotation.x = 0.06;
+    parts.head.rotation.y = -0.34 + t * 0.62;
+    parts.head.rotation.x = 0.1;
   }
+  if (root) root.rotation.y = -0.16 + t * 0.3;
   if (parts.jaw) parts.jaw.rotation.x = Math.abs(Math.sin(t * 22)) * 0.08;
 }
 
 export function endWrite() {
+  if (root) root.rotation.y = 0;
   if (!parts.arms) return;
   const arm = parts.arms[1];
   arm.rotation.z = -0.18;
