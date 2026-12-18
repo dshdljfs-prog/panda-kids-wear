@@ -627,11 +627,11 @@ body[data-page="product"] .wa-fab{display:none}
 .announce.ticker.paused .ann-move{animation-play-state:paused}
 .announce.ticker.still .ann-move{animation:none}
 .announce.ticker.still .ann-viewport{justify-content:center}
+@media(max-width:339px){.announce.ticker .ann-badge b{display:none}}
 @keyframes annMove{from{transform:translateX(0)}to{transform:translateX(calc(-1 * var(--shift,50%)))}}
 @media(max-width:430px){
   .announce.ticker,.announce.ticker .ann-viewport{height:42px}
-  .announce.ticker .ann-badge b{display:none}
-  .announce.ticker .ann-badge{padding:0 10px}
+  .announce.ticker .ann-badge{padding:0 9px}
   .announce.ticker .ann-item{font-size:11.5px}
   .announce.ticker .ann-sep{padding:0 10px}
 }
