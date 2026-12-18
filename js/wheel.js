@@ -1,8 +1,16 @@
 /* PANDA — Lucky Wheel (customer page). Portable: change WHEEL_CFG only.
    The prize is decided by the Worker, never in this file. */
 var WHEEL_CFG = {
-  worker: "https://panda-wheel.bod01276461885.workers.dev",
-  guestKey: "panda_wheel_guest",
+  worker: "https://panda-wheel-store.bod01276461885.workers.dev",
+  guestKey: "pkw_wheel_guest",
+  firebaseConfig: {
+      apiKey: "AIzaSyAevwXLWX2g0jbFCuqwTHAJtBE2LgWtVQA",
+      authDomain: "boda-store-44a77.firebaseapp.com",
+      projectId: "boda-store-44a77",
+      storageBucket: "boda-store-44a77.firebasestorage.app",
+      messagingSenderId: "503264801823",
+      appId: "1:503264801823:web:f6300abe7c3ddddddcd12a"
+    },
   lang: (document.documentElement.lang || "ar").slice(0, 2) === "en" ? "en" : "ar",
 };
 (function () {
@@ -51,8 +59,10 @@ var WHEEL_CFG = {
   function withToken() {
     return new Promise(function (res) {
       try {
-        if (!window.firebase || !window.MS_FIREBASE_CONFIG) return res(null);
-        if (!firebase.apps.length) firebase.initializeApp(window.MS_FIREBASE_CONFIG);
+        if (!window.firebase) return res(null);
+        var cfg = window.MS_FIREBASE_CONFIG || WHEEL_CFG.firebaseConfig;
+        if (!cfg) return res(null);
+        if (!firebase.apps.length) firebase.initializeApp(cfg);
         settleAuth(firebase.auth()).then(function (u) {
           if (!u) return res(null);
           u.getIdToken().then(res).catch(function () { res(null); });

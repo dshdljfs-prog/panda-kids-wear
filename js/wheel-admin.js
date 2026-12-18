@@ -4,9 +4,18 @@
 window.WheelAdmin = (function () {
   "use strict";
   var CFG = {
-    prefix: "wheel",              // wheel_config / wheel_prizes / wheel_spins / wheel_coupons / wheel_logs
-    worker: "https://panda-wheel.bod01276461885.workers.dev",
-    logCollection: "wheel_logs",
+    prefix: "pkw_wheel",          // pkw_wheel_config / pkw_wheel_prizes / pkw_wheel_spins / pkw_wheel_coupons / pkw_wheel_logs
+    worker: "https://panda-wheel-store.bod01276461885.workers.dev",
+    logCollection: "pkw_wheel_logs",
+    firebaseConfig: {
+      apiKey: "AIzaSyAevwXLWX2g0jbFCuqwTHAJtBE2LgWtVQA",
+      authDomain: "boda-store-44a77.firebaseapp.com",
+      projectId: "boda-store-44a77",
+      storageBucket: "boda-store-44a77.firebasestorage.app",
+      messagingSenderId: "503264801823",
+      appId: "1:503264801823:web:f6300abe7c3ddddddcd12a"
+    },
+    couponsCollection: "pkw_coupons",   // the store's own coupons, so checkout picks them up
   };
   var db = null, cfg = null, prizes = [], spins = [], coupons = [], logs = [], me = "";
   var PANE = null, PANE_RANGE = "7", watcherOn = false;
@@ -75,7 +84,7 @@ window.WheelAdmin = (function () {
     return new Promise(function (res, rej) {
       var done = function () {
         try {
-          if (!firebase.apps.length) firebase.initializeApp(window.MS_FIREBASE_CONFIG || window.PKW_FIREBASE_CONFIG);
+          if (!firebase.apps.length) firebase.initializeApp(window.MS_FIREBASE_CONFIG || window.PKW_FIREBASE_CONFIG || CFG.firebaseConfig);
           db = firebase.firestore();
           var u = firebase.auth().currentUser;
           me = u ? u.email : "";
@@ -107,7 +116,7 @@ window.WheelAdmin = (function () {
       .sort(function (a, b) { return (a.order || 0) - (b.order || 0) || a.id.localeCompare(b.id); });
     var s = await db.collection(P("spins")).get();
     spins = s.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; });
-    var cp = await db.collection(P("coupons")).get();
+    var cp = await db.collection(CFG.couponsCollection || P("coupons")).get();
     coupons = cp.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; });
     var lg = await db.collection(CFG.logCollection).get();
     logs = lg.docs.map(function (d) { return d.data(); }).sort(function (a, b) { return (b.at || 0) - (a.at || 0); }).slice(0, 50);
