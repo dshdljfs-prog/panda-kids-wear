@@ -365,7 +365,7 @@ const PKW = (() => {
         move.innerHTML = html;
         const speed = 52; // بكسل في الثانية
         move.style.setProperty("--shift", setW + "px");
-        move.style.animationDuration = Math.max(6, setW / speed).toFixed(1) + "s";
+        move.style.animationDuration = Math.max(2, setW / speed).toFixed(1) + "s";
         bar.dataset.speed = String(speed);
       }
     }
