@@ -61,10 +61,10 @@ function build() {
   const eyes = new THREE.Group();
   head.add(eyes);
   [-1, 1].forEach((s) => {
-    const white = sphere(0.092, 18, mat(0xffffff, 0.45));
+    const white = sphere(0.082, 18, mat(0xffffff, 0.5));
     white.position.set(0.26 * s, 0.08, 0.7);
     eyes.add(white);
-    const pupil = sphere(0.045, 14, mat(0x0a0a0a, 0.35));
+    const pupil = sphere(0.05, 16, mat(0x0a0a0a, 0.4));
     pupil.position.set(0.26 * s, 0.085, 0.775);
     eyes.add(pupil);
     const glint = sphere(0.014, 8, mat(0xffffff, 0.2));
@@ -83,8 +83,8 @@ function build() {
   });
 
   // الفك (بيتحرك مع الكلام)
-  const snout = sphere(0.3, 20, WHITE());
-  snout.scale.set(1.05, 0.7, 0.6);
+  const snout = sphere(0.26, 22, WHITE());
+  snout.scale.set(1.05, 0.66, 0.6);
   snout.position.set(0, -0.2, 0.6);
   head.add(snout);
   const nose = sphere(0.085, 14, BLACK());
@@ -204,8 +204,8 @@ export function mount(el) {
 
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 20);
-  camera.position.set(0, -0.05, 3.55);
-  camera.lookAt(0, -0.2, 0);
+  camera.position.set(0, 0.02, 3.95);
+  camera.lookAt(0, -0.18, 0);
 
   scene.add(new THREE.HemisphereLight(0xfffaf0, 0x3a342a, 1.45));
   const key = new THREE.DirectionalLight(0xfff3dd, 1.7);
