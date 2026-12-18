@@ -1,0 +1,239 @@
+/* باندا 3D حقيقية بـthree.js — ريج فعلي: راس، عينين، حواجب، دراعات، فك.
+   بتتحمّل بس لما الشات يتفتح (lazy)، وبتحترم prefers-reduced-motion. */
+import * as THREE from "../assets/vendor/three.module.min.js";
+
+const RM = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+let renderer, scene, camera, root, parts = {}, clock, raf = 0, running = false;
+let state = { blinkAt: 0, waveUntil: 0, thinkUntil: 0, hopAt: 0, jawUntil: 0 };
+let fps = { frames: 0, last: 0, value: 0 };
+
+function mat(color, rough = 0.75, metal = 0.05) {
+  return new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+}
+const WHITE = () => mat(0xf7f3ea, 0.85);
+const BLACK = () => mat(0x14130f, 0.55);
+const GOLD = () => mat(0xc9a227, 0.35, 0.65);
+
+function sphere(r, seg = 24, matr = WHITE()) {
+  return new THREE.Mesh(new THREE.SphereGeometry(r, seg, Math.max(12, seg - 6)), matr);
+}
+
+function build() {
+  root = new THREE.Group();
+
+  // الجسم
+  const body = sphere(0.78, 24, BLACK());
+  body.scale.set(1, 0.95, 0.85);
+  body.position.y = -0.85;
+  root.add(body);
+  const belly = sphere(0.5, 20, WHITE());
+  belly.scale.set(1, 1.05, 0.5);
+  belly.position.set(0, -0.9, 0.45);
+  root.add(belly);
+
+  // الراس
+  const head = new THREE.Group();
+  head.position.y = 0.25;
+  root.add(head);
+  const skull = sphere(0.72, 32, WHITE());
+  skull.scale.set(1, 0.94, 0.92);
+  head.add(skull);
+
+  // الودان
+  [-1, 1].forEach((s) => {
+    const ear = sphere(0.26, 18, BLACK());
+    ear.position.set(0.5 * s, 0.55, -0.05);
+    ear.scale.set(1, 1, 0.55);
+    head.add(ear);
+  });
+
+  // بقع العين
+  [-1, 1].forEach((s) => {
+    const patch = sphere(0.235, 18, BLACK());
+    patch.position.set(0.26 * s, 0.06, 0.6);
+    patch.scale.set(0.85, 1.15, 0.35);
+    patch.rotation.z = 0.35 * s;
+    head.add(patch);
+  });
+
+  // العينين (المجموعة بتتصغّر للرمشة)
+  const eyes = new THREE.Group();
+  head.add(eyes);
+  [-1, 1].forEach((s) => {
+    const white = sphere(0.105, 16, mat(0xffffff, 0.4));
+    white.position.set(0.26 * s, 0.08, 0.7);
+    eyes.add(white);
+    const pupil = sphere(0.055, 12, mat(0x0a0a0a, 0.3));
+    pupil.position.set(0.26 * s, 0.075, 0.78);
+    eyes.add(pupil);
+    const glint = sphere(0.018, 8, mat(0xffffff, 0.2));
+    glint.position.set(0.24 * s, 0.11, 0.82);
+    eyes.add(glint);
+  });
+
+  // الحواجب
+  const brows = new THREE.Group();
+  head.add(brows);
+  [-1, 1].forEach((s) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.045, 0.05), BLACK());
+    b.position.set(0.26 * s, 0.26, 0.66);
+    b.rotation.z = -0.12 * s;
+    brows.add(b);
+  });
+
+  // الفك (بيتحرك مع الكلام)
+  const snout = sphere(0.3, 20, WHITE());
+  snout.scale.set(1.05, 0.7, 0.6);
+  snout.position.set(0, -0.2, 0.6);
+  head.add(snout);
+  const nose = sphere(0.085, 14, BLACK());
+  nose.scale.set(1.2, 0.8, 0.8);
+  nose.position.set(0, -0.1, 0.83);
+  head.add(nose);
+
+  const jaw = new THREE.Group();
+  jaw.position.set(0, -0.28, 0.56);
+  head.add(jaw);
+  const jawMesh = sphere(0.22, 18, mat(0xe8e0d2, 0.8));
+  jawMesh.scale.set(1.0, 0.45, 0.7);
+  jawMesh.position.set(0, -0.06, 0.04);
+  jaw.add(jawMesh);
+  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), mat(0x3a1f22, 0.9));
+  mouth.scale.set(1.2, 0.7, 0.5);
+  mouth.position.set(0, -0.02, 0.14);
+  jaw.add(mouth);
+
+  // الدراعات (المفصل عند الكتف)
+  const arms = {};
+  [-1, 1].forEach((s) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(0.72 * s, -0.55, 0.1);
+    const upper = sphere(0.22, 16, BLACK());
+    upper.scale.set(0.8, 1.5, 0.8);
+    upper.position.y = -0.22;
+    pivot.add(upper);
+    const paw = sphere(0.16, 14, BLACK());
+    paw.position.y = -0.46;
+    pivot.add(paw);
+    pivot.rotation.z = 0.18 * s;
+    root.add(pivot);
+    arms[s] = pivot;
+  });
+
+  // لمسة الهوية: طوق ذهبي رفيع
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.035, 10, 40), GOLD());
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = -0.36;
+  root.add(ring);
+
+  parts = { head, eyes, brows, jaw, arms, body };
+  return root;
+}
+
+function loop() {
+  if (!running) return;
+  raf = requestAnimationFrame(loop);
+  const t = clock.getElapsedTime();
+  const now = performance.now();
+
+  // عدّاد الإطارات الحقيقي
+  fps.frames++;
+  if (now - fps.last >= 1000) { fps.value = Math.round((fps.frames * 1000) / (now - fps.last)); fps.frames = 0; fps.last = now; }
+
+  if (!RM) {
+    root.position.y = Math.sin(t * 1.6) * 0.03;          // تنفّس
+    parts.head.rotation.z = Math.sin(t * 0.9) * 0.03;
+    parts.head.rotation.y = Math.sin(t * 0.5) * 0.08;
+
+    if (now > state.blinkAt) {                             // رمشة
+      const k = (now - state.blinkAt) / 140;
+      if (k < 1) parts.eyes.scale.y = 1 - Math.sin(k * Math.PI) * 0.9;
+      else { parts.eyes.scale.y = 1; state.blinkAt = now + 2600 + Math.random() * 2600; }
+    }
+
+    const waving = now < state.waveUntil;
+    const thinking = now < state.thinkUntil;
+    const happy = now - state.hopAt < 420;
+
+    // دراع الترحيب
+    const armL = parts.arms[1];
+    if (waving) armL.rotation.z = -0.18 + Math.sin(t * 9) * 0.55;
+    else if (thinking) armL.rotation.z = -1.25;           // إيد على الدقن
+    else armL.rotation.z = -0.18 + Math.sin(t * 1.2) * 0.04;
+
+    // الفك بيتحرك مع الكتابة
+    const talking = now < state.jawUntil;
+    parts.jaw.rotation.x = talking ? Math.abs(Math.sin(t * 18)) * 0.34 : Math.max(0, parts.jaw.rotation.x - 0.05);
+
+    // نطة صغيرة لما يرد
+    if (happy) {
+      const k = (now - state.hopAt) / 420;
+      root.position.y += Math.sin(k * Math.PI) * 0.14;
+      parts.brows.position.y = Math.sin(k * Math.PI) * 0.05;
+    } else parts.brows.position.y = 0;
+  }
+
+  renderer.render(scene, camera);
+}
+
+export function mount(el) {
+  if (running || !el) return;
+  renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: "low-power" });
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  const w = el.clientWidth || 120, h = el.clientHeight || 120;
+  renderer.setSize(w, h, false);
+  el.appendChild(renderer.domElement);
+  renderer.domElement.style.width = "100%";
+  renderer.domElement.style.height = "100%";
+  renderer.domElement.style.display = "block";
+
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 20);
+  camera.position.set(0, 0.05, 4.1);
+  camera.lookAt(0, -0.1, 0);
+
+  scene.add(new THREE.HemisphereLight(0xfff6e0, 0x2a2620, 1.15));
+  const key = new THREE.DirectionalLight(0xffffff, 1.25);
+  key.position.set(2.2, 3, 3.2);
+  scene.add(key);
+  const rim = new THREE.DirectionalLight(0xc9a227, 0.9);
+  rim.position.set(-2.5, 1.2, -2);
+  scene.add(rim);
+
+  scene.add(build());
+  clock = new THREE.Clock();
+  state.blinkAt = performance.now() + 1200;
+  state.waveUntil = performance.now() + 2600;   // ترحيب
+  fps.last = performance.now();
+  running = true;
+  loop();
+
+  window.addEventListener("resize", () => {
+    if (!renderer || !el.clientWidth) return;
+    const W = el.clientWidth, H = el.clientHeight;
+    renderer.setSize(W, H, false);
+    camera.aspect = W / H; camera.updateProjectionMatrix();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { running = false; cancelAnimationFrame(raf); }
+    else if (renderer) { running = true; clock.getDelta(); loop(); }
+  });
+}
+
+export function react(name) {
+  const now = performance.now();
+  if (name === "speak") state.jawUntil = now + 260;
+  else if (name === "think") state.thinkUntil = now + 60000;
+  else if (name === "done") { state.thinkUntil = 0; state.hopAt = now; }
+  else if (name === "wave") state.waveUntil = now + 2400;
+  else if (name === "blink") state.blinkAt = now;
+}
+
+export function unmount() {
+  running = false;
+  cancelAnimationFrame(raf);
+  if (renderer) { renderer.dispose(); renderer.domElement.remove(); renderer = null; }
+}
+
+export function stats() { return { fps: fps.value, triangles: renderer ? renderer.info.render.triangles : 0, calls: renderer ? renderer.info.render.calls : 0 }; }

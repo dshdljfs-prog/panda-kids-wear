@@ -388,3 +388,8 @@ footer.site a:hover{color:var(--gold2)}
 .pc-form input{flex:1;border:1.5px solid var(--line);border-radius:10px;padding:10px;font-family:inherit;font-size:13px}
 .pc-form button{background:var(--gold);border:0;border-radius:10px;padding:0 14px;font-weight:800;font-family:inherit}
 @media(max-width:760px){.panda-chat-btn{bottom:calc(150px + env(safe-area-inset-bottom));width:48px;height:48px}.panda-chat{inset-inline:8px;width:auto;bottom:calc(150px + env(safe-area-inset-bottom))}}
+
+/* 3D mascot inside the chat header */
+.pc-panda{width:56px;height:56px;flex:none;border-radius:14px;overflow:hidden;background:radial-gradient(circle at 30% 25%,#2a2823,#0b0b0a);border:1px solid rgba(201,162,39,.35)}
+.panda-chat header{gap:10px}
+.panda-chat header b{flex:1}

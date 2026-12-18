@@ -44,7 +44,7 @@
     btn.setAttribute("aria-label", T.open());
     const panel = el("section", "panda-chat hide");
     panel.innerHTML = `
-      <header><b>${T.title()}</b><button class="pc-x" aria-label="close">×</button></header>
+      <header><div class="pc-panda" id="pcPanda" aria-hidden="true"></div><b>${T.title()}</b><button class="pc-x" aria-label="close">×</button></header>
       <div class="pc-body" id="pcBody"></div>
       <form class="pc-form"><input id="pcInput" placeholder="${T.ph()}" autocomplete="off"><button type="submit">${T.send()}</button></form>`;
     document.body.appendChild(btn);
@@ -67,7 +67,7 @@
       node.textContent = "";
       for (let i = 0; i < text.length; i++) {
         node.textContent += text[i];
-        if (i % 2 === 0) window.dispatchEvent(new CustomEvent("panda-speak", { detail: { char: text[i] } }));
+        if (i % 2 === 0) { window.dispatchEvent(new CustomEvent("panda-speak", { detail: { char: text[i] } })); say("speak"); }
         body.scrollTop = body.scrollHeight;
         await new Promise((r) => setTimeout(r, 18));
       }
@@ -79,6 +79,7 @@
       bubble("me", text);
       history.push({ role: "user", text });
       const think = bubble("bot", "…");
+      say("think");
       try {
         const res = await fetch(WORKER_URL, {
           method: "POST",
@@ -90,6 +91,7 @@
         if (data && data.reply) {
           const n = bubble("bot", "");
           await typeOut(n, clean(data.reply));
+          say("done");
           history.push({ role: "assistant", text: data.reply });
         } else {
           const n = bubble("bot", "");
@@ -108,7 +110,20 @@
       }
     }
 
-    btn.onclick = () => { panel.classList.toggle("hide"); if (!panel.classList.contains("hide")) input.focus(); };
+    let mascot = null, mascotTried = false;
+    const loadMascot = () => {
+      if (mascotTried) return;
+      mascotTried = true;
+      const slot = document.getElementById("pcPanda");
+      if (!slot) return;
+      import("./panda-3d.js").then((m) => { m.mount(slot); mascot = m; }).catch(() => {});
+    };
+    const say = (name) => { if (mascot) mascot.react(name); };
+
+    btn.onclick = () => {
+      panel.classList.toggle("hide");
+      if (!panel.classList.contains("hide")) { loadMascot(); input.focus(); }
+    };
     panel.querySelector(".pc-x").onclick = () => panel.classList.add("hide");
     panel.querySelector(".pc-form").onsubmit = (e) => {
       e.preventDefault();
