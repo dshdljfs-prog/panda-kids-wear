@@ -303,14 +303,17 @@ function wireDangerZone(pane, list) {
   const del = document.getElementById("bkDelete");
   const prog = document.getElementById("bkProgress");
   const state = document.getElementById("bkState");
+  const file = document.getElementById("bkFile");
   const restore = document.getElementById("bkRestore");
+  const rsInfo = document.getElementById("rsInfo");
   const rs = document.getElementById("rsState");
   if (!exp) return;
+  let pending = null; // محتوى الملف اللي اتحمّل
 
   exp.onclick = () => {
     const payload = backupPayload();
     downloadJSON(payload, "pkw-products-backup-" + new Date().toISOString().slice(0, 10) + ".json");
-    state.textContent = "تم تنزيل نسخة فيها " + payload.count + " منتج (" + new Date().toLocaleTimeString("ar-EG") + ")";
+    state.textContent = "تم تنزيل نسخة فيها " + payload.count + " منتج — احتفظ بالملف، ده طريق الرجوع الوحيد.";
     state.style.color = "#1c7a4a";
   };
 
@@ -320,60 +323,88 @@ function wireDangerZone(pane, list) {
     if (inp.value.trim() !== String(list.length)) return;
     del.disabled = true;
     const total = list.length;
-    prog.textContent = "جاري نسخ المنتجات لسلة المحذوفات…";
-    try {
-      // 1) نسخة في قاعدة البيانات (استرجاع)
-      for (let i = 0; i < list.length; i += 300) {
+    let done = 0;
+    prog.textContent = "جاري المسح… 0 من " + total;
+    for (let i = 0; i < list.length; i += 300) {
+      const slice = list.slice(i, i + 300);
+      try {
         const b = DB.batch();
-        list.slice(i, i + 300).forEach((p) => b.set(DB.collection("pkw_products_trash").doc(p.id), { ...p, deletedAt: Date.now(), deletedBy: ME.email }));
+        slice.forEach((p) => b.delete(DB.collection("pkw_products").doc(p.id)));
         await b.commit();
-      }
-      // 2) الحذف الفعلي على دفعات
-      let done = 0;
-      for (let i = 0; i < list.length; i += 300) {
-        const b = DB.batch();
-        list.slice(i, i + 300).forEach((p) => b.delete(DB.collection("pkw_products").doc(p.id)));
-        await b.commit();
-        done += Math.min(300, list.length - i);
+        done += slice.length;
         prog.textContent = "اتمسح " + done + " من " + total + "…";
+      } catch (e) {
+        prog.textContent = "وقفنا عند " + done + " من " + total + ": " + (e.message || e) +
+          " — اللي اتمسح مش هيرجع غير من ملف النسخة (خطوة 3).";
+        prog.style.color = "#8f2f22";
+        await log("مسح كل المنتجات (متوقف)", done + " من " + total);
+        try { await PKW.loadCatalog(true); } catch (err) {}
+        shell();
+        return;
       }
-      await log("مسح كل المنتجات", total + " منتج");
-      prog.textContent = "تم مسح " + total + " منتج. الاسترجاع متاح من الزرار اللي تحت.";
-      rs.textContent = "متاح استرجاع " + total + " منتج";
-      await PKW.loadCatalog(true);
-      shell();
-    } catch (e) {
-      prog.textContent = "وقفنا: " + (e.message || e) + " — أي منتجات اتمسحت متاحة للاسترجاع.";
-      rs.textContent = "متاح استرجاع اللي اتمسح";
     }
+    await log("مسح كل المنتجات", total + " منتج");
+    prog.textContent = "تم مسح " + total + " منتج. للرجوع: نزّل/اختار ملف النسخة في خطوة 3.";
+    prog.style.color = "#1c7a4a";
+    await PKW.loadCatalog(true);
+    shell();
+  };
+
+  file.onchange = () => {
+    const f = file.files && file.files[0];
+    pending = null;
+    if (!f) { rsInfo.textContent = ""; restore.disabled = true; return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(String(reader.result));
+        const items = Array.isArray(data) ? data : (data.products || []);
+        if (!items.length) throw new Error("الملف مفيهوش منتجات");
+        pending = items;
+        rsInfo.textContent = "الملف فيه " + items.length + " منتج (" + f.name + ")";
+        rsInfo.style.color = "#1c7a4a";
+        restore.disabled = false;
+      } catch (e) {
+        rsInfo.textContent = "الملف مش مقروء: " + (e.message || e);
+        rsInfo.style.color = "#8f2f22";
+        restore.disabled = true;
+      }
+    };
+    reader.readAsText(f);
   };
 
   restore.onclick = async () => {
+    if (!pending) return;
     restore.disabled = true;
-    rs.textContent = "جاري الاسترجاع…";
-    try {
-      const q = await DB.collection("pkw_products_trash").get();
-      if (q.empty) { rs.textContent = "مفيش منتجات في سلة المحذوفات"; restore.disabled = false; return; }
-      let n = 0;
-      for (let i = 0; i < q.docs.length; i += 300) {
+    let done = 0;
+    const total = pending.length;
+    rs.textContent = "جاري الاسترجاع… 0 من " + total;
+    for (let i = 0; i < pending.length; i += 300) {
+      const slice = pending.slice(i, i + 300);
+      try {
         const b = DB.batch();
-        q.docs.slice(i, i + 300).forEach((d) => {
-          const data = d.data();
-          delete data.deletedAt; delete data.deletedBy;
-          b.set(DB.collection("pkw_products").doc(d.id), data);
-          b.delete(d.ref);
+        slice.forEach((p) => {
+          const id = p.id || DB.collection("pkw_products").doc().id;
+          const data = Object.assign({}, p);
+          delete data.id;
+          b.set(DB.collection("pkw_products").doc(id), data);
         });
         await b.commit();
-        n += Math.min(300, q.docs.length - i);
+        done += slice.length;
+        rs.textContent = "اتسترجع " + done + " من " + total + "…";
+      } catch (e) {
+        rs.textContent = "وقفنا عند " + done + " من " + total + ": " + (e.message || e);
+        rs.style.color = "#8f2f22";
+        restore.disabled = false;
+        try { await PKW.loadCatalog(true); } catch (err) {}
+        return;
       }
-      await log("استرجاع منتجات محذوفة", n + " منتج");
-      rs.textContent = "تم استرجاع " + n + " منتج";
-      await PKW.loadCatalog(true);
-      shell();
-    } catch (e) {
-      rs.textContent = "تعذر الاسترجاع: " + (e.message || e);
-      restore.disabled = false;
     }
+    await log("استرجاع منتجات من نسخة", done + " منتج");
+    rs.textContent = "تم استرجاع " + done + " منتج. راجع الكتالوج فوق.";
+    rs.style.color = "#1c7a4a";
+    await PKW.loadCatalog(true);
+    shell();
   };
 }
 
@@ -409,9 +440,14 @@ function productsPane(pane) {
         </div>
         <div id="bkProgress" class="muted" style="font-size:12px"></div>
       </div>
-      <div class="danger-step"><b>3. استرجاع</b>
-        <button class="btn btn-line btn-sm" id="bkRestore">استرجاع آخر منتجات اتمسحت</button>
-        <span class="muted" style="font-size:12px" id="rsState"></span>
+      <div class="danger-step"><b>3. الاسترجاع من نسخة</b>
+        <span class="muted" style="font-size:12px">الاسترجاع بيتم من ملف JSON اللي نزّلته في الخطوة 1 — من غير الملف مفيش رجوع.</span>
+        <label class="btn btn-line btn-sm" style="display:inline-flex;cursor:pointer">اختار ملف النسخة
+          <input type="file" id="bkFile" accept=".json,application/json" style="display:none">
+        </label>
+        <div id="rsInfo" class="muted" style="font-size:12px"></div>
+        <button class="btn btn-gold btn-sm" id="bkRestore" disabled style="background:#1c5c3a;color:#fff">استرجع المنتجات من الملف</button>
+        <div id="rsState" class="muted" style="font-size:12px"></div>
       </div>
     </div>
   </div>
