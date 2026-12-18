@@ -2,7 +2,7 @@
    الحماية الحقيقية في قواعد Firestore: المالك (allowlist) أو موظف مسجّل في pkw_staff بصلاحيات محددة. */
 const DB = PKW.db;
 const ALL = ["dashboard", "products", "orders", "customers", "coupons", "banners", "settings", "staff", "logs"];
-const BUILD = "2026-12-18 11:33";
+const BUILD = "2026-12-18 12:26";
 let tab = ((location.hash || "").slice(1)) || sessionStorage.getItem("pkw_tab") || "dashboard";
 let unlocked = false;
 let ME = { owner: false, staff: false, perms: [], email: "" };
@@ -26,7 +26,7 @@ function gateView(msg) {
     <div class="field"><input id="p" type="password" placeholder="كلمة السر" autocomplete="current-password"></div>
     <button class="btn btn-dark" id="go" style="width:100%">دخول</button>
     <div id="err" class="muted" style="font-size:12.5px;margin-top:10px;text-align:center">${PKW.esc(msg || "")}</div>
-    <div class="build-mark" style="text-align:center;margin-top:12px">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v28</span></div>
+    <div class="build-mark" style="text-align:center;margin-top:12px">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v29</span></div>
   </div></div>`;
   document.getElementById("g").onclick = () => {
     document.getElementById("err").textContent = "جاري فتح تسجيل الدخول…";
@@ -57,20 +57,20 @@ function passwordView(cfg, setupMode) {
     <button class="btn btn-gold" id="ok" style="width:100%">دخول</button>
     <button class="btn btn-line" id="out" style="width:100%;margin-top:8px">تسجيل الخروج</button>
     <div id="err" class="muted" style="font-size:12.5px;margin-top:10px;text-align:center"></div></div></div>`;
-  document.getElementById("out").onclick = () => { sessionStorage.removeItem("pkw_panel"); PKW.signOut(); };
+  document.getElementById("out").onclick = () => { sessionStorage.removeItem("pkw_panel_sess"); sessionStorage.removeItem("pkw_panel"); PKW.signOut(); };
   document.getElementById("ok").onclick = async () => {
     const pw = document.getElementById("pw").value, err = document.getElementById("err");
     if (pw.length < 6) return (err.textContent = "كلمة السر لازم 6 حروف على الأقل");
     if (setupMode) {
       if (pw !== document.getElementById("pw2").value) return (err.textContent = "الكلمتين مش متطابقين");
       const salt = Math.random().toString(36).slice(2), hash = await sha(salt + ":" + pw);
-      try { await DB.collection("pkw_admin").doc("panel").set({ salt, hash, updatedAt: Date.now() }); sessionStorage.setItem("pkw_panel", hash); unlocked = true; shell(); }
+      try { await DB.collection("pkw_admin").doc("panel").set({ salt, hash, updatedAt: Date.now() }); sessionStorage.setItem("pkw_panel_sess", JSON.stringify({ hash: hash, at: Date.now() })); unlocked = true; shell(); }
       catch (e) { err.textContent = "مقدرتش أحفظ كلمة السر: " + e.message; }
       return;
     }
     const hash = await sha(cfg.salt + ":" + pw);
     if (hash !== cfg.hash) return (err.textContent = "كلمة السر غير صحيحة");
-    sessionStorage.setItem("pkw_panel", hash); unlocked = true; shell();
+    sessionStorage.setItem("pkw_panel_sess", JSON.stringify({ hash: hash, at: Date.now() })); unlocked = true; shell();
   };
 }
 
@@ -92,7 +92,12 @@ async function route() {
   try { const d = await DB.collection("pkw_admin").doc("panel").get(); cfg = d.exists ? d.data() : null; }
   catch (e) { return gateView("مش قادر أتحقق من اللوحة."); }
   if (!cfg) return passwordView(null, true);
-  if (sessionStorage.getItem("pkw_panel") === cfg.hash) { unlocked = true; return shell(); }
+  let sess = null;
+  try { sess = JSON.parse(sessionStorage.getItem("pkw_panel_sess") || "null"); } catch (e) {}
+  const fresh = sess && sess.hash === cfg.hash && (Date.now() - Number(sess.at || 0)) < 8 * 3600 * 1000;
+  if (fresh) { unlocked = true; return shell(); }
+  sessionStorage.removeItem("pkw_panel_sess");
+  sessionStorage.removeItem("pkw_panel");
   return passwordView(cfg, false);
 }
 
@@ -138,7 +143,7 @@ function shell() {
       <button id="out" style="color:#b03a2e">تسجيل الخروج</button></aside>
     <div id="pane"><div class="panel">جاري تحميل بيانات المتجر…</div></div>
   </div>
-  <div class="build-mark">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v28</span></div>`;
+  <div class="build-mark">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v29</span></div>`;
   document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { setTab(b.dataset.tab); });
   document.getElementById("out").onclick = () => { sessionStorage.removeItem("pkw_panel"); PKW.signOut(); };
   const rp = document.getElementById("reopen");

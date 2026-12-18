@@ -278,7 +278,10 @@
     if (q.get("for")) state.gender = q.get("for");
     if (q.get("age")) state.age = q.get("age");
     if (q.get("size")) state.size = q.get("size");
-    const ids = (q.get("o") || "").split(",").filter(Boolean);
+    const ids = (q.get("o") || "").split(",")
+      .map((x) => x.trim())
+      .filter((x) => /^[A-Za-z0-9_-]{1,40}$/.test(x))
+      .slice(0, 8);
     if (ids.length) {
       state.picks = {};
       ids.forEach((id) => {

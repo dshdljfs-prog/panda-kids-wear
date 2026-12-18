@@ -211,7 +211,26 @@ const PKW = (() => {
     } catch (e) { return []; }
   }
   async function addReview(pid, name, rating, text) {
-    await db.collection("pkw_reviews").add({ productId: pid, name, rating: Number(rating), text, createdAt: Date.now(), userId: S.user ? S.user.uid : null });
+    // مراجعة واحدة لكل منتج لكل زائر: نفس الـid بيتمنع بيه التكرار في القواعد
+    const who = (S.user && S.user.uid) ? S.user.uid.slice(0, 12) : (visitorId());
+    const docId = String(pid).slice(0, 40).replace(/[^A-Za-z0-9_-]/g, "") + "_" + who.replace(/[^A-Za-z0-9_-]/g, "");
+    const key = "pkw_rv_" + docId;
+    const last = Number(localStorage.getItem(key) || 0);
+    if (Date.now() - last < 60000) throw new Error("استنى شوية قبل ما تبعت تقييم تاني");
+    await db.collection("pkw_reviews").doc(docId).set({
+      productId: String(pid).slice(0, 40),
+      name: String(name).slice(0, 60),
+      rating: Math.max(1, Math.min(5, Number(rating) || 5)),
+      text: String(text).slice(0, 800),
+      createdAt: Date.now(),
+      uid: (S.user && S.user.uid) || null,
+    });
+    localStorage.setItem(key, String(Date.now()));
+  }
+  function visitorId() {
+    let v = localStorage.getItem("pkw_vid");
+    if (!v) { v = "v" + Math.random().toString(36).slice(2, 10); localStorage.setItem("pkw_vid", v); }
+    return v;
   }
 
   /* ---------- auth ---------- */
