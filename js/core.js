@@ -336,6 +336,7 @@ const PKW = (() => {
       return inner + `<span class="ann-sep" aria-hidden="true">&#9670;</span>`;
     };
     const half = items.map(piece).join("");
+    tickerSet = half;
     const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     setTimeout(() => startTicker(), 0);
     const badge = `<span class="ann-badge" aria-hidden="true"><i></i><b>${S.lang === "ar" ? "أخبار" : "NEWS"}</b></span>`;
@@ -345,17 +346,28 @@ const PKW = (() => {
   }
 
   /* شريط أخبار متحرك: بيتحرك من اليمين للشمال بسرعة مقروءة، بيقف على اللمس، ويثبت لو الحركة متوقفة */
+  let tickerSet = "";
   function startTicker() {
     const bar = document.querySelector(".announce.ticker");
     if (!bar) return;
     const move = bar.querySelector(".ann-move");
     if (!move) return;
     const still = bar.classList.contains("still");
-    const half = move.scrollWidth / (still ? 1 : 2);
-    if (!still && half > 0) {
-      const speed = 52; // بكسل في الثانية
-      move.style.animationDuration = Math.max(8, Math.round(half / speed)) + "s";
-      bar.dataset.speed = String(speed);
+    const viewport = bar.querySelector(".ann-viewport");
+    if (!still && tickerSet) {
+      move.innerHTML = tickerSet;
+      const setW = move.scrollWidth;
+      if (setW > 0) {
+        // نكرر المحتوى كفاية يغطي الشاشة مرتين، فاللفة تبقى سلسة من غير فجوة
+        const copies = Math.max(2, Math.ceil((viewport.clientWidth * 2) / setW) + 1);
+        let html = "";
+        for (let i = 0; i < copies; i++) html += tickerSet;
+        move.innerHTML = html;
+        const speed = 52; // بكسل في الثانية
+        move.style.setProperty("--shift", setW + "px");
+        move.style.animationDuration = Math.max(6, setW / speed).toFixed(1) + "s";
+        bar.dataset.speed = String(speed);
+      }
     }
     const pause = () => bar.classList.add("paused");
     const play = () => bar.classList.remove("paused");
