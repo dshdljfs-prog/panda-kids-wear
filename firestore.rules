@@ -299,7 +299,8 @@ service cloud.firestore {
     }
     match /pkw_wheel_spins/{id} {
       allow read: if isWheelService() || can('settings') || can('dashboard');
-      allow write: if isWheelService();
+      allow create, update: if isWheelService();
+      allow delete: if can('settings');
     }
     match /pkw_wheel_state/{id} {
       allow read, write: if isWheelService();
@@ -319,6 +320,14 @@ service cloud.firestore {
         && request.resource.data.code == id
         && request.resource.data.source == 'wheel'
         && isStr(request.resource.data.code, 1, 24);
+      allow delete: if can('coupons');
+    }
+    // ---------- PANDA store: single use — a customer may only mark their OWN coupon as used ----------
+    match /pkw_coupons/{id} {
+      allow update: if signedIn()
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used', 'usedAt', 'usedOrder'])
+        && request.resource.data.used == true;
     }
     // ---------- everything else locked ----------
  match /{document=**} {
