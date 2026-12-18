@@ -24,6 +24,16 @@
     offNow: L("الإشعارات اتقفلت.", "Notifications are off.")
   };
 
+  function step(name, fn) {
+    return Promise.resolve().then(fn).catch(function (e) {
+      var err = new Error(name + ": " + ((e && (e.name || e.code)) || "خطأ"));
+      err.step = name;
+      err.detail = (e && e.name ? e.name : "") + (e && e.message ? " " + e.message : "");
+      err.cause = e;
+      throw err;
+    });
+  }
+
   function supported() {
     return typeof navigator !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
   }
@@ -46,7 +56,7 @@
   function docId(uid, endpoint) { return uid.slice(0, 8) + "_" + hash(endpoint); }
 
   async function registration() {
-    const existing = await navigator.serviceWorker.getRegistration(CFG.swPath);
+    const existing = await navigator.serviceWorker.getRegistration();
     if (existing) return existing;
     return navigator.serviceWorker.register(CFG.swPath, { scope: "./" });
   }
@@ -67,31 +77,46 @@
     const user = PKW.S.user;
     if (!user) { PKW.toast(T.needLogin); return false; }
     try {
-      const perm = await Notification.requestPermission();
+      const perm = await step("طلب الإذن", () => Notification.requestPermission());
       if (perm !== "granted") { PKW.toast(T.denied); return false; }
-      const key = await fetchKey();
-      const reg = await registration();
-      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) });
+
+      const key = await step("مفتاح VAPID", async () => {
+        const k = await fetchKey();
+        const bytes = b64ToBytes(k);
+        if (bytes.length !== 65 || bytes[0] !== 4) throw new Error("key-bytes-" + bytes.length + "-" + bytes[0]);
+        return bytes;
+      });
+
+      const reg = await step("تسجيل الـservice worker", async () => {
+        const r = await navigator.serviceWorker.register(CFG.swPath, { scope: "./" });
+        await navigator.serviceWorker.ready;
+        return r;
+      });
+
+      const sub = await step("الاشتراك", () => reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }));
       const json = sub.toJSON();
       const id = docId(user.uid, json.endpoint);
-      await PKW.db.collection(CFG.collection).doc(id).set({
+
+      await step("الحفظ", () => PKW.db.collection(CFG.collection).doc(id).set({
         endpoint: json.endpoint,
         keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
         uid: user.uid,
         ua: (navigator.userAgent || "").slice(0, 300),
         createdAt: Date.now()
-      });
+      }));
       try { localStorage.setItem(CFG.docStore, id); } catch (e) {}
       return true;
     } catch (e) {
-      PKW.toast(T.failed);
+      const why = e && e.step ? "فشل " + e.step + ": " + String(e.detail || "").slice(0, 60) : T.failed;
+      PKW.toast(why);
+      try { console.error("[panda-push]", e && e.step, e && e.detail, e); } catch (x) {}
       return false;
     }
   }
 
   async function disable() {
     try {
-      const reg = await navigator.serviceWorker.getRegistration(CFG.swPath);
+      const reg = await navigator.serviceWorker.getRegistration();
       const sub = reg ? await reg.pushManager.getSubscription() : null;
       const user = PKW.S.user;
       if (sub) {
@@ -112,7 +137,7 @@
 
   async function currentSub() {
     try {
-      const reg = await navigator.serviceWorker.getRegistration(CFG.swPath);
+      const reg = await navigator.serviceWorker.getRegistration();
       if (!reg) return null;
       return await reg.pushManager.getSubscription();
     } catch (e) { return null; }
