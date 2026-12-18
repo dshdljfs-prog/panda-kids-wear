@@ -26,7 +26,7 @@ function gateView(msg) {
     <div class="field"><input id="p" type="password" placeholder="كلمة السر" autocomplete="current-password"></div>
     <button class="btn btn-dark" id="go" style="width:100%">دخول</button>
     <div id="err" class="muted" style="font-size:12.5px;margin-top:10px;text-align:center">${PKW.esc(msg || "")}</div>
-    <div class="build-mark" style="text-align:center;margin-top:12px">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v30</span></div>
+    <div class="build-mark" style="text-align:center;margin-top:12px">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v31</span></div>
   </div></div>`;
   document.getElementById("g").onclick = () => {
     document.getElementById("err").textContent = "جاري فتح تسجيل الدخول…";
@@ -143,7 +143,7 @@ function shell() {
       <button id="out" style="color:#b03a2e">تسجيل الخروج</button></aside>
     <div id="pane"><div class="panel">جاري تحميل بيانات المتجر…</div></div>
   </div>
-  <div class="build-mark">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v30</span></div>`;
+  <div class="build-mark">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v31</span></div>`;
   document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { setTab(b.dataset.tab); });
   document.getElementById("out").onclick = () => { sessionStorage.removeItem("pkw_panel"); PKW.signOut(); };
   const rp = document.getElementById("reopen");
@@ -284,7 +284,7 @@ function orderCard(o, withActions) {
     ${(() => { const p = priceProblems(o); return p.length ? `<div class="adm-warn"><b>السعر المُرسل لا يطابق الكتالوج</b>${p.map((x) => `<div>${PKW.esc(x.name)}: المُرسل ${PKW.money(x.sent)}${x.cat === null ? " — المنتج مش موجود في الكتالوج" : " — الكتالوج " + PKW.money(x.cat)}</div>`).join("")}</div>` : ""; })()}
     ${withActions ? `<div class="adm-actions">
       <select data-status="${PKW.esc(o.id)}" class="adm-sel">${STATUSES.map(([k, l]) => `<option value="${k}" ${o.status === k ? "selected" : ""}>${l}</option>`).join("")}</select>
-      ${wa ? `<a class="btn btn-line btn-sm" href="${wa}" target="_blank" rel="noopener">واتساب العميل</a>` : ""}
+      ${wa ? `<a class="btn btn-line btn-sm" href="${PKW.esc(wa)}" target="_blank" rel="noopener">واتساب العميل</a>` : ""}
     </div>` : ""}
   </div>`;
 }
