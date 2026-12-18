@@ -74,7 +74,10 @@ function orderCard(o, compact) {
     </div>
     ${compact ? "" : `<div style="margin-top:10px;font-size:13px" class="muted">${(o.items || []).map((i) => PKW.esc(i.name) + " × " + i.qty).join(" · ")}</div>`}
     ${compact ? "" : orderTimeline(o)}
-    <a href="${PKW.waOrder(o.code)}" target="_blank" rel="noopener" class="muted" style="display:inline-block;margin-top:8px;font-size:12.5px;font-weight:700;color:var(--gold3)">اسأل عن الطلب على واتساب</a>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
+      <a href="${PKW.waOrder(o.code)}" target="_blank" rel="noopener" class="muted" style="font-size:12.5px;font-weight:700;color:var(--gold3)">اسأل عن الطلب على واتساب</a>
+      ${compact ? "" : `<button class="btn btn-line btn-sm" data-reorder="${PKW.esc(o.id)}">أعد الطلب</button>`}
+    </div>
   </div>`;
 }
 async function userView() {
@@ -171,6 +174,22 @@ async function userView() {
       box.classList.remove("hide");
     } catch (e) {}
   })();
+  document.querySelectorAll("[data-reorder]").forEach((b) => b.onclick = async () => {
+    const o = orders.find((x) => x.id === b.dataset.reorder);
+    if (!o) return;
+    const added = [];
+    (o.items || []).forEach((i) => {
+      const p = PKW.product(i.id);
+      if (!p || Number(p.stock) === 0) return;
+      const size = (p.sizes || []).includes(i.size) ? i.size : ((p.sizes || [])[0] || "");
+      const color = ((p.colors || []).find((c) => c.name_ar === i.color) || {}).name_ar || ((p.colors || [])[0] || {}).name_ar || "";
+      PKW.addToCart(p.id, size, color, Number(i.qty) || 1);
+      added.push(PKW.nm(p, "name"));
+    });
+    if (!added.length) return PKW.toast("المنتجات دي مش متاحة دلوقتي");
+    PKW.toast("اتضاف للسلة: " + added.length + " منتج");
+    setTimeout(() => (location.href = "cart.html"), 700);
+  });
   document.getElementById("out").onclick = () => PKW.signOut();
   document.getElementById("tbtn").onclick = doTrack;
   PKW.bindCards(document);
