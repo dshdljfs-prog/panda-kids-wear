@@ -70,6 +70,7 @@ window.WheelAdmin = (function () {
       + ".wc-save{position:sticky;bottom:0;background:linear-gradient(to top,#faf7f1 70%,rgba(250,247,241,0));padding:10px 0 6px}"
       + ".wc-save span{font-size:12px;color:#1f7a3d;font-weight:800;margin-inline-start:8px}"
       + ".wc-mute{font-size:12px;color:#8a8478;line-height:1.7}"
+      + ".wc-warn{font-size:12.5px;line-height:1.8;margin:8px 0 0;padding:10px 12px;border-radius:10px;background:#fdecea;color:#8c2f26;font-weight:700}"
       + ".wc-empty{text-align:center;padding:18px 10px}"
       + ".wc-empty p{font-size:12.5px;color:#6f6a60;line-height:1.8;margin:8px 0 12px}"
       + ".wc-list{max-height:320px;overflow:auto}";
@@ -126,7 +127,7 @@ window.WheelAdmin = (function () {
       title_ar: "عجلة الحظ", title_en: "Lucky Wheel", desc_ar: "", desc_en: "",
       panda_ar: ["أهلاً بيك! جرب حظك مع باندا 🐼"], panda_en: ["Welcome! Try your luck with Panda 🐼"],
       win_ar: "مبروك! كسبت", win_en: "You won", soundOn: true,
-      play: { guestsAllowed: true, spinsPerPeriod: 1, period: "day", customDays: 7, cooldownSeconds: 0 },
+      play: { guestsAllowed: false, spinsPerPeriod: 1, period: "day", customDays: 7, cooldownSeconds: 0 },
       coupon: { expiryDays: 14, minOrder: 0, singleUse: true },
       colors: { ring: ["#c9a227", "#0b0b0b", "#e8d9a8", "#7a1f1f"], text: "#ffffff", hub: "#0b0b0b", pointer: "#c9a227", bg: "#faf7f1" },
     };
@@ -212,7 +213,7 @@ window.WheelAdmin = (function () {
   function couponsHtml() {
     if (!coupons.length) return '<p class="wc-mute">مفيش كوبونات صادرة لسه.</p>';
     return coupons.slice().sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); }).slice(0, 40).map(function (c) {
-      return '<div class="wc-kv"><span><code>' + esc(c.id) + "</code> · " + (c.type === "shipping" ? "شحن مجاني" : (c.percent || 0) + "%") +
+      return '<div class="wc-kv"><span><code>' + esc(c.id) + "</code> · " + (c.type === "shipping" ? "شحن مجاني" : c.type === "amount" ? money(c.value) : (c.percent || 0) + "%") +
         (c.minOrder ? " · أقل " + money(c.minOrder) : "") + " · " + (c.used ? "مستخدم" : "متاح") + "</span><b>" +
         esc(new Date(Number(c.endsAt) || 0).toLocaleDateString("ar-EG")) + "</b></div>";
     }).join("");
@@ -235,6 +236,9 @@ window.WheelAdmin = (function () {
       (on && !hidden ? "ظاهرة للزوار" : on && hidden ? "مخفية (الإعدادات محفوظة)" : "مقفولة") + "</span></div>" +
       '<div class="wc-row"><button class="wc-btn" id="wcOn">' + (on ? "إيقاف العجلة" : "تشغيل العجلة") + "</button>" +
       '<button class="wc-btn ghost" id="wcHide">' + (hidden ? "إظهارها في المتجر" : "إخفاؤها من المتجر") + "</button></div></div>" +
+      (on && !hidden && !prizes.filter(function (p) { return p.active !== false; }).length
+        ? '<p class="wc-warn">العجلة شغالة بس مفيش جائزة مفعّلة، فمش هتظهر للعميل. فعّل جائزة من قسم «الجوائز» أو اضغط «تهيئة العجلة» وعدّل نسبها.</p>'
+        : "") +
 
       section("1) التشغيل والإيقاف", field("رسالة الإيقاف للعملاء", txt("wc_paused", get("pausedMsg", "")), "بتظهر للعميل لما العجلة مقفولة"),
         true) +
@@ -246,8 +250,9 @@ window.WheelAdmin = (function () {
         }).join("") + "</select>") +
         field("عدد الأيام (للفترة المخصصة)", num("wc_days", getP("customDays", 7), 1, 90, 1)) +
         field("تبريد بين المحاولات (ثانية)", num("wc_cool", getP("cooldownSeconds", 0), 0, 86400, 1)) + "</div>" +
-        sw("الزوار يقدروا يلعبوا", "wc_guests", getP("guestsAllowed", true), "لو مقفولة: اللعب للمسجلين بس") +
-        sw("صوت العجلة", "wc_sound", get("soundOn", true))) +
+        sw("الزوار يقدروا يلعبوا", "wc_guests", getP("guestsAllowed", false), "لو مقفولة: اللعب للمسجلين بس") +
+        sw("صوت العجلة", "wc_sound", get("soundOn", true)) +
+        '<p class="wc-mute">سيبها مقفولة: العميل لازم يسجل دخول عشان الكوبون يتعلّم إنه استخدم ويتقفل بعد أول طلب، وكوبون الزائر ممكن يتستخدم أكتر من مرة.</p>') +
 
       section("3) الكوبونات", '<div class="wc-grid2">' +
         field("صلاحية الكوبون (أيام)", num("wc_exp", getC("expiryDays", 14), 1, 365, 1)) +

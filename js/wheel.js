@@ -39,6 +39,20 @@ var WHEEL_CFG = {
     t.textContent = m; t.classList.add("on");
     clearTimeout(t._t); t._t = setTimeout(function () { t.classList.remove("on"); }, 2400);
   }
+  var authSettled = null;
+  /* Firebase restores the saved session a moment after the page loads. Deciding
+     "guest" before that lands makes the attempts read and the spin use two
+     different identities, so the page shows attempts the spin then refuses. */
+  function settleAuth(auth) {
+    if (authSettled) return authSettled;
+    authSettled = new Promise(function (res) {
+      var done = false;
+      var finish = function (u) { if (done) return; done = true; res(u || null); };
+      var un = auth.onAuthStateChanged(function (u) { try { un(); } catch (e) {} finish(u); });
+      setTimeout(function () { try { un(); } catch (e) {} finish(auth.currentUser); }, 2500);
+    });
+    return authSettled;
+  }
   function withToken() {
     return new Promise(function (res) {
       try {
@@ -46,9 +60,10 @@ var WHEEL_CFG = {
         var cfg = window.MS_FIREBASE_CONFIG || WHEEL_CFG.firebaseConfig;
         if (!cfg) return res(null);
         if (!firebase.apps.length) firebase.initializeApp(cfg);
-        var u = firebase.auth().currentUser;
-        if (u) return u.getIdToken().then(res).catch(function () { res(null); });
-        res(null);
+        settleAuth(firebase.auth()).then(function (u) {
+          if (!u) return res(null);
+          u.getIdToken().then(res).catch(function () { res(null); });
+        });
       } catch (e) { res(null); }
     });
   }
@@ -134,6 +149,7 @@ var WHEEL_CFG = {
       $("whCodeRow").hidden = false;
       $("whCode").textContent = res.coupon.code;
       line = res.coupon.type === "shipping" ? (EN ? "Free shipping coupon" : "كوبون شحن مجاني")
+        : res.coupon.type === "amount" ? (EN ? money(res.coupon.value) + " off" : "خصم " + money(res.coupon.value))
         : (EN ? res.coupon.percent + "% off" : "خصم " + res.coupon.percent + "%");
       if (res.coupon.minOrder) line += EN ? " · min order " + money(res.coupon.minOrder) : " · أقل طلب " + money(res.coupon.minOrder);
       var d = new Date(res.coupon.endsAt);
@@ -211,6 +227,11 @@ var WHEEL_CFG = {
   document.addEventListener("DOMContentLoaded", function () {
     S.guest = localStorage.getItem(WHEEL_CFG.guestKey) || null;
     load();
+    try {
+      if (window.firebase && firebase.apps.length) {
+        firebase.auth().onAuthStateChanged(function (u) { if (u) refreshState(); });
+      }
+    } catch (e) {}
     setInterval(load, 45000);
     document.addEventListener("visibilitychange", function () { if (!document.hidden) load(); });
     var btn = $("whSpin"); if (btn) btn.addEventListener("click", spin);
