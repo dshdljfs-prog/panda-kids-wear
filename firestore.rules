@@ -68,6 +68,31 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    // ---------- banners (public read, staff with banners permission) ----------
+    match /pkw_banners/{id} {
+      allow read: if true;
+      allow write: if can('banners');
+    }
+
+    // ---------- notifications (own or broadcast, sent by staff with access) ----------
+    match /pkw_notifications/{id} {
+      allow read: if signedIn() && (resource.data.to == 'all' || resource.data.to == request.auth.uid);
+      allow create, update, delete: if can('customers') || can('settings');
+    }
+
+    // ---------- staff accounts (owner only) ----------
+    match /pkw_staff/{email} {
+      allow read: if isAdmin() || (verified() && request.auth.token.email.lower() == email);
+      allow write: if isAdmin();
+    }
+
+    // ---------- admin action log ----------
+    match /pkw_logs/{id} {
+      allow read: if can('logs');
+      allow create: if can('dashboard') || can('products') || can('orders') || can('customers') || can('coupons') || can('banners') || can('settings');
+      allow update, delete: if isAdmin();
+    }
+
     // ---------- orders (public checkout, owner or admin read, admin update) ----------
     match /pkw_orders/{code} {
       allow read: if can('orders') || (signedIn() && resource.data.userId == request.auth.uid);
@@ -92,7 +117,7 @@ service cloud.firestore {
         && isMoney(request.resource.data.shipping)
         && isMoney(request.resource.data.total)
         && request.resource.data.total <= request.resource.data.subtotal + request.resource.data.shipping
-        && request.resource.data.payment in ['cod', 'wallet', 'instapay']
+        && request.resource.data.payment in ['cod', 'wallet']
         && request.resource.data.status == 'new'
         && request.resource.data.createdAt is number
         && request.resource.data.createdAt > 1600000000000
