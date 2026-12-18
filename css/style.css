@@ -434,3 +434,16 @@ body[data-page="contact"] .wa-fab{display:none}
 .mascot-band.static .mb-sub{opacity:1;transform:none}
 @media(max-width:400px){.mb-panda{width:104px;height:104px}.mb-in{min-height:150px;gap:10px}}
 @media(prefers-reduced-motion:reduce){.mascot-band.write .mb-name,.mascot-band.write .mb-sub{animation:none}.mb-name{clip-path:none}.mb-sub{opacity:1;transform:none}}
+
+/* لوحة الإدارة على الموبايل: صفوف الدفع والجداول */
+.pay-opt{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.6;padding:11px 13px;border:1.5px solid var(--line);border-radius:12px;background:#fff;margin-top:8px;cursor:pointer}
+.pay-opt input{flex:none;width:19px;height:19px;margin:2px 0 0;accent-color:#c9a227}
+.pay-opt>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.pay-note{display:block;font-style:normal;font-size:11.5px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
+.panel input,.panel textarea,.panel select{max-width:100%;box-sizing:border-box}
+.panel label{overflow-wrap:anywhere}
+.gov-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin-top:12px}
+.gov-cell{display:flex;align-items:center;gap:8px;min-width:0;background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:8px 10px}
+.gov-cell>span{flex:1;min-width:0;font-size:12.5px;overflow-wrap:anywhere}
+.gov-cell input{width:74px;flex:none;padding:8px;border:1.5px solid var(--line);border-radius:9px;font-size:13px;text-align:center}
+@media(max-width:430px){.gov-grid{grid-template-columns:1fr 1fr}.gov-cell{flex-direction:column;align-items:stretch;gap:6px}.gov-cell input{width:100%}}

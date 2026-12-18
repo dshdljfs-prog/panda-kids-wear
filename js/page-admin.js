@@ -463,11 +463,12 @@ function settingsPane(pane) {
     <div class="field"><label>رقم واتساب (بكود الدولة)</label><input id="s_wa" value="${PKW.esc(s.whatsapp || "")}" placeholder="201207419368"></div>
     <div class="field"><label>لينك الشعار</label><input id="s_logo" value="${PKW.esc(s.logo || "")}" placeholder="assets/logo-panda.png"></div>
     <div class="field"><label>لينك صورة البانر الافتراضية</label><input id="s_banner" value="${PKW.esc(s.bannerUrl || "")}" placeholder="assets/banner-shop.jpg"></div>
-    <div class="row2"><div class="field"><label>شحن مجاني فوق (0 = مفيش)</label><input id="s_free" type="number" inputmode="decimal" value="${Number(s.freeOver || 0)}"></div>
-      <div class="field"><label>أقل قيمة للطلب (0 = بدون)</label><input id="s_min" type="number" inputmode="decimal" value="${Number(s.minOrder || 0)}"></div></div>
+    <div class="row2"><div class="field"><label>قيمة الشحن (اتركها فاضية لحد ما تتأكد — المتجر هيقول للعميل "يتأكد قبل التسليم")</label><input id="s_ship" type="number" inputmode="decimal" value="${s.shipping != null && s.shipping !== "" ? Number(s.shipping) : ""}" placeholder="—"></div>
+      <div class="field"><label>شحن مجاني فوق (فاضي أو 0 = مفيش)</label><input id="s_free" type="number" inputmode="decimal" value="${Number(s.freeOver || 0) || ""}" placeholder="—"></div></div>
+    <div class="field"><label>أقل قيمة للطلب (فاضي أو 0 = بدون)</label><input id="s_min" type="number" inputmode="decimal" value="${Number(s.minOrder || 0) || ""}" placeholder="—"></div>
     <div class="field"><label>طرق الدفع المتاحة</label>
-      <label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" id="s_cod" ${s.payments && s.payments.cod === false ? "" : "checked"}> الدفع عند الاستلام</label>
-      <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-top:6px"><input type="checkbox" id="s_wallet" ${s.payments && s.payments.wallet ? "checked" : ""}> فودافون كاش (مش هيظهر للعميل غير لما تحط رقم المحفظة تحت)</label>
+      <label class="pay-opt"><input type="checkbox" id="s_cod" ${s.payments && s.payments.cod === false ? "" : "checked"}><span>الدفع عند الاستلام</span></label>
+      <label class="pay-opt"><input type="checkbox" id="s_wallet" ${s.payments && s.payments.wallet ? "checked" : ""}><span>فودافون كاش <i class="pay-note">مش هيظهر للعميل غير لما تحط رقم المحفظة تحت</i></span></label>
       <div class="field" style="margin-top:8px"><label>رقم محفظة فودافون كاش (لو فاضي، الخيار مش بيظهر في الدفع)</label><input id="s_wnum" value="${PKW.esc(s.walletNumber || "")}" placeholder="010xxxxxxxx" inputmode="tel"></div></div>
     <button class="btn btn-gold" id="ssave">حفظ الإعدادات</button></div>
 
@@ -505,6 +506,7 @@ function settingsPane(pane) {
       whatsapp: document.getElementById("s_wa").value.replace(/[^0-9]/g, ""),
       logo: document.getElementById("s_logo").value.trim(),
       bannerUrl: document.getElementById("s_banner").value.trim(),
+      shipping: document.getElementById("s_ship").value === "" ? null : Number(document.getElementById("s_ship").value),
       freeOver: Number(document.getElementById("s_free").value || 0),
       minOrder: Number(document.getElementById("s_min").value || 0),
       payments: { cod: document.getElementById("s_cod").checked, wallet: document.getElementById("s_wallet").checked },
