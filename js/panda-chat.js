@@ -1,7 +1,7 @@
 /* شات باندا كيدز وير — الواجهة فقط. مش بيتفعّل غير لما يكون فيه Worker شغال مربوط بالذكاء الاصطناعي.
    لو WORKER_URL فاضي، الموديول مبيعملش أي حاجة (مفيش زرار ولا واجهة)، عشان مفيش زرار بيكدب. */
 (function () {
-  const WORKER_URL = ""; // مثال: https://panda-assistant.<account>.workers.dev
+  const WORKER_URL = "https://panda-assistant.bod01276461885.workers.dev"; // مثال: https://panda-assistant.<account>.workers.dev
   if (!WORKER_URL) return;
 
   const AR = () => (PKW.S.lang || "ar") === "ar";

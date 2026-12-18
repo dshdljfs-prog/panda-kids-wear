@@ -4,7 +4,8 @@ const CORS = {
   "Access-Control-Allow-Headers": "content-type",
   "Access-Control-Allow-Methods": "POST,OPTIONS",
 };
-const MODEL = "@cf/meta/llama-3.1-8b-instruct";
+const MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct";
+const FALLBACK = "@cf/meta/llama-3.1-8b-instruct-fast";
 
 function json(o, status = 200) {
   return new Response(JSON.stringify(o), { status, headers: { ...CORS, "content-type": "application/json; charset=utf-8" } });
@@ -54,14 +55,23 @@ export default {
     }
     messages.push({ role: "user", content: message });
 
+    const ask = async (model) => {
+      const out = await env.AI.run(model, { messages, max_tokens: 300, temperature: 0.4 });
+      return String((out && out.response) || "").trim();
+    };
     try {
-      const out = await env.AI.run(MODEL, { messages, max_tokens: 300, temperature: 0.4 });
-      const reply = String((out && out.response) || "").trim();
+      let reply = "";
+      try { reply = await ask(MODEL); }
+      catch (e1) {
+        console.error("primary model failed", String((e1 && e1.message) || e1));
+        reply = await ask(FALLBACK);
+      }
       if (!reply) return json({ reply: null, handover: true, reason: "empty" });
       return json({ reply });
     } catch (e) {
       const msg = String((e && e.message) || e);
-      const quota = /429|quota|limit|capacity|exceed/i.test(msg);
+      console.error("ai failed", msg);
+      const quota = /429|quota|neuron|limit|capacity|exceed|daily/i.test(msg);
       return json({ reply: null, handover: true, reason: quota ? "quota" : "error" }, 200);
     }
   },
