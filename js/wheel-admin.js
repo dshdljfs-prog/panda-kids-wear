@@ -4,18 +4,9 @@
 window.WheelAdmin = (function () {
   "use strict";
   var CFG = {
-    prefix: "pkw_wheel",          // pkw_wheel_config / pkw_wheel_prizes / pkw_wheel_spins / pkw_wheel_coupons / pkw_wheel_logs
-    worker: "https://panda-wheel-store.bod01276461885.workers.dev",
-    logCollection: "pkw_wheel_logs",
-    firebaseConfig: {
-      apiKey: "AIzaSyAevwXLWX2g0jbFCuqwTHAJtBE2LgWtVQA",
-      authDomain: "boda-store-44a77.firebaseapp.com",
-      projectId: "boda-store-44a77",
-      storageBucket: "boda-store-44a77.firebasestorage.app",
-      messagingSenderId: "503264801823",
-      appId: "1:503264801823:web:f6300abe7c3ddddddcd12a"
-    },
-    couponsCollection: "pkw_coupons",   // the store's own coupons, so checkout picks them up
+    prefix: "wheel",              // wheel_config / wheel_prizes / wheel_spins / wheel_coupons / wheel_logs
+    worker: "https://panda-wheel.bod01276461885.workers.dev",
+    logCollection: "wheel_logs",
   };
   var db = null, cfg = null, prizes = [], spins = [], coupons = [], logs = [], me = "";
   var PANE = null, PANE_RANGE = "7", watcherOn = false;
@@ -84,7 +75,7 @@ window.WheelAdmin = (function () {
     return new Promise(function (res, rej) {
       var done = function () {
         try {
-          if (!firebase.apps.length) firebase.initializeApp(window.MS_FIREBASE_CONFIG || window.PKW_FIREBASE_CONFIG || CFG.firebaseConfig);
+          if (!firebase.apps.length) firebase.initializeApp(window.MS_FIREBASE_CONFIG || window.PKW_FIREBASE_CONFIG);
           db = firebase.firestore();
           var u = firebase.auth().currentUser;
           me = u ? u.email : "";
@@ -116,7 +107,7 @@ window.WheelAdmin = (function () {
       .sort(function (a, b) { return (a.order || 0) - (b.order || 0) || a.id.localeCompare(b.id); });
     var s = await db.collection(P("spins")).get();
     spins = s.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; });
-    var cp = await db.collection(CFG.couponsCollection || P("coupons")).get();
+    var cp = await db.collection(P("coupons")).get();
     coupons = cp.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; });
     var lg = await db.collection(CFG.logCollection).get();
     logs = lg.docs.map(function (d) { return d.data(); }).sort(function (a, b) { return (b.at || 0) - (a.at || 0); }).slice(0, 50);
@@ -170,7 +161,7 @@ window.WheelAdmin = (function () {
       title_ar: "عجلة الحظ", title_en: "Lucky Wheel", desc_ar: "", desc_en: "",
       panda_ar: ["أهلاً بيك! جرب حظك مع باندا 🐼"], panda_en: ["Welcome! Try your luck with Panda 🐼"],
       win_ar: "مبروك! كسبت", win_en: "You won", soundOn: true,
-      play: { guestsAllowed: false, spinsPerPeriod: 1, period: "day", customDays: 7, cooldownSeconds: 0 },
+      play: { guestsAllowed: false, spinsPerPeriod: 1, period: "day", customDays: 7, cooldownSeconds: 86400 },
       coupon: { expiryDays: 14, minOrder: 0, singleUse: true },
       colors: { ring: ["#c9a227", "#0b0b0b", "#e8d9a8", "#7a1f1f"], text: "#ffffff", hub: "#0b0b0b", pointer: "#c9a227", bg: "#faf7f1" },
     };
@@ -197,14 +188,20 @@ window.WheelAdmin = (function () {
 
   function prizesHtml() {
     if (!prizes.length) return '<p class="wc-mute">مفيش جوائز لسه. أضف أول جائزة من تحت — من غير جائزة العجلة مش هتشتغل.</p>';
-    return prizes.map(function (p, i) {
+    var totalW = prizes.reduce(function (n, p) { return p.active === false ? n : n + (Number(p.weight) || 0); }, 0);
+    var warn = totalW <= 0
+      ? '<p class="wc-warn">كل الأوزان صفر، يعني مفيش جائزة ممكن تكسب. حدد وزن أكبر من صفر لكل جائزة مفعّلة.</p>'
+      : (prizes.filter(function (p) { return p.active !== false && (Number(p.weight) || 0) <= 0; }).length
+        ? '<p class="wc-warn">فيه جائزة مفعّلة وزنها صفر، يعني مستحيل تكسب. الأوزان بتتقسم على مجموع ' + totalW + '.</p>'
+        : "");
+    return warn + prizes.map(function (p, i) {
       return '<details class="wc-prize" data-pid="' + esc(p.id) + '">' +
         '<summary class="wc-prize-head"><b>' + (esc(p.label_ar) || "جائزة بدون اسم") + '</b><span class="wc-pill">' + esc(p.type || "none") + "</span>" +
-        '<span class="wc-pill">' + (Number(p.weight) || 0) + ' وزن</span>' + (p.active === false ? '<span class="wc-pill off">موقوفة</span>' : "") + "</summary>" +
+        '<span class="wc-pill">' + (Number(p.weight) || 0) + ' وزن · ' + (totalW ? ((Number(p.weight) || 0) / totalW * 100).toFixed(1) : "0") + '%</span>' + (p.active === false ? '<span class="wc-pill off">موقوفة</span>' : "") + "</summary>" +
         '<div class="wc-grid2">' +
         field("الاسم بالعربي", txt("p" + i + "_ar", p.label_ar)) +
         field("الاسم بالإنجليزي", txt("p" + i + "_en", p.label_en)) +
-        field("النوع", '<select id="p' + i + '_type">' + ["discount:خصم %", "shipping:شحن مجاني", "gift:هدية", "points:نقاط", "none:لا شيء"].map(function (o) {
+        field("النوع", '<select id="p' + i + '_type">' + ["discount:خصم بالنسبة %", "amount:مبلغ ثابت", "shipping:شحن مجاني", "gift:هدية", "points:نقاط", "luck:حظ أوفر", "none:مطفي"].map(function (o) {
           var kv = o.split(":"); return '<option value="' + kv[0] + '"' + ((p.type || "none") === kv[0] ? " selected" : "") + ">" + kv[1] + "</option>";
         }).join("") + "</select>") +
         field("نسبة الخصم %", num("p" + i + "_percent", p.percent, 0, 100, 1)) +
@@ -327,7 +324,7 @@ window.WheelAdmin = (function () {
           return '<option value="' + o[0] + '"' + (getP("period", "day") === o[0] ? " selected" : "") + ">" + o[1] + "</option>";
         }).join("") + "</select>") +
         field("عدد الأيام (للفترة المخصصة)", num("wc_days", getP("customDays", 7), 1, 90, 1)) +
-        field("تبريد بين المحاولات (ثانية)", num("wc_cool", getP("cooldownSeconds", 0), 0, 86400, 1)) + "</div>" +
+        field("تبريد بين المحاولات (ثانية)", num("wc_cool", getP("cooldownSeconds", 86400), 0, 604800, 1), "86400 = 24 ساعة من آخر محاولة للعميل نفسه، مش من نص الليل") + "</div>" +
         sw("الزوار يقدروا يلعبوا", "wc_guests", getP("guestsAllowed", false), "لو مقفولة: اللعب للمسجلين بس") +
         sw("صوت العجلة", "wc_sound", get("soundOn", true)) +
         '<p class="wc-mute">سيبها مقفولة: العميل لازم يسجل دخول عشان الكوبون يتعلّم إنه استخدم ويتقفل بعد أول طلب، وكوبون الزائر ممكن يتستخدم أكتر من مرة.</p>') +

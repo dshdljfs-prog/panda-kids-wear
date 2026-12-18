@@ -1,16 +1,8 @@
 /* PANDA — Lucky Wheel (customer page). Portable: change WHEEL_CFG only.
    The prize is decided by the Worker, never in this file. */
 var WHEEL_CFG = {
-  worker: "https://panda-wheel-store.bod01276461885.workers.dev",
-  guestKey: "pkw_wheel_guest",
-  firebaseConfig: {
-      apiKey: "AIzaSyAevwXLWX2g0jbFCuqwTHAJtBE2LgWtVQA",
-      authDomain: "boda-store-44a77.firebaseapp.com",
-      projectId: "boda-store-44a77",
-      storageBucket: "boda-store-44a77.firebasestorage.app",
-      messagingSenderId: "503264801823",
-      appId: "1:503264801823:web:f6300abe7c3ddddddcd12a"
-    },
+  worker: "https://panda-wheel.bod01276461885.workers.dev",
+  guestKey: "panda_wheel_guest",
   lang: (document.documentElement.lang || "ar").slice(0, 2) === "en" ? "en" : "ar",
 };
 (function () {
@@ -59,10 +51,8 @@ var WHEEL_CFG = {
   function withToken() {
     return new Promise(function (res) {
       try {
-        if (!window.firebase) return res(null);
-        var cfg = window.MS_FIREBASE_CONFIG || WHEEL_CFG.firebaseConfig;
-        if (!cfg) return res(null);
-        if (!firebase.apps.length) firebase.initializeApp(cfg);
+        if (!window.firebase || !window.MS_FIREBASE_CONFIG) return res(null);
+        if (!firebase.apps.length) firebase.initializeApp(window.MS_FIREBASE_CONFIG);
         settleAuth(firebase.auth()).then(function (u) {
           if (!u) return res(null);
           u.getIdToken().then(res).catch(function () { res(null); });
@@ -264,15 +254,25 @@ var WHEEL_CFG = {
       requestAnimationFrame(frame);
     });
   }
+  var metaTimer = null;
   function renderMeta() {
     var left = $("whLeft"), next = $("whNext");
     if (left) left.textContent = S.left > 0 ? (EN ? S.left + " spin left" : "فاضل " + S.left + " محاولة") : (EN ? "No spins left now" : "مفيش محاولات دلوقتي");
     if (next) {
       if (S.nextAt && S.nextAt > Date.now()) {
-        var ms = S.nextAt - Date.now(), h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000);
-        next.textContent = (EN ? "Next in " : "المحاولة الجاية بعد ") + (h ? h + (EN ? "h " : "س ") : "") + m + (EN ? "m" : "د");
+        var ms = S.nextAt - Date.now();
+        var h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000), sec = Math.floor((ms % 60000) / 1000);
+        next.textContent = (EN ? "Next in " : "المحاولة الجاية بعد ") +
+          (h ? h + (EN ? "h " : " س ") : "") +
+          (m || h ? m + (EN ? "m " : " د ") : "") +
+          (h ? "" : sec + (EN ? "s" : " ث"));
+        next.textContent = next.textContent.replace(/\s+$/, "");
         next.hidden = false;
-      } else next.hidden = true;
+        if (!metaTimer) metaTimer = setInterval(renderMeta, 1000);
+      } else {
+        next.hidden = true;
+        if (metaTimer) { clearInterval(metaTimer); metaTimer = null; }
+      }
     }
   }
   function clearCode() {
@@ -287,7 +287,10 @@ var WHEEL_CFG = {
     var p = res.prize || {}, line = "";
     /* a prize with no coupon must not inherit the code of an earlier win */
     if (!res.coupon) clearCode();
-    $("whRTitle").textContent = (txt(S.cfg, "win") || (EN ? "You won" : "مبروك! كسبت")) + " " + txt(p, "label");
+    var isLose = (p.type === "luck" || p.type === "none");
+    $("whRTitle").textContent = isLose
+      ? (txt(S.cfg, "lose") || (EN ? "So close!" : "قريب أوي! جرب تاني بكرة"))
+      : (txt(S.cfg, "win") || (EN ? "You won" : "مبروك! كسبت")) + " " + txt(p, "label");
     if (res.coupon) {
       $("whCodeRow").hidden = false;
       var cpb = $("whCopy"); if (cpb) cpb.hidden = false;
@@ -299,11 +302,13 @@ var WHEEL_CFG = {
       var d = new Date(res.coupon.endsAt);
       line += EN ? " · valid to " + d.toLocaleDateString("en-GB") : " · صالح لحد " + d.toLocaleDateString("ar-EG");
     } else if (p.type === "points") line = EN ? p.points + " points" : p.points + " نقطة";
+    else if (isLose) line = EN ? "Better luck next time, the wheel loves a return visit" : "الحظ بيحب اللي بيرجع، جرب تاني لما المحاولة ترجع";
     else line = EN ? "We will contact you about your gift" : "هنكلمك بخصوص الهدية";
     $("whRText").textContent = line;
-    $("whRFine").textContent = EN ? "Screenshot this code. It is single use." : "صوّر الكود ده. بيستخدم مرة واحدة.";
+    $("whRFine").textContent = isLose ? "" : (EN ? "Screenshot this code. It is single use." : "صوّر الكود ده. بيستخدم مرة واحدة.");
     tick(0.08);
   }
+  function isLosePrize(p) { return !!p && (p.type === "luck" || p.type === "none"); }
   function setBusy(b) {
     S.busy = b;
     var btn = $("whSpin");
@@ -331,9 +336,14 @@ var WHEEL_CFG = {
         return spinTo(idx).then(function () {
           chime();
           showResult(res);
-          S.left = res.spinsLeft || 0; S.nextAt = res.resetAt || 0;
+          S.left = res.spinsLeft || 0;
+          var cdRes = Number(res.cooldownLeft) || 0;
+          S.nextAt = cdRes > 0 ? Date.now() + cdRes : (res.resetAt || 0);
           setBusy(false); renderMeta();
-          var pd = $("whPanda"); if (pd) pd.textContent = (txt(S.cfg, "win") || "مبروك") + " 🎉";
+          var pd = $("whPanda");
+          if (pd) pd.textContent = isLosePrize(res.prize)
+            ? (txt(S.cfg, "lose") || (EN ? "So close!" : "قريب أوي! جرب تاني بكرة"))
+            : (txt(S.cfg, "win") || "مبروك") + " 🎉";
         });
       })
       .catch(function () { setBusy(false); toast(EN ? "Connection problem" : "مشكلة في الاتصال"); });
@@ -397,7 +407,8 @@ var WHEEL_CFG = {
         if (s.enabled === false || s.hidden) return paused(s.pausedMsg);
         if (s.window && s.window.open === false) return showClosed(s.window);
         S.left = s.spinsLeft || 0;
-        S.nextAt = s.spinsLeft > 0 ? 0 : (s.periodEnd || 0);
+        var cdLeft = Number(s.cooldownLeft) || 0;
+        S.nextAt = cdLeft > 0 ? Date.now() + cdLeft : (s.spinsLeft > 0 ? 0 : (s.periodEnd || 0));
         setBusy(false); renderMeta();
       }).catch(function () {});
   }
