@@ -447,3 +447,16 @@ body[data-page="contact"] .wa-fab{display:none}
 .gov-cell>span{flex:1;min-width:0;font-size:12.5px;overflow-wrap:anywhere}
 .gov-cell input{width:74px;flex:none;padding:8px;border:1.5px solid var(--line);border-radius:9px;font-size:13px;text-align:center}
 @media(max-width:430px){.gov-grid{grid-template-columns:1fr 1fr}.gov-cell{flex-direction:column;align-items:stretch;gap:6px}.gov-cell input{width:100%}}
+
+/* صفوف لوحة الإدارة: بتستاك على الموبايل بدل ما تتزغط */
+.cat-list{display:grid;gap:12px}
+.cat-row{background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:10px;min-width:0}
+.cat-head{display:flex;align-items:center;gap:10px;min-width:0}
+.cat-thumb{width:64px;height:48px;border-radius:10px;overflow:hidden;background:var(--cream2);flex:none;display:grid;place-items:center}
+.cat-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.cat-thumb i{font-style:normal;font-size:10.5px;color:var(--muted)}
+.cat-name{font-size:13.5px;min-width:0;overflow-wrap:anywhere}
+.cat-url{width:100%;box-sizing:border-box;padding:10px;border:1.5px solid var(--line);border-radius:10px;font-size:12.5px;min-width:0}
+.cat-actions{display:flex;gap:8px;flex-wrap:wrap}
+.cat-actions .btn{flex:1 1 auto;min-width:0;white-space:nowrap}
+@media(max-width:520px){.cat-actions .btn{flex:1 1 100%}}

@@ -483,15 +483,18 @@ function settingsPane(pane) {
 
   <div class="panel" style="margin-top:16px"><h3 class="ph">صور الأقسام</h3>
     <p class="muted" style="font-size:12.5px">صورة واحدة لكل قسم. ارفع من الموبايل أو حط لينك. سيبها فاضية لترجع للأيقونة.</p>
-    <div style="display:grid;gap:14px">${PKW.S.cats.map((c) => `<div data-catrow="${PKW.esc(c.id)}" class="gov-cell" style="align-items:center">
-      <span style="width:64px;height:48px;border-radius:10px;overflow:hidden;background:var(--cream2);flex:none;display:grid;place-items:center">
-        ${c.image ? `<img src="${PKW.esc(c.image)}" style="width:100%;height:100%;object-fit:cover">` : '<span class="muted" style="font-size:11px">—</span>'}</span>
-      <b style="font-size:13px;min-width:90px">${PKW.esc(PKW.nm(c, "name"))}</b>
-      <input data-caturl="${PKW.esc(c.id)}" value="${PKW.esc(c.image && !String(c.image).startsWith("data:") ? c.image : "")}" placeholder="assets/cats/${PKW.esc(c.id)}.jpg" style="flex:1;min-width:120px;padding:10px;border:1.5px solid var(--line);border-radius:10px;font-size:12.5px">
+    <div class="cat-list">${PKW.S.cats.map((c) => `<div data-catrow="${PKW.esc(c.id)}" class="cat-row">
+      <div class="cat-head">
+        <span class="cat-thumb">${c.image ? `<img src="${PKW.esc(c.image)}" alt="">` : '<i>لا صورة</i>'}</span>
+        <b class="cat-name">${PKW.esc(PKW.nm(c, "name"))}</b>
+      </div>
+      <input class="cat-url" data-caturl="${PKW.esc(c.id)}" value="${PKW.esc(c.image && !String(c.image).startsWith("data:") ? c.image : "")}" placeholder="assets/cats/${PKW.esc(c.id)}.jpg">
       <input type="file" accept="image/*" data-catfile="${PKW.esc(c.id)}" style="display:none">
-      <button class="btn btn-line btn-sm" data-catup="${PKW.esc(c.id)}" type="button">صورة</button>
-      <button class="btn btn-dark btn-sm" data-catsave="${PKW.esc(c.id)}" type="button">حفظ</button>
-      <button class="btn btn-line btn-sm" data-catclear="${PKW.esc(c.id)}" type="button">مسح</button>
+      <div class="cat-actions">
+        <button class="btn btn-line btn-sm" data-catup="${PKW.esc(c.id)}" type="button">ارفع صورة</button>
+        <button class="btn btn-dark btn-sm" data-catsave="${PKW.esc(c.id)}" type="button">حفظ</button>
+        <button class="btn btn-line btn-sm" data-catclear="${PKW.esc(c.id)}" type="button">مسح</button>
+      </div>
     </div>`).join("")}</div></div>
 
   <div class="panel" style="margin-top:16px"><h3 class="ph">نصوص الصفحات</h3>
