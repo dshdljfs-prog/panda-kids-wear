@@ -1189,7 +1189,9 @@ function settingsPane(pane) {
     saveBtn.textContent = "جاري الحفظ…";
     setState("بنجهز البيانات…", "");
     try {
-    await DB.collection("pkw_public").doc("config").set({
+    // بنكتب الحقول اللي اتغيرت بس مقارنة بالنسخة اللي الصفحة فتحت بيها،
+    // عشان تاب قديم ميرجّعش إعدادات قديمة على إعدادات اتغيرت من تاب تاني
+    const nextCfg = {
       store_ar: document.getElementById("s_ar").value, store_en: document.getElementById("s_en").value,
       desc_ar: document.getElementById("s_desc").value,
       whatsapp: document.getElementById("s_wa").value.replace(/[^0-9]/g, ""),
@@ -1211,7 +1213,11 @@ function settingsPane(pane) {
       payments: { cod: document.getElementById("s_cod").checked, wallet: document.getElementById("s_wallet").checked },
       walletNumber: document.getElementById("s_wnum").value.replace(/[^0-9]/g, ""),
       currency: "EGP"
-    }, { merge: true });
+    };
+    const baseCfg = PKW.S.settings || {};
+    const patchCfg = {};
+    Object.keys(nextCfg).forEach((k) => { if (JSON.stringify(nextCfg[k]) !== JSON.stringify(baseCfg[k])) patchCfg[k] = nextCfg[k]; });
+    if (Object.keys(patchCfg).length) await DB.collection("pkw_public").doc("config").set(patchCfg, { merge: true });
     await log("حفظ إعدادات المتجر");
     await PKW.loadCatalog(true); PKW.toast("تم الحفظ");
     const t = new Date().toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" });
