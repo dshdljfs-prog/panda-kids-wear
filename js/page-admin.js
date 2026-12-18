@@ -387,6 +387,11 @@ function wireDangerZone(pane, list) {
           const id = p.id || DB.collection("pkw_products").doc().id;
           const data = Object.assign({}, p);
           delete data.id;
+          // نفس شروط القواعد: لو حقل ناقص أو نوعه غلط الكتابة بترفض
+          data.name_ar = String(data.name_ar || "منتج").slice(0, 120);
+          data.name_en = String(data.name_en == null ? "" : data.name_en).slice(0, 120);
+          data.cat = String(data.cat || (PKW.S.cats[0] || {}).id || "girls").slice(0, 40);
+          data.price = Math.max(0, Math.min(100000, Number(data.price) || 0));
           b.set(DB.collection("pkw_products").doc(id), data);
         });
         await b.commit();
