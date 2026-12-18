@@ -103,7 +103,7 @@ async function route() {
 
 /* ---------- الهيكل ---------- */
 const TABS = [["dashboard", "الرئيسية", "grid"], ["products", "المنتجات", "tag"], ["orders", "الطلبات", "box"], ["reports", "التقارير", "chart"], ["customers", "العملاء", "user"],
-  ["coupons", "الخصومات", "percent"], ["banners", "البانرات", "image"], ["settings", "إعدادات المتجر", "cog"], ["staff", "الفريق", "shield"], ["logs", "سجل العمليات", "list"], ["wardrobe", "دولاب باندا الذكي", "tag"]];
+  ["wheel", "عجلة الحظ", "tag"], ["coupons", "الخصومات", "percent"], ["banners", "البانرات", "image"], ["settings", "إعدادات المتجر", "cog"], ["staff", "الفريق", "shield"], ["logs", "سجل العمليات", "list"], ["wardrobe", "دولاب باندا الذكي", "tag"]];
 
 function setTab(next) {
   tab = next;
@@ -199,6 +199,7 @@ async function paintPane() {
   if (tab === "reports") return reportsPane(pane);
   if (tab === "customers") return customersPane(pane);
   if (tab === "coupons") return couponsPane(pane);
+  if (tab === "wheel") return window.WheelAdmin.render(pane);
   if (tab === "banners") return bannersPane(pane);
   if (tab === "settings") return settingsPane(pane);
   if (tab === "staff") return staffPane(pane);
