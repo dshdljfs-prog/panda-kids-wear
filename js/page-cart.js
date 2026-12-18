@@ -4,7 +4,7 @@ function render() {
   const S = PKW.S, L = PKW.cartLines(), T = PKW.cartTotals(coupon);
   document.getElementById("lines").innerHTML = L.length ? L.map((l) => `
     <div style="display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);flex-wrap:wrap">
-      <img src="${PKW.esc((l.p.images || [])[0] || "")}" style="width:76px;height:76px;border-radius:12px;object-fit:cover;background:var(--cream2)">
+      <img src="${PKW.esc((l.p.images || [])[0] || "")}" alt="${PKW.esc(PKW.altText(l.p))}" style="width:76px;height:76px;border-radius:12px;object-fit:cover;background:var(--cream2)">
       <div style="flex:1 1 150px;min-width:0">
         <a href="${PKW.productUrl(l.p)}" style="font-weight:800;font-size:14px">${PKW.esc(PKW.nm(l.p, "name"))}</a>
         <div class="muted" style="font-size:12px">${PKW.t("size")}: ${PKW.esc(l.size || "-")} · ${PKW.t("color")}: ${PKW.esc(l.color || "-")}</div>

@@ -45,7 +45,7 @@ function render() {
       <img id="big" src="${PKW.esc(imgs[sel.img] || imgs[0] || "")}" alt="${PKW.esc((p.name_ar||"")+" — "+(p.name_en||""))}" style="width:100%;aspect-ratio:1/1;object-fit:cover">
     </div>
     <div style="display:flex;gap:10px;margin-top:12px">
-      ${imgs.map((s, i) => `<button data-img="${i}" style="border:2px solid ${i === sel.img ? "var(--gold)" : "var(--line)"};border-radius:12px;overflow:hidden;width:82px;height:82px;padding:0;background:#fff"><img src="${PKW.esc(s)}" style="width:100%;height:100%;object-fit:cover"></button>`).join("")}
+      ${imgs.map((s, i) => `<button data-img="${i}" style="border:2px solid ${i === sel.img ? "var(--gold)" : "var(--line)"};border-radius:12px;overflow:hidden;width:82px;height:82px;padding:0;background:#fff"><img src="${PKW.esc(s)}" alt="${PKW.esc(PKW.altText(p))} — صورة ${i + 1}" style="width:100%;height:100%;object-fit:cover"></button>`).join("")}
     </div>
   </div>
   <div>

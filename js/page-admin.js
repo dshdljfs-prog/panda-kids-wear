@@ -1220,7 +1220,7 @@ function productForm(p) {
   function paintThumbs() {
     document.getElementById("p_thumbs").innerHTML = imgs.map((src, i) => `
       <div style="position:relative;width:76px;height:76px;border-radius:12px;overflow:hidden;border:1.5px solid ${i===0?"var(--gold)":"var(--line)"}">
-        <img src="${PKW.esc(src)}" style="width:100%;height:100%;object-fit:cover">
+        <img src="${PKW.esc(src)}" alt="صورة المنتج" style="width:100%;height:100%;object-fit:cover">
         <button data-rm="${i}" style="position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:13px;line-height:1;cursor:pointer">×</button>
         ${i===0?'<span style="position:absolute;bottom:0;right:0;left:0;background:rgba(201,162,39,.95);color:#111;font-size:9px;text-align:center;font-weight:800">رئيسية</span>':""}
       </div>`).join("") || '<span class="muted" style="font-size:12.5px">لسه مفيش صور</span>';
