@@ -1,33 +1,47 @@
-
-/* لوحة التحكم: مفيش أي بيانات بتتحمّل قبل تسجيل دخول صاحب المتجر + كلمة سر اللوحة.
-   الحماية الحقيقية في قواعد Firestore: كل الكولكشنز الإدارية مقفولة على الأدمن بس. */
+/* لوحة تحكم المتجر — كل البيانات من نفس قاعدة بيانات المتجر، وأي تغيير بيظهر للزوار فورًا.
+   الحماية الحقيقية في قواعد Firestore: المالك (allowlist) أو موظف مسجّل في pkw_staff بصلاحيات محددة. */
 const DB = PKW.db;
-let tab = (location.hash || "#overview").slice(1) || "overview", unlocked = false;
+const ALL = ["dashboard", "products", "orders", "customers", "coupons", "banners", "settings", "staff", "logs"];
+let tab = (location.hash || "#dashboard").slice(1) || "dashboard";
+let unlocked = false;
+let ME = { owner: false, staff: false, perms: [], email: "" };
 
+const root = () => document.getElementById("root");
 async function sha(t) {
   const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t));
   return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
-const root = () => document.getElementById("root");
+const can = (k) => ME.owner || ME.perms.includes(k);
 
+/* ---------- الدخول ---------- */
 function gateView(msg) {
   root().innerHTML = `<div class="gate"><div class="panel">
     <div class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="width:26px;height:26px;color:var(--gold3)"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
     <h3 style="margin:0 0 6px;text-align:center">دخول الإدارة</h3>
-    <p class="muted" style="font-size:13px;text-align:center;margin:0 0 16px">الصفحة دي لصاحب المتجر بس. لازم تسجيل دخول بحساب الإدارة الأول.</p>
+    <p class="muted" style="font-size:13px;text-align:center;margin:0 0 16px">الصفحة دي لصاحب المتجر وفريقه بس.</p>
     <button class="btn btn-gold" id="g" style="width:100%">تسجيل الدخول بحساب جوجل</button>
+    <p class="muted center" style="font-size:12px;margin:14px 0 8px">أو دخول موظف بالإيميل</p>
+    <div class="field"><input id="e" type="email" placeholder="إيميل الموظف" autocomplete="username"></div>
+    <div class="field"><input id="p" type="password" placeholder="كلمة السر" autocomplete="current-password"></div>
+    <button class="btn btn-dark" id="go" style="width:100%">دخول</button>
     <div id="err" class="muted" style="font-size:12.5px;margin-top:10px;text-align:center">${PKW.esc(msg || "")}</div>
   </div></div>`;
   document.getElementById("g").onclick = () => {
     document.getElementById("err").textContent = "جاري فتح تسجيل الدخول…";
     PKW.signInGoogle().catch((e) => { document.getElementById("err").textContent = "تعذر الدخول: " + (e.code || e.message); });
   };
+  document.getElementById("go").onclick = async () => {
+    const err = document.getElementById("err");
+    err.textContent = "جاري الدخول…";
+    try { await PKW.signIn(document.getElementById("e").value.trim(), document.getElementById("p").value); }
+    catch (e) { err.textContent = "الإيميل أو كلمة السر غير صحيحة"; }
+  };
 }
 function notAdminView(email) {
   root().innerHTML = `<div class="gate"><div class="panel">
     <div class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="width:26px;height:26px;color:#b03a2e"><circle cx="12" cy="12" r="8"/><path d="M6.5 6.5l11 11"/></svg></div>
-    <h3 style="text-align:center;margin:0 0 6px">الحساب ده مش حساب إدارة</h3>
-    <p class="muted" style="font-size:13px;text-align:center">${PKW.esc(email || "")} مسجل حالياً ومش من حسابات إدارة المتجر.</p>
+    <h3 style="text-align:center;margin:0 0 6px">الحساب ده مش من فريق الإدارة</h3>
+    <p class="muted" style="font-size:13px;text-align:center">${PKW.esc(email || "")} مسجل ومش من حسابات إدارة المتجر.</p>
     <button class="btn btn-line" id="out" style="width:100%">تسجيل الخروج</button></div></div>`;
   document.getElementById("out").onclick = () => PKW.signOut();
 }
@@ -35,238 +49,513 @@ function passwordView(cfg, setupMode) {
   root().innerHTML = `<div class="gate"><div class="panel">
     <div class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="width:26px;height:26px;color:var(--gold3)"><circle cx="8" cy="8" r="4"/><path d="M11 11l9 9"/><path d="M16 16l2-2"/></svg></div>
     <h3 style="text-align:center;margin:0 0 6px">${setupMode ? "ضبط كلمة سر اللوحة" : "كلمة سر اللوحة"}</h3>
-    <p class="muted" style="font-size:13px;text-align:center;margin:0 0 16px">${setupMode ? "أول مرة: اختار كلمة سر للوحة التحكم (غير كلمة سر جوجل)." : "اكتب كلمة سر اللوحة للمتابعة."}</p>
+    <p class="muted" style="font-size:13px;text-align:center;margin:0 0 16px">${setupMode ? "أول مرة: اختار كلمة سر للوحة (غير كلمة سر جوجل)." : "اكتب كلمة سر اللوحة للمتابعة."}</p>
     <div class="field"><label>كلمة السر</label><input id="pw" type="password" autocomplete="current-password"></div>
     ${setupMode ? '<div class="field"><label>تأكيد كلمة السر</label><input id="pw2" type="password"></div>' : ""}
     <button class="btn btn-gold" id="ok" style="width:100%">دخول</button>
     <button class="btn btn-line" id="out" style="width:100%;margin-top:8px">تسجيل الخروج</button>
-    <div id="err" class="muted" style="font-size:12.5px;margin-top:10px;text-align:center"></div>
-  </div></div>`;
+    <div id="err" class="muted" style="font-size:12.5px;margin-top:10px;text-align:center"></div></div></div>`;
   document.getElementById("out").onclick = () => { sessionStorage.removeItem("pkw_panel"); PKW.signOut(); };
   document.getElementById("ok").onclick = async () => {
-    const pw = document.getElementById("pw").value;
-    const err = document.getElementById("err");
+    const pw = document.getElementById("pw").value, err = document.getElementById("err");
     if (pw.length < 6) return (err.textContent = "كلمة السر لازم 6 حروف على الأقل");
     if (setupMode) {
       if (pw !== document.getElementById("pw2").value) return (err.textContent = "الكلمتين مش متطابقين");
-      const salt = Math.random().toString(36).slice(2);
-      const hash = await sha(salt + ":" + pw);
-      try {
-        await DB.collection("pkw_admin").doc("panel").set({ salt, hash, updatedAt: Date.now() });
-        sessionStorage.setItem("pkw_panel", hash);
-        unlocked = true; shell();
-      } catch (e) { err.textContent = "مقدرتش أحفظ كلمة السر: " + e.message; }
+      const salt = Math.random().toString(36).slice(2), hash = await sha(salt + ":" + pw);
+      try { await DB.collection("pkw_admin").doc("panel").set({ salt, hash, updatedAt: Date.now() }); sessionStorage.setItem("pkw_panel", hash); unlocked = true; shell(); }
+      catch (e) { err.textContent = "مقدرتش أحفظ كلمة السر: " + e.message; }
       return;
     }
     const hash = await sha(cfg.salt + ":" + pw);
     if (hash !== cfg.hash) return (err.textContent = "كلمة السر غير صحيحة");
-    sessionStorage.setItem("pkw_panel", hash);
-    unlocked = true; shell();
+    sessionStorage.setItem("pkw_panel", hash); unlocked = true; shell();
   };
 }
 
 async function route() {
   const u = PKW.S.user;
   if (!u) return gateView("");
-  if (!PKW.isAdmin()) return notAdminView(u.email);
-  let cfg = null;
-  try {
-    const d = await DB.collection("pkw_admin").doc("panel").get();
-    cfg = d.exists ? d.data() : null;
-  } catch (e) {
-    return gateView("مش قادر أتحقق من صلاحيات اللوحة. تأكد إنك داخل بحساب صاحب المتجر.");
+  const owner = PKW.isAdmin();
+  let staff = null;
+  if (!owner) {
+    try {
+      const d = await DB.collection("pkw_staff").doc(String(u.email || "").toLowerCase()).get();
+      if (d.exists && d.data().active !== false) staff = d.data();
+    } catch (e) { return gateView("مش قادر أتحقق من صلاحيات الحساب. جرّب تحديث الصفحة."); }
   }
+  if (!owner && !staff) return notAdminView(u.email);
+  ME = { owner, staff: !!staff, perms: owner ? ALL.slice() : (staff.perms || []), email: String(u.email || "").toLowerCase() };
+  if (staff) { unlocked = true; return shell(); }
+  let cfg = null;
+  try { const d = await DB.collection("pkw_admin").doc("panel").get(); cfg = d.exists ? d.data() : null; }
+  catch (e) { return gateView("مش قادر أتحقق من اللوحة."); }
   if (!cfg) return passwordView(null, true);
   if (sessionStorage.getItem("pkw_panel") === cfg.hash) { unlocked = true; return shell(); }
   return passwordView(cfg, false);
 }
 
+/* ---------- الهيكل ---------- */
+const TABS = [["dashboard", "الرئيسية", "grid"], ["products", "المنتجات", "tag"], ["orders", "الطلبات", "box"], ["customers", "العملاء", "user"],
+  ["coupons", "الخصومات", "percent"], ["banners", "البانرات", "image"], ["settings", "إعدادات المتجر", "cog"], ["staff", "الفريق", "shield"], ["logs", "سجل العمليات", "list"]];
 function shell() {
   if (!unlocked) return route();
+  if (!can(tab)) tab = ME.perms[0] || "dashboard";
+  const maint = (PKW.S.settings || {}).maintenance === true;
   root().innerHTML = `
+  ${maint ? `<div class="maint-bar"><b>المتجر في وضع الصيانة — الزوار بيشوفوا صفحة صيانة دلوقتي.</b>
+     <button class="btn btn-gold btn-sm" id="reopen">إعادة فتح المتجر</button></div>` : ""}
   <div class="adm">
-    <aside>
-      ${[["overview","نظرة عامة"],["products","المنتجات"],["orders","الطلبات"],["coupons","الكوبونات"],["settings","إعدادات المتجر"],["import","استيراد بيانات"]]
-        .map(([k,l]) => `<button data-tab="${k}" class="${tab===k?"on":""}">${l}</button>`).join("")}
-      <button id="out" style="color:#b03a2e">تسجيل الخروج</button>
-    </aside>
+    <aside>${TABS.filter(([k]) => can(k)).map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}
+      <button id="out" style="color:#b03a2e">تسجيل الخروج</button></aside>
     <div id="pane"><div class="panel">جاري تحميل بيانات المتجر…</div></div>
   </div>`;
   document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { tab = b.dataset.tab; history.replaceState(null, "", "#" + tab); shell(); });
   document.getElementById("out").onclick = () => { sessionStorage.removeItem("pkw_panel"); PKW.signOut(); };
+  const rp = document.getElementById("reopen");
+  if (rp) rp.onclick = () => setMaintenance(false);
   PKW.loadCatalog(true).then(() => paintPane()).catch((e) => {
     document.getElementById("pane").innerHTML = `<div class="panel">تعذر تحميل البيانات: ${PKW.esc(e.message)}</div>`;
   });
 }
+async function log(action, target) {
+  try { await DB.collection("pkw_logs").add({ by: ME.email, action, target: target || "", at: Date.now() }); } catch (e) {}
+}
+async function setMaintenance(on) {
+  if (on && !confirm("تشغيل وضع الصيانة هيخفي المتجر عن الزوار. متأكد؟")) return;
+  await DB.collection("pkw_public").doc("config").set({ maintenance: !!on }, { merge: true });
+  await log(on ? "تشغيل وضع الصيانة" : "إعادة فتح المتجر");
+  await PKW.loadCatalog(true);
+  PKW.toast(on ? "المتجر في وضع الصيانة" : "المتجر اتفتح تاني");
+  shell();
+}
+
+/* ---------- بيانات ---------- */
 async function loadOrders() {
-  try { const q = await DB.collection("pkw_orders").get();
-    return q.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt||0)-(a.createdAt||0));
-  } catch (e) { return []; }
+  try { const q = await DB.collection("pkw_orders").get(); return q.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); }
+  catch (e) { return []; }
 }
-function orderRow(o, withStatus) {
-  const st = PKW.t("orderStatus")[o.status] || o.status;
-  const cls = o.status==="new"?"new":o.status==="shipped"?"ship":o.status==="delivered"?"done":o.status==="cancelled"?"cancel":"";
-  const c = o.customer || {};
-  return `<div style="padding:12px 0;border-bottom:1px solid var(--line)">
-    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
-      <div><b style="font-size:13.5px">${PKW.esc(o.code||o.id)}</b>
-        <div class="muted" style="font-size:12px">${PKW.esc(c.name||"")} · ${PKW.esc(c.phone||"")} · ${PKW.esc(c.gov||"")}</div>
-        <div class="muted" style="font-size:12px">${new Date(o.createdAt||Date.now()).toLocaleString("ar-EG")}</div></div>
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="status ${cls}">${st}</span><b>${PKW.money(o.total)}</b>
-        ${withStatus ? `<select data-status="${PKW.esc(o.id)}" style="padding:7px 10px;border-radius:9px;border:1.5px solid var(--line)">
-          ${[["new","جديد"],["confirmed","تم التأكيد"],["shipped","تم الشحن"],["delivered","تم التسليم"],["cancelled","ملغي"]].map(([k,l])=>`<option value="${k}" ${o.status===k?"selected":""}>${l}</option>`).join("")}</select>`:""}
-      </div></div>
-    <div class="muted" style="font-size:12.5px;margin-top:6px">${(o.items||[]).map((i)=>PKW.esc(i.name)+" ×"+i.qty).join(" · ")}</div>
-    <div class="muted" style="font-size:12px">${PKW.esc(c.address||"")}${c.notes?" — "+PKW.esc(c.notes):""} · ${o.payment==="wallet"?"فودافون كاش":"الدفع عند الاستلام"}</div></div>`;
+async function loadCol(name) {
+  try { const q = await DB.collection(name).get(); return q.docs.map((d) => ({ id: d.id, ...d.data() })); } catch (e) { return []; }
 }
+const STATUSES = [["new", "جديد"], ["preparing", "قيد التجهيز"], ["shipped", "تم الشحن"], ["delivered", "تم التسليم"], ["cancelled", "ملغي"]];
+const stCls = (s) => (s === "new" ? "new" : s === "shipped" || s === "preparing" ? "ship" : s === "delivered" ? "done" : s === "cancelled" ? "cancel" : "");
+const waCustomer = (o) => {
+  const ph = String((o.customer || {}).phone || "").replace(/[^0-9]/g, "");
+  const n = ph.length === 11 && ph[0] === "0" ? "20" + ph.slice(1) : ph;
+  return n ? `https://wa.me/${n}?text=` + encodeURIComponent(`أهلاً ${(o.customer || {}).name || ""}، بخصوص طلبك ${o.code || o.id} من Panda Kids Wear`) : "";
+};
+
+/* ---------- الشاشات ---------- */
 async function paintPane() {
   const pane = document.getElementById("pane");
-  if (tab === "overview") {
-    const orders = await loadOrders();
-    const rev = orders.filter((o)=>o.status!=="cancelled").reduce((n,o)=>n+Number(o.total||0),0);
-    const today = orders.filter((o)=>Date.now()-(o.createdAt||0)<864e5).length;
-    pane.innerHTML = `<div class="stat-grid">
-      <div class="stat"><b>${orders.length}</b><span>إجمالي الطلبات</span></div>
-      <div class="stat"><b>${today}</b><span>طلبات آخر 24 ساعة</span></div>
-      <div class="stat"><b>${PKW.money(rev)}</b><span>إجمالي المبيعات</span></div>
-      <div class="stat"><b>${PKW.S.products.length}</b><span>منتج في المتجر</span></div></div>
-      <div class="panel" style="margin-top:16px"><h3 style="margin-top:0;font-size:16px">أحدث الطلبات</h3>
-      ${orders.slice(0,6).map((o)=>orderRow(o)).join("") || '<div class="muted">مفيش طلبات لسه</div>'}</div>`;
-  }
-  if (tab === "products") {
-    pane.innerHTML = `<div class="panel">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-        <h3 style="margin:0;font-size:16px">المنتجات (${PKW.S.products.length})</h3>
-        <button class="btn btn-gold btn-sm" id="newp">+ منتج جديد</button></div>
-      <div class="tbl-wrap" style="margin-top:12px"><table class="tbl"><thead><tr><th></th><th>الاسم</th><th>القسم</th><th>السعر</th><th>المخزون</th><th></th></tr></thead><tbody>
-      ${PKW.S.products.map((p)=>`<tr><td><img src="${PKW.esc((p.images||[])[0]||"")}" style="width:44px;height:44px;border-radius:8px;object-fit:cover"></td>
-        <td>${PKW.esc(p.name_ar)}<div class="muted" style="font-size:11px">${PKW.esc(p.name_en||"")}</div></td>
-        <td>${PKW.esc(PKW.catName(p.cat))}</td><td>${PKW.money(p.price)}</td><td>${p.stock||0}</td>
-        <td style="white-space:nowrap"><button class="btn btn-ghost btn-sm" data-edit="${p.id}">تعديل</button>
-        <button class="btn btn-ghost btn-sm" data-del="${p.id}" style="color:#b03a2e">حذف</button></td></tr>`).join("")}
-      </tbody></table></div></div><div id="editor" style="margin-top:16px"></div>`;
-    document.getElementById("newp").onclick = () => productForm(null);
-    document.querySelectorAll("[data-edit]").forEach((b)=>b.onclick=()=>productForm(PKW.product(b.dataset.edit)));
-    document.querySelectorAll("[data-del]").forEach((b)=>b.onclick=async()=>{
-      if(!confirm("تأكيد حذف المنتج؟")) return;
-      await DB.collection("pkw_products").doc(b.dataset.del).delete();
-      await PKW.loadCatalog(true); paintPane();
-    });
-  }
-  if (tab === "orders") {
-    const orders = await loadOrders();
-    pane.innerHTML = `<div class="panel"><h3 style="margin-top:0;font-size:16px">الطلبات (${orders.length})</h3>
-      <div>${orders.map((o)=>orderRow(o,true)).join("") || '<div class="muted">مفيش طلبات</div>'}</div></div>`;
-    document.querySelectorAll("[data-status]").forEach((s)=>s.onchange=async()=>{
-      await DB.collection("pkw_orders").doc(s.dataset.status).update({ status: s.value, updatedAt: Date.now() });
-      PKW.toast("تم تحديث حالة الطلب");
-    });
-  }
-  if (tab === "coupons") {
-    const q = await DB.collection("pkw_coupons").get();
-    pane.innerHTML = `<div class="panel"><h3 style="margin-top:0;font-size:16px">كوبونات الخصم</h3>
-      <div class="row2"><div class="field"><label>الكود</label><input id="cc" placeholder="PANDA10"></div>
-      <div class="field"><label>النوع</label><select id="ct"><option value="percent">نسبة %</option><option value="fixed">مبلغ ثابت</option></select></div></div>
-      <div class="row2"><div class="field"><label>القيمة</label><input id="cv" type="number" placeholder="10"></div>
-      <div class="field"><label>أقل قيمة للطلب</label><input id="cm" type="number" placeholder="0"></div></div>
-      <button class="btn btn-gold btn-sm" id="cadd">إضافة الكوبون</button>
-      <div style="margin-top:14px">${q.docs.map((d)=>{const v=d.data();return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap">
-        <div><b>${PKW.esc(d.id)}</b> <span class="muted" style="font-size:12px">${v.type==="percent"?v.value+"%":PKW.money(v.value)}${v.minOrder?" · أقل "+PKW.money(v.minOrder):""}</span></div>
-        <div><button class="btn btn-ghost btn-sm" data-ctoggle="${d.id}" data-on="${v.active===false?"1":"0"}">${v.active===false?"تشغيل":"إيقاف"}</button>
-        <button class="btn btn-ghost btn-sm" data-cdel="${d.id}" style="color:#b03a2e">حذف</button></div></div>`;}).join("") || '<div class="muted">مفيش كوبونات</div>'}</div></div>`;
-    document.getElementById("cadd").onclick = async () => {
-      const code = document.getElementById("cc").value.trim().toUpperCase();
-      if (!code) return PKW.toast("اكتب الكود");
-      await DB.collection("pkw_coupons").doc(code).set({ type: document.getElementById("ct").value, value: Number(document.getElementById("cv").value||0), minOrder: Number(document.getElementById("cm").value||0), active: true, createdAt: Date.now() });
-      PKW.toast("تمت الإضافة"); paintPane();
-    };
-    document.querySelectorAll("[data-cdel]").forEach((b)=>b.onclick=async()=>{ await DB.collection("pkw_coupons").doc(b.dataset.cdel).delete(); paintPane(); });
-    document.querySelectorAll("[data-ctoggle]").forEach((b)=>b.onclick=async()=>{ await DB.collection("pkw_coupons").doc(b.dataset.ctoggle).update({ active: b.dataset.on==="1" }); paintPane(); });
-  }
-  if (tab === "settings") {
-    const s = PKW.S.settings || {};
-    pane.innerHTML = `<div class="panel"><h3 style="margin-top:0;font-size:16px">إعدادات المتجر</h3>
-      <div class="row2"><div class="field"><label>اسم المتجر (عربي)</label><input id="s_ar" value="${PKW.esc(s.store_ar||"")}"></div>
-      <div class="field"><label>Store name (EN)</label><input id="s_en" value="${PKW.esc(s.store_en||"")}"></div></div>
-      <div class="field"><label>رقم واتساب المتجر (بكود الدولة، مثال 201000000000)</label><input id="s_wa" value="${PKW.esc(s.whatsapp||"")}" placeholder="201000000000"></div>
-      <div class="row2"><div class="field"><label>سعر الشحن</label><input id="s_ship" type="number" value="${Number(s.shipping||0)}"></div>
-      <div class="field"><label>شحن مجاني فوق</label><input id="s_free" type="number" value="${Number(s.freeOver||0)}"></div></div>
-      <div class="field"><label>شريط الإعلان (عربي)</label><input id="s_ann" value="${PKW.esc(s.announce_ar||"")}"></div>
-      <div class="field"><label>لينك صورة البانر في الصفحة الرئيسية (سيبه فاضي لصورة المتجر الافتراضية)</label><input id="s_banner" value="${PKW.esc(s.bannerUrl||"")}" placeholder="assets/banner-shop.jpg أو https://..."></div>
-      <button class="btn btn-gold" id="ssave">حفظ الإعدادات</button>
-      <p class="muted" style="font-size:12.5px;margin-top:12px">الإعدادات دي هي اللي المتجر بيقراها (شحن، إعلان، رقم واتساب). مفيش فيها أي بيانات عملاء.</p></div>
-      <div class="panel" style="margin-top:16px"><h3 style="margin-top:0;font-size:16px">صور الأقسام</h3>
-        <p class="muted" style="font-size:12.5px;margin:0 0 14px">صورة واحدة لكل قسم. ارفع صورة من الموبايل أو حط لينك صورة. سيبها فاضية لو عايز الأيقونة الافتراضية.</p>
-        <div style="display:grid;gap:14px">
-        ${PKW.S.cats.map((c) => `<div data-catrow="${PKW.esc(c.id)}" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--line)">
-          <span style="width:64px;height:48px;border-radius:10px;overflow:hidden;background:var(--cream2);flex:none;display:grid;place-items:center">
-            ${c.image ? `<img src="${PKW.esc(c.image)}" style="width:100%;height:100%;object-fit:cover">` : `<span style="font-size:11px" class="muted">—</span>`}
-          </span>
-          <b style="font-size:13px;min-width:96px">${PKW.esc(PKW.nm(c, "name"))}</b>
-          <input data-caturl="${PKW.esc(c.id)}" value="${PKW.esc(c.image && !String(c.image).startsWith("data:") ? c.image : "")}" placeholder="assets/cats/${PKW.esc(c.id)}.jpg أو https://..." style="flex:1;min-width:160px;padding:10px;border:1.5px solid var(--line);border-radius:10px;font-size:12.5px">
-          <input type="file" accept="image/*" data-catfile="${PKW.esc(c.id)}" style="display:none">
-          <button class="btn btn-line btn-sm" data-catup="${PKW.esc(c.id)}" type="button">صورة</button>
-          <button class="btn btn-dark btn-sm" data-catsave="${PKW.esc(c.id)}" type="button">حفظ</button>
-          <button class="btn btn-line btn-sm" data-catclear="${PKW.esc(c.id)}" type="button">مسح</button>
-        </div>`).join("")}
-        </div></div>`;
-    document.getElementById("ssave").onclick = async () => {
-      await DB.collection("pkw_public").doc("config").set({
-        store_ar: document.getElementById("s_ar").value, store_en: document.getElementById("s_en").value,
-        whatsapp: document.getElementById("s_wa").value.replace(/[^0-9]/g,""),
-        shipping: Number(document.getElementById("s_ship").value||0), freeOver: Number(document.getElementById("s_free").value||0),
-        announce_ar: document.getElementById("s_ann").value,
-        bannerUrl: String(document.getElementById("s_banner").value || "").trim(), currency: "EGP" }, { merge: true });
-      await PKW.loadCatalog(true); PKW.toast("تم الحفظ");
-    };
-    const setCatImage = async (id, val) => {
-      await DB.collection("pkw_categories").doc(id).set({ image: val || null }, { merge: true });
-      await PKW.loadCatalog(true); PKW.toast(val ? "تم حفظ صورة القسم" : "اتمسحت الصورة"); paintPane();
-    };
-    document.querySelectorAll("[data-catsave]").forEach((b) => b.onclick = async () => {
-      const id = b.dataset.catsave;
-      const inp = document.querySelector(`[data-caturl="${id}"]`);
-      b.disabled = true;
-      try { await setCatImage(id, String(inp.value || "").trim()); }
-      catch (e) { console.error(e); PKW.toast("مش قادر يحفظ دلوقتي"); }
-      b.disabled = false;
-    });
-    document.querySelectorAll("[data-catclear]").forEach((b) => b.onclick = async () => {
-      b.disabled = true;
-      try { await setCatImage(b.dataset.catclear, ""); } catch (e) { PKW.toast("مش قادر يمسح دلوقتي"); }
-      b.disabled = false;
-    });
-    document.querySelectorAll("[data-catup]").forEach((b) => b.onclick = () => {
-      const f = document.querySelector(`[data-catfile="${b.dataset.catup}"]`); if (f) f.click();
-    });
-    document.querySelectorAll("[data-catfile]").forEach((inp) => inp.onchange = async () => {
-      const file = inp.files && inp.files[0]; if (!file) return;
-      try {
-        const dataUrl = await shrinkImage(file, 900, 0.78);
-        await setCatImage(inp.dataset.catfile, dataUrl);
-      } catch (e) { console.error(e); PKW.toast("مش قادر يرفع الصورة"); }
-    });
-  }
-  if (tab === "import") {
-    pane.innerHTML = `<div class="panel"><h3 style="margin-top:0;font-size:16px">استيراد بيانات المتجر</h3>
-      <p class="muted" style="font-size:13px">الصق JSON فيه products / categories / settings.</p>
-      <div class="field"><label>ملف JSON</label><textarea id="imp" rows="8"></textarea></div>
-      <button class="btn btn-gold" id="impBtn">استيراد</button>
-      <div id="impOut" class="muted" style="font-size:12.5px;margin-top:10px"></div></div>`;
-    document.getElementById("impBtn").onclick = async () => {
-      const out = document.getElementById("impOut");
-      try {
-        const data = JSON.parse(document.getElementById("imp").value);
-        let n=0,m=0;
-        for (const c of (data.categories||[])) { await DB.collection("pkw_categories").doc(c.id).set(c,{merge:true}); m++; }
-        for (const p of (data.products||[])) { await DB.collection("pkw_products").doc(p.id).set({...p, createdAt: p.createdAt||Date.now()},{merge:true}); n++; }
-        if (data.settings) await DB.collection("pkw_public").doc("config").set(data.settings,{merge:true});
-        await PKW.loadCatalog(true);
-        out.textContent = `تم استيراد ${n} منتج و ${m} قسم`;
-      } catch (e) { out.textContent = "خطأ: " + e.message; }
-    };
-  }
+  if (!pane) return;
+  if (tab === "dashboard") return dashPane(pane);
+  if (tab === "products") return productsPane(pane);
+  if (tab === "orders") return ordersPane(pane);
+  if (tab === "customers") return customersPane(pane);
+  if (tab === "coupons") return couponsPane(pane);
+  if (tab === "banners") return bannersPane(pane);
+  if (tab === "settings") return settingsPane(pane);
+  if (tab === "staff") return staffPane(pane);
+  if (tab === "logs") return logsPane(pane);
 }
+
+async function dashPane(pane) {
+  const orders = await loadOrders();
+  const now = new Date();
+  const d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const m0 = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+  const y0 = new Date(now.getFullYear(), 0, 1).getTime();
+  const ok = orders.filter((o) => o.status !== "cancelled");
+  const sum = (a) => a.reduce((n, o) => n + Number(o.total || 0), 0);
+  const today = ok.filter((o) => (o.createdAt || 0) >= d0);
+  const month = ok.filter((o) => (o.createdAt || 0) >= m0);
+  const year = ok.filter((o) => (o.createdAt || 0) >= y0);
+  const cnt = (s) => orders.filter((o) => o.status === s).length;
+  const sold = {};
+  ok.forEach((o) => (o.items || []).forEach((i) => { sold[i.name] = (sold[i.name] || 0) + Number(i.qty || 0); }));
+  const best = Object.entries(sold).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const users = await loadCol("pkw_users");
+  const logs = (await loadCol("pkw_logs")).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 8);
+  // رسم آخر 14 يوم
+  const days = [];
+  for (let i = 13; i >= 0; i--) {
+    const s = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i).getTime();
+    const e = s + 864e5;
+    days.push({ s, v: sum(ok.filter((o) => (o.createdAt || 0) >= s && (o.createdAt || 0) < e)) });
+  }
+  const max = Math.max(1, ...days.map((d) => d.v));
+  // الربح: بيحتاج سعر التكلفة لكل منتج؛ منعرضهوش لو مش متسجل
+  let profit = 0, haveCost = false;
+  ok.forEach((o) => (o.items || []).forEach((i) => {
+    const p = PKW.S.allProducts.find((x) => x.id === i.id);
+    if (p && Number(p.cost) > 0) { haveCost = true; profit += (Number(i.price || 0) - Number(p.cost)) * Number(i.qty || 0); }
+  }));
+  pane.innerHTML = `
+  <div class="kpi">
+    <div class="stat"><span>مبيعات النهاردة</span><b class="nw">${PKW.money(sum(today))}</b><small>${today.length} طلب</small></div>
+    <div class="stat"><span>مبيعات الشهر</span><b class="nw">${PKW.money(sum(month))}</b><small>${month.length} طلب</small></div>
+    <div class="stat"><span>مبيعات السنة</span><b class="nw">${PKW.money(sum(year))}</b><small>${year.length} طلب</small></div>
+    <div class="stat"><span>${haveCost ? "إجمالي الربح" : "الربح"}</span><b class="nw">${haveCost ? PKW.money(profit) : "—"}</b><small>${haveCost ? "من أسعار التكلفة المسجلة" : "محتاج تسجّل سعر التكلفة لكل منتج"}</small></div>
+    <div class="stat"><span>طلبات جديدة</span><b class="nw">${cnt("new")}</b><small>مستنية متابعة</small></div>
+    <div class="stat"><span>قيد التجهيز</span><b class="nw">${cnt("preparing")}</b><small></small></div>
+    <div class="stat"><span>تم التسليم</span><b class="nw">${cnt("delivered")}</b><small></small></div>
+    <div class="stat"><span>ملغية</span><b class="nw">${cnt("cancelled")}</b><small></small></div>
+    <div class="stat"><span>عملاء مسجلين</span><b class="nw">${users.length}</b><small></small></div>
+    <div class="stat"><span>منتجات</span><b class="nw">${PKW.S.allProducts.length}</b><small>${PKW.S.products.length} ظاهر</small></div>
+  </div>
+  <div class="panel" style="margin-top:16px"><h3 class="ph">مبيعات آخر 14 يوم</h3>
+    <div class="chart">${days.map((d) => `<div class="bar"><i style="height:${Math.max(3, Math.round((d.v / max) * 100))}%"></i><span>${new Date(d.s).getDate()}</span></div>`).join("")}</div>
+    <div class="muted" style="font-size:12px;margin-top:6px">أعلى قيمة في الفترة: <span class="nw">${PKW.money(max)}</span></div></div>
+  <div class="two">
+    <div class="panel"><h3 class="ph">الأكثر مبيعًا</h3>${best.length ? best.map(([n, q]) => `<div class="row-line"><span>${PKW.esc(n)}</span><b class="nw">${q} قطعة</b></div>`).join("") : '<div class="muted">لسه مفيش مبيعات</div>'}</div>
+    <div class="panel"><h3 class="ph">آخر النشاط</h3>${logs.length ? logs.map((l) => `<div class="row-line"><span>${PKW.esc(l.action)}${l.target ? " — " + PKW.esc(l.target) : ""}</span><small class="muted nw">${new Date(l.at || Date.now()).toLocaleString("ar-EG")}</small></div>`).join("") : '<div class="muted">لسه مفيش نشاط مسجّل</div>'}</div>
+  </div>
+  <div class="panel" style="margin-top:16px"><h3 class="ph">أحدث الطلبات</h3>
+    ${orders.slice(0, 5).map(orderCard).join("") || '<div class="muted">مفيش طلبات لسه</div>'}
+    <button class="btn btn-line btn-sm" data-goto="orders" style="margin-top:10px">كل الطلبات</button></div>`;
+  pane.querySelectorAll("[data-goto]").forEach((b) => b.onclick = () => { tab = b.dataset.goto; shell(); });
+}
+
+function orderCard(o, withActions) {
+  const c = o.customer || {};
+  const wa = waCustomer(o);
+  return `<div class="adm-row">
+    <div class="adm-row-main">
+      <b class="nw">${PKW.esc(o.code || o.id)}</b>
+      <span class="status ${stCls(o.status)}">${(PKW.t("orderStatus") || {})[o.status] || (STATUSES.find((s) => s[0] === o.status) || [, o.status])[1]}</span>
+      <b class="nw">${PKW.money(o.total)}</b>
+    </div>
+    <div class="adm-row-sub">${PKW.esc(c.name || "")} · <span class="nw">${PKW.esc(c.phone || "")}</span> · ${PKW.esc(c.gov || "")}</div>
+    <div class="adm-row-sub">${new Date(o.createdAt || Date.now()).toLocaleString("ar-EG")} · ${o.payment === "wallet" ? "فودافون كاش" : "الدفع عند الاستلام"}</div>
+    <div class="adm-row-sub">${(o.items || []).map((i) => PKW.esc(i.name) + " ×" + i.qty).join(" · ")}</div>
+    <div class="adm-row-sub">${PKW.esc(c.address || "")}${c.notes ? " — " + PKW.esc(c.notes) : ""}</div>
+    ${withActions ? `<div class="adm-actions">
+      <select data-status="${PKW.esc(o.id)}" class="adm-sel">${STATUSES.map(([k, l]) => `<option value="${k}" ${o.status === k ? "selected" : ""}>${l}</option>`).join("")}</select>
+      ${wa ? `<a class="btn btn-line btn-sm" href="${wa}" target="_blank" rel="noopener">واتساب العميل</a>` : ""}
+    </div>` : ""}
+  </div>`;
+}
+
+function productsPane(pane) {
+  const list = PKW.S.allProducts;
+  pane.innerHTML = `<div class="panel">
+    <div class="ph-row"><h3 class="ph">المنتجات (${list.length})</h3><button class="btn btn-gold btn-sm" id="newp">+ منتج جديد</button></div>
+    <div class="adm-list">${list.map((p) => `<div class="adm-card">
+      <img src="${PKW.esc((p.images || [])[0] || "")}" alt="">
+      <div class="adm-card-body">
+        <b>${PKW.esc(p.name_ar)}</b>
+        <small class="muted">${PKW.esc(PKW.catName(p.cat))}${p.hidden ? " · مخفي" : ""}${p.badge === "new" ? " · جديد" : p.badge === "best" ? " · الأكثر مبيعًا" : p.badge === "offer" ? " · عرض" : ""}</small>
+        <div class="adm-nums"><span class="nw">${PKW.money(p.price)}</span><span class="nw">المخزون ${Number(p.stock || 0)}</span></div>
+        <div class="adm-actions">
+          <button class="btn btn-ghost btn-sm" data-edit="${PKW.esc(p.id)}">تعديل</button>
+          <button class="btn btn-ghost btn-sm" data-hide="${PKW.esc(p.id)}">${p.hidden ? "إظهار" : "إخفاء"}</button>
+          <button class="btn btn-ghost btn-sm" data-del="${PKW.esc(p.id)}" style="color:#b03a2e">حذف</button>
+        </div>
+      </div></div>`).join("") || '<div class="muted">مفيش منتجات</div>'}</div>
+  </div><div id="editor" style="margin-top:16px"></div>`;
+  document.getElementById("newp").onclick = () => productForm(null);
+  pane.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => productForm(PKW.S.allProducts.find((x) => x.id === b.dataset.edit)));
+  pane.querySelectorAll("[data-hide]").forEach((b) => b.onclick = async () => {
+    const p = PKW.S.allProducts.find((x) => x.id === b.dataset.hide);
+    await DB.collection("pkw_products").doc(p.id).set({ hidden: !p.hidden }, { merge: true });
+    await log(p.hidden ? "إظهار منتج" : "إخفاء منتج", p.name_ar);
+    await PKW.loadCatalog(true); paintPane();
+  });
+  pane.querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => {
+    if (!confirm("تأكيد حذف المنتج؟")) return;
+    const p = PKW.S.allProducts.find((x) => x.id === b.dataset.del);
+    await DB.collection("pkw_products").doc(b.dataset.del).delete();
+    await log("حذف منتج", p ? p.name_ar : b.dataset.del);
+    await PKW.loadCatalog(true); paintPane();
+  });
+}
+
+async function ordersPane(pane) {
+  const orders = await loadOrders();
+  const q = (pane.dataset.q || "").trim().toLowerCase();
+  const shown = q ? orders.filter((o) => (o.code || "").toLowerCase().includes(q) || String((o.customer || {}).name || "").toLowerCase().includes(q) || String((o.customer || {}).phone || "").includes(q)) : orders;
+  pane.innerHTML = `<div class="panel">
+    <div class="ph-row"><h3 class="ph">الطلبات (${shown.length})</h3></div>
+    <input id="oq" class="adm-search" placeholder="ابحث برقم الطلب أو اسم العميل أو الموبايل" value="${PKW.esc(pane.dataset.q || "")}">
+    <div class="adm-list" style="margin-top:12px">${shown.map((o) => orderCard(o, true)).join("") || '<div class="muted">مفيش طلبات مطابقة</div>'}</div></div>`;
+  const inp = document.getElementById("oq");
+  inp.oninput = () => { pane.dataset.q = inp.value; clearTimeout(inp._t); inp._t = setTimeout(() => ordersPane(pane), 350); };
+  pane.querySelectorAll("[data-status]").forEach((s) => s.onchange = async () => {
+    await DB.collection("pkw_orders").doc(s.dataset.status).update({ status: s.value, updatedAt: Date.now() });
+    await log("تغيير حالة طلب", s.dataset.status + " → " + s.value);
+    PKW.toast("تم تحديث حالة الطلب"); ordersPane(pane);
+  });
+}
+
+async function customersPane(pane) {
+  const users = await loadCol("pkw_users");
+  const orders = await loadOrders();
+  const rows = users.map((u) => {
+    const mine = orders.filter((o) => o.userId === u.id && o.status !== "cancelled");
+    return { ...u, orders: mine.length, spent: mine.reduce((n, o) => n + Number(o.total || 0), 0) };
+  }).sort((a, b) => b.spent - a.spent);
+  pane.innerHTML = `<div class="panel"><h3 class="ph">العملاء (${rows.length})</h3>
+    <div class="adm-list" style="margin-top:12px">${rows.map((u) => `<div class="adm-card">
+      <div class="adm-avatar">${PKW.esc((u.name || u.email || "?").trim().charAt(0))}</div>
+      <div class="adm-card-body">
+        <b>${PKW.esc(u.name || "بدون اسم")}${u.blocked ? ' <span class="status cancel">محظور</span>' : ""}</b>
+        <small class="muted">${PKW.esc(u.email || "")}</small>
+        <div class="adm-nums"><span class="nw">${u.orders} طلب</span><span class="nw">${PKW.money(u.spent)}</span></div>
+        <div class="adm-actions">
+          <button class="btn btn-ghost btn-sm" data-cust="${PKW.esc(u.id)}">التفاصيل</button>
+          <button class="btn btn-ghost btn-sm" data-block="${PKW.esc(u.id)}">${u.blocked ? "إلغاء الحظر" : "حظر"}</button>
+        </div>
+        <div id="cbox_${PKW.esc(u.id)}" class="hide"></div>
+      </div></div>`).join("") || '<div class="muted">مفيش عملاء مسجلين</div>'}</div></div>`;
+  pane.querySelectorAll("[data-block]").forEach((b) => b.onclick = async () => {
+    const u = rows.find((x) => x.id === b.dataset.block);
+    await DB.collection("pkw_users").doc(u.id).set({ blocked: !u.blocked }, { merge: true });
+    await log(u.blocked ? "إلغاء حظر عميل" : "حظر عميل", u.email || u.id);
+    customersPane(pane);
+  });
+  pane.querySelectorAll("[data-cust]").forEach((b) => b.onclick = async () => {
+    const u = rows.find((x) => x.id === b.dataset.cust);
+    const box = document.getElementById("cbox_" + u.id);
+    if (!box.classList.contains("hide")) return box.classList.add("hide");
+    const mine = orders.filter((o) => o.userId === u.id);
+    box.innerHTML = `<div class="adm-detail">
+      <div class="muted" style="font-size:12.5px">${PKW.esc(u.phone || "بدون موبايل")} · ${PKW.esc(u.gov || "")} · ${PKW.esc(u.address || "")}</div>
+      <div style="margin-top:8px">${mine.length ? mine.map((o) => `<div class="row-line"><span class="nw">${PKW.esc(o.code)}</span><span class="muted nw">${PKW.money(o.total)}</span></div>`).join("") : '<span class="muted">مفيش طلبات</span>'}</div>
+      <div class="field" style="margin-top:10px"><label>ملاحظات خاصة (مش بتظهر للعميل)</label>
+        <textarea id="note_${PKW.esc(u.id)}" rows="2">${PKW.esc(u.adminNote || "")}</textarea></div>
+      <button class="btn btn-dark btn-sm" data-note="${PKW.esc(u.id)}">حفظ الملاحظة</button>
+    </div>`;
+    box.classList.remove("hide");
+    box.querySelector("[data-note]").onclick = async () => {
+      await DB.collection("pkw_users").doc(u.id).set({ adminNote: document.getElementById("note_" + u.id).value.trim() }, { merge: true });
+      await log("حفظ ملاحظة عميل", u.email || u.id); PKW.toast("تم حفظ الملاحظة");
+    };
+  });
+}
+
+async function couponsPane(pane) {
+  const list = await loadCol("pkw_coupons");
+  pane.innerHTML = `<div class="panel"><h3 class="ph">كوبونات الخصم (${list.length})</h3>
+    <div class="row2" style="margin-top:10px">
+      <div class="field"><label>الكود</label><input id="cc" placeholder="PANDA10"></div>
+      <div class="field"><label>النوع</label><select id="ct"><option value="percent">نسبة %</option><option value="fixed">مبلغ ثابت</option></select></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>القيمة</label><input id="cv" type="number" inputmode="decimal" placeholder="10"></div>
+      <div class="field"><label>أقل قيمة للطلب</label><input id="cm" type="number" inputmode="decimal" placeholder="0"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>يبدأ (اختياري)</label><input id="cs" type="date"></div>
+      <div class="field"><label>ينتهي (اختياري)</label><input id="ce" type="date"></div>
+    </div>
+    <button class="btn btn-gold btn-sm" id="cadd">إضافة الكوبون</button>
+    <div class="adm-list" style="margin-top:14px">${list.map((c) => `<div class="adm-row">
+      <div class="adm-row-main"><b class="nw">${PKW.esc(c.id)}</b><b class="nw">${c.type === "percent" ? c.value + "%" : PKW.money(c.value)}</b></div>
+      <div class="adm-row-sub">${c.minOrder ? "أقل قيمة " + PKW.money(c.minOrder) : "بدون حد أدنى"}${c.startsAt ? " · من " + new Date(c.startsAt).toLocaleDateString("ar-EG") : ""}${c.endsAt ? " · لحد " + new Date(c.endsAt).toLocaleDateString("ar-EG") : ""}</div>
+      <div class="adm-actions"><span class="status ${c.active === false ? "cancel" : "done"}">${c.active === false ? "موقوف" : "شغال"}</span>
+        <button class="btn btn-ghost btn-sm" data-ctoggle="${PKW.esc(c.id)}">${c.active === false ? "تشغيل" : "إيقاف"}</button>
+        <button class="btn btn-ghost btn-sm" data-cdel="${PKW.esc(c.id)}" style="color:#b03a2e">حذف</button></div></div>`).join("") || '<div class="muted">مفيش كوبونات</div>'}</div></div>`;
+  document.getElementById("cadd").onclick = async () => {
+    const code = document.getElementById("cc").value.trim().toUpperCase();
+    if (!code) return PKW.toast("اكتب الكود");
+    const sv = document.getElementById("cs").value, ev = document.getElementById("ce").value;
+    await DB.collection("pkw_coupons").doc(code).set({
+      type: document.getElementById("ct").value, value: Number(document.getElementById("cv").value || 0),
+      minOrder: Number(document.getElementById("cm").value || 0), active: true,
+      startsAt: sv ? new Date(sv + "T00:00:00").getTime() : null, endsAt: ev ? new Date(ev + "T23:59:59").getTime() : null,
+      createdAt: Date.now()
+    });
+    await log("إضافة كوبون", code); PKW.toast("تمت الإضافة"); couponsPane(pane);
+  };
+  pane.querySelectorAll("[data-ctoggle]").forEach((b) => b.onclick = async () => {
+    const c = list.find((x) => x.id === b.dataset.ctoggle);
+    await DB.collection("pkw_coupons").doc(c.id).set({ active: c.active === false }, { merge: true }); couponsPane(pane);
+  });
+  pane.querySelectorAll("[data-cdel]").forEach((b) => b.onclick = async () => {
+    if (!confirm("حذف الكوبون؟")) return;
+    await DB.collection("pkw_coupons").doc(b.dataset.cdel).delete(); await log("حذف كوبون", b.dataset.cdel); couponsPane(pane);
+  });
+}
+
+async function bannersPane(pane) {
+  const list = (await loadCol("pkw_banners")).sort((a, b) => (a.order || 0) - (b.order || 0));
+  pane.innerHTML = `<div class="panel"><h3 class="ph">بانرات الصفحة الرئيسية (${list.length})</h3>
+    <p class="muted" style="font-size:12.5px">الصور بس على الخطة المجانية (الفيديو مش ممكن). تقدر تضيف لينك فيديو يوتيوب يفتح لما حد يضغط البانر.</p>
+    <div class="adm-list" style="margin-top:12px">${list.map((b) => `<div class="adm-card">
+      <img src="${PKW.esc(b.image || "")}" alt="">
+      <div class="adm-card-body">
+        <b>${PKW.esc(b.title || "بانر")}</b>
+        <small class="muted">${b.active === false ? "موقوف" : "ظاهر"} · ترتيب ${Number(b.order || 0)}</small>
+        <small class="muted" style="word-break:break-all">${PKW.esc(b.link || "بدون لينك")}</small>
+        <div class="adm-actions">
+          <button class="btn btn-ghost btn-sm" data-bup="${PKW.esc(b.id)}">ترتيب أعلى</button>
+          <button class="btn btn-ghost btn-sm" data-btoggle="${PKW.esc(b.id)}">${b.active === false ? "تشغيل" : "إيقاف"}</button>
+          <button class="btn btn-ghost btn-sm" data-bdel="${PKW.esc(b.id)}" style="color:#b03a2e">حذف</button>
+        </div></div></div>`).join("") || '<div class="muted">مفيش بانرات</div>'}</div>
+    <div class="adm-detail" style="margin-top:14px">
+      <div class="field"><label>عنوان البانر (اختياري)</label><input id="bt" placeholder="عرض الصيف"></div>
+      <div class="field"><label>لينك يفتح عند الضغط (اختياري)</label><input id="bl" placeholder="shop.html أو https://youtube.com/..."></div>
+      <div class="row2"><div class="field"><label>الترتيب</label><input id="bo" type="number" inputmode="numeric" value="${list.length}"></div>
+        <div class="field"><label>الصورة</label><label class="btn btn-line btn-sm" style="cursor:pointer;width:100%">اختار صورة<input type="file" id="bf" accept="image/*" style="display:none"></label></div></div>
+      <button class="btn btn-gold btn-sm" id="badd">إضافة البانر</button>
+    </div></div>`;
+  let picked = "";
+  document.getElementById("bf").onchange = async (e) => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    picked = await shrinkImage(f, 1200, 0.8); PKW.toast("الصورة جاهزة");
+  };
+  document.getElementById("badd").onclick = async () => {
+    if (!picked) return PKW.toast("اختار صورة الأول");
+    await DB.collection("pkw_banners").add({ title: document.getElementById("bt").value.trim(), link: document.getElementById("bl").value.trim(), image: picked, order: Number(document.getElementById("bo").value || 0), active: true, createdAt: Date.now() });
+    await log("إضافة بانر"); PKW.toast("تمت الإضافة"); bannersPane(pane);
+  };
+  pane.querySelectorAll("[data-btoggle]").forEach((b) => b.onclick = async () => {
+    const x = list.find((y) => y.id === b.dataset.btoggle);
+    await DB.collection("pkw_banners").doc(x.id).set({ active: x.active === false }, { merge: true }); bannersPane(pane);
+  });
+  pane.querySelectorAll("[data-bdel]").forEach((b) => b.onclick = async () => {
+    if (!confirm("حذف البانر؟")) return;
+    await DB.collection("pkw_banners").doc(b.dataset.bdel).delete(); bannersPane(pane);
+  });
+  pane.querySelectorAll("[data-bup]").forEach((b) => b.onclick = async () => {
+    const x = list.find((y) => y.id === b.dataset.bup);
+    await DB.collection("pkw_banners").doc(x.id).set({ order: Math.max(0, Number(x.order || 0) - 1) }, { merge: true }); bannersPane(pane);
+  });
+}
+
+function settingsPane(pane) {
+  const s = PKW.S.settings || {};
+  const govs = PKW.govs;
+  const fees = s.govFees || {};
+  const missing = govs.filter((g) => !Number(fees[g]));
+  pane.innerHTML = `
+  <div class="panel"><h3 class="ph">إعدادات المتجر</h3>
+    <div class="row2"><div class="field"><label>اسم المتجر (عربي)</label><input id="s_ar" value="${PKW.esc(s.store_ar || "")}"></div>
+      <div class="field"><label>Store name (EN)</label><input id="s_en" value="${PKW.esc(s.store_en || "")}"></div></div>
+    <div class="field"><label>وصف المتجر</label><textarea id="s_desc" rows="2">${PKW.esc(s.desc_ar || "")}</textarea></div>
+    <div class="field"><label>رقم واتساب (بكود الدولة)</label><input id="s_wa" value="${PKW.esc(s.whatsapp || "")}" placeholder="201207419368"></div>
+    <div class="field"><label>لينك الشعار</label><input id="s_logo" value="${PKW.esc(s.logo || "")}" placeholder="assets/logo-panda.png"></div>
+    <div class="field"><label>لينك صورة البانر الافتراضية</label><input id="s_banner" value="${PKW.esc(s.bannerUrl || "")}" placeholder="assets/banner-shop.jpg"></div>
+    <div class="row2"><div class="field"><label>شحن مجاني فوق (0 = مفيش)</label><input id="s_free" type="number" inputmode="decimal" value="${Number(s.freeOver || 0)}"></div>
+      <div class="field"><label>أقل قيمة للطلب (0 = بدون)</label><input id="s_min" type="number" inputmode="decimal" value="${Number(s.minOrder || 0)}"></div></div>
+    <div class="field"><label>طرق الدفع المتاحة</label>
+      <label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" id="s_cod" ${s.payments && s.payments.cod === false ? "" : "checked"}> الدفع عند الاستلام</label>
+      <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-top:6px"><input type="checkbox" id="s_wallet" ${s.payments && s.payments.wallet ? "checked" : ""}> فودافون كاش (محتاج رقم مؤكد)</label></div>
+    <button class="btn btn-gold" id="ssave">حفظ الإعدادات</button></div>
+
+  <div class="panel" style="margin-top:16px"><h3 class="ph">الشحن لكل محافظة</h3>
+    <p class="muted" style="font-size:12.5px">أي محافظة من غير سعر، المتجر بيقول للعميل "الشحن بيتأكد معاك قبل التسليم" — مفيش أرقام مخترعة. ${missing.length ? `<b>${missing.length} محافظة لسه بدون سعر.</b>` : "كل المحافظات مسعّرة."}</p>
+    <div class="gov-grid">${govs.map((g) => `<label class="gov-cell"><span>${g}</span><input type="number" inputmode="decimal" data-gov="${PKW.esc(g)}" value="${fees[g] ? Number(fees[g]) : ""}" placeholder="—"></label>`).join("")}</div>
+    <button class="btn btn-dark btn-sm" id="gsave" style="margin-top:12px">حفظ أسعار الشحن</button></div>
+
+  <div class="panel" style="margin-top:16px"><h3 class="ph">وضع الصيانة</h3>
+    <p class="muted" style="font-size:12.5px">لما تشغّله، الزوار بيشوفوا صفحة صيانة فيها الشعار ورقم واتساب، ومحدش يقدر يوصل للمنتجات أو السلة أو الدفع. إنت وفريقك بتشوفوا المتجر عادي.</p>
+    ${s.maintenance ? `<button class="btn btn-gold" id="moff">إعادة فتح المتجر</button>` : `<button class="btn btn-line" id="mon">تشغيل وضع الصيانة</button>`}</div>
+
+  <div class="panel" style="margin-top:16px"><h3 class="ph">صور الأقسام</h3>
+    <p class="muted" style="font-size:12.5px">صورة واحدة لكل قسم. ارفع من الموبايل أو حط لينك. سيبها فاضية لترجع للأيقونة.</p>
+    <div style="display:grid;gap:14px">${PKW.S.cats.map((c) => `<div data-catrow="${PKW.esc(c.id)}" class="gov-cell" style="align-items:center">
+      <span style="width:64px;height:48px;border-radius:10px;overflow:hidden;background:var(--cream2);flex:none;display:grid;place-items:center">
+        ${c.image ? `<img src="${PKW.esc(c.image)}" style="width:100%;height:100%;object-fit:cover">` : '<span class="muted" style="font-size:11px">—</span>'}</span>
+      <b style="font-size:13px;min-width:90px">${PKW.esc(PKW.nm(c, "name"))}</b>
+      <input data-caturl="${PKW.esc(c.id)}" value="${PKW.esc(c.image && !String(c.image).startsWith("data:") ? c.image : "")}" placeholder="assets/cats/${PKW.esc(c.id)}.jpg" style="flex:1;min-width:120px;padding:10px;border:1.5px solid var(--line);border-radius:10px;font-size:12.5px">
+      <input type="file" accept="image/*" data-catfile="${PKW.esc(c.id)}" style="display:none">
+      <button class="btn btn-line btn-sm" data-catup="${PKW.esc(c.id)}" type="button">صورة</button>
+      <button class="btn btn-dark btn-sm" data-catsave="${PKW.esc(c.id)}" type="button">حفظ</button>
+      <button class="btn btn-line btn-sm" data-catclear="${PKW.esc(c.id)}" type="button">مسح</button>
+    </div>`).join("")}</div></div>
+
+  <div class="panel" style="margin-top:16px"><h3 class="ph">نصوص الصفحات</h3>
+    <div class="field"><label>نص صفحة "من نحن"</label><textarea id="s_about" rows="4">${PKW.esc(s.aboutText || "")}</textarea></div>
+    <div class="field"><label>نص صفحة "الاستبدال والاسترجاع"</label><textarea id="s_ret" rows="4">${PKW.esc(s.returnsText || "")}</textarea></div>
+    <button class="btn btn-dark btn-sm" id="ptsave">حفظ النصوص</button></div>`;
+
+  document.getElementById("ssave").onclick = async () => {
+    await DB.collection("pkw_public").doc("config").set({
+      store_ar: document.getElementById("s_ar").value, store_en: document.getElementById("s_en").value,
+      desc_ar: document.getElementById("s_desc").value,
+      whatsapp: document.getElementById("s_wa").value.replace(/[^0-9]/g, ""),
+      logo: document.getElementById("s_logo").value.trim(),
+      bannerUrl: document.getElementById("s_banner").value.trim(),
+      freeOver: Number(document.getElementById("s_free").value || 0),
+      minOrder: Number(document.getElementById("s_min").value || 0),
+      payments: { cod: document.getElementById("s_cod").checked, wallet: document.getElementById("s_wallet").checked },
+      currency: "EGP"
+    }, { merge: true });
+    await log("حفظ إعدادات المتجر");
+    await PKW.loadCatalog(true); PKW.toast("تم الحفظ"); settingsPane(pane);
+  };
+  document.getElementById("gsave").onclick = async () => {
+    const out = {};
+    pane.querySelectorAll("[data-gov]").forEach((i) => { const v = Number(i.value); if (v > 0) out[i.dataset.gov] = v; });
+    await DB.collection("pkw_public").doc("config").set({ govFees: out }, { merge: true });
+    await log("حفظ أسعار الشحن"); await PKW.loadCatalog(true); PKW.toast("تم حفظ أسعار الشحن"); settingsPane(pane);
+  };
+  const mon = document.getElementById("mon"), moff = document.getElementById("moff");
+  if (mon) mon.onclick = () => setMaintenance(true);
+  if (moff) moff.onclick = () => setMaintenance(false);
+  document.getElementById("ptsave").onclick = async () => {
+    await DB.collection("pkw_public").doc("config").set({ aboutText: document.getElementById("s_about").value, returnsText: document.getElementById("s_ret").value }, { merge: true });
+    await PKW.loadCatalog(true); PKW.toast("تم حفظ النصوص");
+  };
+  const setCatImage = async (id, val) => {
+    await DB.collection("pkw_categories").doc(id).set({ image: val || null }, { merge: true });
+    await PKW.loadCatalog(true); PKW.toast(val ? "تم حفظ صورة القسم" : "اتمسحت الصورة"); settingsPane(pane);
+  };
+  pane.querySelectorAll("[data-catsave]").forEach((b) => b.onclick = async () => {
+    const id = b.dataset.catsave, inp = pane.querySelector(`[data-caturl="${id}"]`);
+    b.disabled = true; try { await setCatImage(id, String(inp.value || "").trim()); } catch (e) { PKW.toast("مش قادر يحفظ"); } b.disabled = false;
+  });
+  pane.querySelectorAll("[data-catclear]").forEach((b) => b.onclick = async () => { try { await setCatImage(b.dataset.catclear, ""); } catch (e) { PKW.toast("مش قادر يمسح"); } });
+  pane.querySelectorAll("[data-catup]").forEach((b) => b.onclick = () => { const f = pane.querySelector(`[data-catfile="${b.dataset.catup}"]`); if (f) f.click(); });
+  pane.querySelectorAll("[data-catfile]").forEach((inp) => inp.onchange = async () => {
+    const file = inp.files && inp.files[0]; if (!file) return;
+    try { await setCatImage(inp.dataset.catfile, await shrinkImage(file, 900, 0.78)); } catch (e) { PKW.toast("مش قادر يرفع الصورة"); }
+  });
+}
+
+async function staffPane(pane) {
+  if (!ME.owner) return (pane.innerHTML = '<div class="panel">إدارة الفريق لصاحب المتجر بس.</div>');
+  const list = await loadCol("pkw_staff");
+  const PERMS = [["dashboard", "الأرقام"], ["products", "المنتجات"], ["orders", "الطلبات"], ["customers", "العملاء"], ["coupons", "الخصومات"], ["banners", "البانرات"], ["settings", "الإعدادات"], ["logs", "السجل"]];
+  pane.innerHTML = `<div class="panel"><h3 class="ph">فريق المتجر (${list.length})</h3>
+    <p class="muted" style="font-size:12.5px">ضيف إيميل الموظف واختار اللي يقدر يشوفه. الصلاحيات متطبقة في قاعدة البيانات نفسها، مش في الشاشة بس. حسابك الشخصي دايماً مالك كامل.</p>
+    <div class="field"><label>إيميل الموظف</label><input id="se" type="email" placeholder="name@example.com"></div>
+    <div class="field"><label>الاسم (اختياري)</label><input id="sn"></div>
+    <div class="field"><label>الصلاحيات</label><div class="perm-grid">${PERMS.map(([k, l]) => `<label class="perm"><input type="checkbox" value="${k}" class="perm-cb" ${k === "orders" ? "checked" : ""}> ${l}</label>`).join("")}</div></div>
+    <button class="btn btn-gold btn-sm" id="sadd">إضافة الموظف</button>
+    <div class="adm-list" style="margin-top:14px">${list.map((s) => `<div class="adm-row">
+      <div class="adm-row-main"><b>${PKW.esc(s.id)}</b><span class="status ${s.active === false ? "cancel" : "done"}">${s.active === false ? "موقوف" : "شغال"}</span></div>
+      <div class="adm-row-sub">${(s.perms || []).map((p) => (PERMS.find(([k]) => k === p) || [, p])[1]).join(" · ") || "بدون صلاحيات"}</div>
+      <div class="adm-actions"><button class="btn btn-ghost btn-sm" data-stoggle="${PKW.esc(s.id)}">${s.active === false ? "تشغيل" : "إيقاف"}</button>
+        <button class="btn btn-ghost btn-sm" data-sdel="${PKW.esc(s.id)}" style="color:#b03a2e">حذف</button></div></div>`).join("") || '<div class="muted">مفيش موظفين</div>'}</div></div>`;
+  document.getElementById("sadd").onclick = async () => {
+    const email = document.getElementById("se").value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return PKW.toast("اكتب إيميل صحيح");
+    const perms = [...pane.querySelectorAll(".perm-cb:checked")].map((c) => c.value);
+    await DB.collection("pkw_staff").doc(email).set({ name: document.getElementById("sn").value.trim(), perms, active: true, addedBy: ME.email, addedAt: Date.now() }, { merge: true });
+    await log("إضافة موظف", email); PKW.toast("تمت الإضافة — لازم الموظف يعمل حساب بنفس الإيميل"); staffPane(pane);
+  };
+  pane.querySelectorAll("[data-stoggle]").forEach((b) => b.onclick = async () => {
+    const s = list.find((x) => x.id === b.dataset.stoggle);
+    await DB.collection("pkw_staff").doc(s.id).set({ active: s.active === false }, { merge: true }); staffPane(pane);
+  });
+  pane.querySelectorAll("[data-sdel]").forEach((b) => b.onclick = async () => {
+    if (!confirm("حذف الموظف من الفريق؟")) return;
+    await DB.collection("pkw_staff").doc(b.dataset.sdel).delete(); await log("حذف موظف", b.dataset.sdel); staffPane(pane);
+  });
+}
+
+async function logsPane(pane) {
+  const list = (await loadCol("pkw_logs")).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 200);
+  pane.innerHTML = `<div class="panel"><h3 class="ph">سجل العمليات (آخر ${list.length})</h3>
+    <div class="adm-list">${list.map((l) => `<div class="adm-row">
+      <div class="adm-row-main"><b>${PKW.esc(l.action)}</b><small class="muted nw">${new Date(l.at || Date.now()).toLocaleString("ar-EG")}</small></div>
+      <div class="adm-row-sub">${PKW.esc(l.by || "")}${l.target ? " — " + PKW.esc(l.target) : ""}</div></div>`).join("") || '<div class="muted">مفيش عمليات مسجلة</div>'}</div></div>`;
+}
+
+
 const SIZE_PRESETS = ["مقاس واحد","0-3","3-6","6-9","9-12","12-18","1-2","2-3","3-4","4-5","5-6","6-7","7-8","8-9","10-12"];
 function productForm(p) {
   const el = document.getElementById("editor");
@@ -293,8 +582,12 @@ function productForm(p) {
       <div class="field"><label>السعر (ج.م) *</label><input id="p_price" type="number" inputmode="decimal" value="${Number(v.price||0)}"></div>
     </div>
     <div class="row2">
+      <div class="field"><label>سعر التكلفة (اختياري — لحساب الربح)</label><input id="p_cost" type="number" inputmode="decimal" value="${Number(v.cost||0)}"></div>
+      <div class="field"><label>الظهور في المتجر</label><select id="p_hidden"><option value="" ${!v.hidden?"selected":""}>ظاهر</option><option value="1" ${v.hidden?"selected":""}>مخفي</option></select></div>
+    </div>
+    <div class="row2">
       <div class="field"><label>المخزون</label><input id="p_stock" type="number" inputmode="numeric" value="${Number(v.stock||0)}"></div>
-      <div class="field"><label>شارة</label><select id="p_badge">${[["","بدون"],["new","جديد"]].map(([k,l])=>`<option value="${k}" ${v.badge===k?"selected":""}>${l}</option>`).join("")}</select></div>
+      <div class="field"><label>شارة</label><select id="p_badge">${[["","بدون"],["new","جديد"],["best","الأكثر مبيعًا"],["offer","عرض"]].map(([k,l])=>`<option value="${k}" ${v.badge===k?"selected":""}>${l}</option>`).join("")}</select></div>
     </div>
 
     <div class="field"><label>المقاسات</label>
@@ -359,6 +652,8 @@ function productForm(p) {
       badge: document.getElementById("p_badge").value,
       price: Number(document.getElementById("p_price").value||0),
       stock: Number(document.getElementById("p_stock").value||0),
+      cost: Number(document.getElementById("p_cost").value||0),
+      hidden: document.getElementById("p_hidden").value === "1",
       sizes: Array.from(new Set(sizes.concat(free))),
       colors: document.getElementById("p_colors").value.split(",").map((x)=>x.trim()).filter(Boolean).map((x)=>{const parts=x.split(":");return {name_ar:parts[0],hex:(parts[1]||"#111").trim()};}),
       images: imgs,

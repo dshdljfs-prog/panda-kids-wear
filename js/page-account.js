@@ -103,6 +103,7 @@ async function userView() {
         <h3 style="margin-top:0;font-size:16px">${PKW.t("myOrders")} (${orders.length})</h3>
         <div id="orders">${orders.length ? orders.map((o) => orderCard(o)).join("") : `<div class="muted">${PKW.S.lang === "ar" ? "لسه مفيش طلبات" : "No orders yet"}</div>`}</div>
       </div>
+      <div class="panel" style="margin-top:16px" id="notifBox" class="hide"></div>
       <div class="panel" style="margin-top:16px" id="favs">
         <h3 style="margin-top:0;font-size:16px">${PKW.t("favorites")} (${favs.length})</h3>
         ${favs.length ? `<div class="grid" style="grid-template-columns:repeat(3,1fr)">${favs.map(PKW.card).join("")}</div>` : `<div class="muted">${PKW.S.lang === "ar" ? "ضيف منتجات للمفضلة بضغطة القلب" : "Tap the heart on any product"}</div>`}
@@ -141,6 +142,21 @@ async function userView() {
       PKW.toast("اتمسحت البيانات المحفوظة");
     } catch (e) { console.error(e); PKW.toast("حصلت مشكلة، جرب تاني"); }
   };
+  (async () => {
+    try {
+      const [all, mine] = await Promise.all([
+        PKW.db.collection("pkw_notifications").where("to", "==", "all").get(),
+        PKW.db.collection("pkw_notifications").where("to", "==", u.uid).get()
+      ]);
+      const list = all.docs.concat(mine.docs).map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 20);
+      const box = document.getElementById("notifBox");
+      if (!box || !list.length) return;
+      box.innerHTML = `<h3 style="margin-top:0;font-size:15px">إشعارات (${list.length})</h3>` +
+        list.map((n) => `<div class="row-line"><div><b style="font-size:13px">${PKW.esc(n.title || "")}</b><div class="muted" style="font-size:12.5px">${PKW.esc(n.body || "")}</div></div><small class="muted nw">${new Date(n.createdAt || Date.now()).toLocaleDateString("ar-EG")}</small></div>`).join("");
+      box.classList.remove("hide");
+    } catch (e) {}
+  })();
   document.getElementById("out").onclick = () => PKW.signOut();
   document.getElementById("tbtn").onclick = doTrack;
   PKW.bindCards(document);

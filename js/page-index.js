@@ -93,3 +93,19 @@ PKW.boot("index.html");
   const el = document.getElementById("bannerImg");
   if (el && PKW.S.settings && PKW.S.settings.bannerUrl) el.src = PKW.S.settings.bannerUrl;
 })();
+
+/* بانرات المتجر من لوحة التحكم (مرتبة وممكن تتوقف) */
+(async function () {
+  try {
+    const q = await PKW.db.collection("pkw_banners").get();
+    const list = q.docs.map((d) => ({ id: d.id, ...d.data() }))
+      .filter((b) => b.active !== false && b.image)
+      .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+    if (!list.length) return;
+    const strip = document.getElementById("bannerStrip"), row = document.getElementById("promoRow");
+    if (!strip || !row) return;
+    row.innerHTML = list.map((b) => `<a class="promo-banner" href="${PKW.esc(b.link || "shop.html")}" ${b.link && /^https?:/.test(b.link) ? 'target="_blank" rel="noopener"' : ""}>
+      <img src="${PKW.esc(b.image)}" alt="${PKW.esc(b.title || "Panda Kids Wear")}" loading="lazy" decoding="async"></a>`).join("");
+    strip.classList.remove("hide");
+  } catch (e) {}
+})();

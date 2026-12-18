@@ -73,7 +73,9 @@ const PKW = (() => {
     if (cached && !force) {
       try {
         const c = JSON.parse(cached);
-        S.products = c.products || []; S.cats = c.cats || []; S.settings = c.settings || {};
+        S.allProducts = c.products || [];
+        S.products = S.allProducts.filter((x) => !x.hidden);
+        S.cats = c.cats || []; S.settings = c.settings || {};
         S.ready = true; paint();
       } catch (e) {}
     }
@@ -83,8 +85,9 @@ const PKW = (() => {
         db.collection("pkw_categories").get(),
         db.collection("pkw_public").doc("config").get()
       ]);
-      S.products = p.docs.map((d) => ({ id: d.id, ...d.data() }))
+      S.allProducts = p.docs.map((d) => ({ id: d.id, ...d.data() }))
         .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      S.products = S.allProducts.filter((x) => !x.hidden);
       S.cats = c.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order || 0) - (b.order || 0));
       if (s.exists) S.settings = { id: s.id, ...s.data() };
       S.ready = true;
@@ -390,15 +393,32 @@ const PKW = (() => {
     return S;
   }
 
+  async function isStaff() {
+    if (!S.user) return null;
+    if (isAdmin()) return { owner: true, perms: ["*"] };
+    try {
+      const d = await db.collection("pkw_staff").doc(String(S.user.email || "").toLowerCase()).get();
+      if (d.exists && d.data().active !== false) return { owner: false, perms: d.data().perms || [] };
+    } catch (e) {}
+    return null;
+  }
+  function maintenanceGate(page) {
+    if (!page || page === "admin" || page === "maintenance") return;
+    if (!(S.settings && S.settings.maintenance === true)) return;
+    Promise.resolve(isStaff()).then((st) => {
+      if (!st) location.replace("maintenance.html");
+    });
+  }
   async function boot(page) {
     googleRedirectResult();
     loadCart(); loadFavs(); header(page); footer(); paint();
     await loadCatalog();
+    maintenanceGate(page);
     return S;
   }
 
   return { S, t, nm, money, esc, stars, boot, bootShell, loadCatalog, header, footer, paint, setLang, toast,
     productUrl, altText, card, bindCards, product, addToCart, setQty, removeLine, cartLines, cartTotals, cartCount, saveCart,
     favs: () => S.favs, toggleFav, createOrder, trackOrder, myOrders, getCoupon, getReviews, addReview,
-    onAuth, signIn, signUp, signInGoogle, googleRedirectResult, signOut, saveProfile, getProfile, getShip, saveShip, clearShip, isAdmin, waLink, waGeneral, waProduct, waOrder, waNum, govs, catName, db, auth };
+    onAuth, signIn, signUp, signInGoogle, googleRedirectResult, signOut, saveProfile, getProfile, getShip, saveShip, clearShip, isAdmin, waLink, waGeneral, waProduct, waOrder, waNum, isStaff, govs, catName, db, auth };
 })();

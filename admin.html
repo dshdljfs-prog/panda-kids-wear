@@ -14,7 +14,7 @@
 <link rel="manifest" href="site.webmanifest">
 <meta name="theme-color" content="#0b0b0b">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=17">
+<link rel="stylesheet" href="css/style.css?v=19">
 <style>
 .adm{display:grid;grid-template-columns:220px 1fr;gap:20px;align-items:start}
 .adm aside{background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px;position:sticky;top:86px}
@@ -24,6 +24,48 @@
 .tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .tbl-wrap .tbl{min-width:560px}
 @media(max-width:760px){.tbl th,.tbl td{padding:8px 7px;font-size:12px}.tbl-wrap .tbl{min-width:520px}}
+/* لوحة التحكم على الموبايل: كروت مضغوطة، أرقام مش بتتكسر */
+.adm-card{display:grid;grid-template-columns:56px 1fr;gap:10px;padding:12px 0;border-bottom:1px solid var(--line);align-items:start}
+.adm-card>img{width:56px;height:56px;border-radius:10px;object-fit:cover;background:var(--cream2)}
+.adm-avatar{width:44px;height:44px;border-radius:50%;background:var(--cream2);display:grid;place-items:center;font-weight:900;color:var(--gold3);font-size:16px}
+.adm-card-body{min-width:0}
+.adm-card-body b{display:block;font-size:13.5px;line-height:1.5;overflow-wrap:anywhere}
+.adm-card-body small{display:block;font-size:11.5px;margin-top:2px;overflow-wrap:anywhere}
+.adm-nums{display:flex;gap:12px;margin-top:6px;font-weight:800;font-size:13px;flex-wrap:wrap}
+.nw{white-space:nowrap}
+.adm-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.adm-actions .btn{padding:7px 11px;font-size:12px}
+.adm-sel{padding:8px 10px;border-radius:9px;border:1.5px solid var(--line);font-size:12.5px;max-width:100%}
+.adm-row{padding:12px 0;border-bottom:1px solid var(--line)}
+.adm-row-main{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;font-size:13.5px}
+.adm-row-sub{font-size:12px;color:var(--muted);margin-top:4px;overflow-wrap:anywhere}
+.adm-list{display:grid;gap:2px}
+.adm-search{width:100%;padding:12px;border:1.5px solid var(--line);border-radius:11px;font-size:13px;font-family:inherit}
+.adm-detail{background:var(--cream);border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:8px}
+.ph{font-size:16px;margin:0 0 10px}
+.ph-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.kpi .stat{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px}
+.kpi .stat span{font-size:12px;color:var(--muted)}
+.kpi .stat b{display:block;font-size:18px;margin-top:4px}
+.kpi .stat small{font-size:11px;color:var(--muted)}
+.chart{display:flex;align-items:flex-end;gap:6px;height:120px;padding-top:6px}
+.chart .bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:4px}
+.chart .bar i{width:100%;background:linear-gradient(180deg,var(--gold2),var(--gold3));border-radius:6px 6px 2px 2px;display:block}
+.chart .bar span{font-size:9.5px;color:var(--muted)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
+@media(max-width:760px){.two{grid-template-columns:1fr}}
+.row-line{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.row-line:last-child{border:0}
+.gov-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.gov-cell{display:flex;gap:8px;align-items:center;font-size:12.5px;background:var(--cream);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.gov-cell span{flex:1;font-weight:700}
+.gov-cell input{width:74px;padding:7px 8px;border:1.5px solid var(--line);border-radius:8px;font-size:12.5px;text-align:center;white-space:nowrap}
+.perm-grid{display:flex;gap:8px;flex-wrap:wrap}
+.perm{display:flex;gap:6px;align-items:center;font-size:12.5px;background:var(--cream);border:1px solid var(--line);border-radius:999px;padding:7px 12px}
+.maint-bar{background:#fff4e5;border:1px solid #e0b072;border-radius:14px;padding:12px 14px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px;font-size:13px}
+@media(max-width:760px){.adm aside button{padding:9px 12px;font-size:12.5px}.adm-actions .btn{flex:1;justify-content:center}}
+body[data-page="admin"] .wa-fab,body[data-page="admin"] .panda-hello,body[data-page="maintenance"] .wa-fab{display:none!important}
 .gate{max-width:430px;margin:0 auto}
 .gate .panel{padding:26px 22px}
 .lock{width:56px;height:56px;border-radius:50%;background:var(--cream2);display:grid;place-items:center;margin:0 auto 12px;font-size:22px}
@@ -40,7 +82,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="js/core.js?v=15"></script>
-<script src="js/page-admin.js?v=6"></script>
+<script src="js/core.js?v=16"></script>
+<script src="js/page-admin.js?v=7"></script>
 </body>
 </html>
