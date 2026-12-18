@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>qa audit</title>
+<style>body{margin:0;font:11px system-ui;background:#ddd;padding:4px;display:flex;flex-wrap:wrap;gap:4px}iframe{border:1px solid #999;background:#fff}</style></head>
+<body>
+<script>
+const pages = ["index.html","shop.html","product.html?id=pk-sh-01","cart.html","checkout.html","style.html"];
+const widths = [320,360,390,430];
+const r = Date.now();
+pages.forEach(function(p,i){
+  widths.forEach(function(w,j){
+    const f = document.createElement("iframe");
+    f.width = w; f.height = 500; f.dataset.p = p; f.dataset.w = w;
+    f.src = p + (p.indexOf("?")>=0 ? "&" : "?") + "cb=" + (r+i*10+j);
+    document.body.appendChild(f);
+  });
+});
+</script>
+</body></html>
