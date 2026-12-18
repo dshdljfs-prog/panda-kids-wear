@@ -226,6 +226,41 @@ window.WheelAdmin = (function () {
     }).join("");
   }
 
+  function pad2(n) { return (n < 10 ? "0" : "") + n; }
+  function dtLocal(ms) {
+    if (!ms) return "";
+    var d = new Date(Number(ms));
+    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + "T" + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+  }
+  function hm(min) {
+    min = Math.max(0, Math.min(1440, Number(min) || 0));
+    return pad2(Math.floor(min / 60) % 24) + ":" + pad2(min % 60);
+  }
+  function toMin(v) {
+    var m = /^(\d{1,2}):(\d{2})$/.exec(String(v || ""));
+    return m ? Math.min(1440, Number(m[1]) * 60 + Number(m[2])) : 0;
+  }
+  function windowWords(w) {
+    w = w || {};
+    if (w.on !== true) return "مفتوحة دايمًا";
+    var bits = [];
+    if (w.fromAt) bits.push("من " + new Date(Number(w.fromAt)).toLocaleString("ar-EG", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }));
+    if (w.toAt) bits.push("لحد " + new Date(Number(w.toAt)).toLocaleString("ar-EG", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }));
+    if (w.daily === true) bits.push("كل يوم من " + hm(w.dailyFrom) + " لـ " + hm(w.dailyTo));
+    return bits.length ? bits.join(" · ") : "محددة من غير تواريخ — راجع الحقول";
+  }
+  function windowHtml() {
+    var w = get("window", {}) || {};
+    return '<div class="wc-grid2">' +
+      field("من تاريخ ووقت", '<input type="datetime-local" id="wc_win_from" value="' + dtLocal(w.fromAt) + '">') +
+      field("لحد تاريخ ووقت", '<input type="datetime-local" id="wc_win_to" value="' + dtLocal(w.toAt) + '">') +
+      field("كل يوم من", '<input type="time" id="wc_win_dfrom" value="' + hm(w.dailyFrom || 1080) + '">') +
+      field("كل يوم لحد", '<input type="time" id="wc_win_dto" value="' + hm(w.dailyTo || 1380) + '">') + "</div>" +
+      sw("تحديد وقت للعجلة", "wc_win_on", w.on === true, "لو مقفولة: العجلة شغالة على طول") +
+      sw("نافذة يومية متكررة", "wc_win_daily", w.daily === true, "مثال: من 6 مساءً لـ 11 مساءً كل يوم") +
+      '<p class="wc-mute">' + esc(windowWords(w)) + "</p>" +
+      '<p class="wc-mute">السيرفر هو اللي بيرفض السحب بره الوقت ده، مش الصفحة بس.</p>';
+  }
   function html(range) {
     var on = get("enabled", false), hidden = get("hidden", true);
     var ring = (get("colors", {}) || {}).ring || ["#c9a227", "#0b0b0b"];
@@ -277,7 +312,9 @@ window.WheelAdmin = (function () {
         field("لون النص", '<input type="color" id="wc_ctext" value="' + esc(colors.text || "#ffffff") + '">') +
         field("لون القلب", '<input type="color" id="wc_chub" value="' + esc(colors.hub || "#0b0b0b") + '">') + "</div>") +
 
-      section("7) سجل التغييرات", '<div class="wc-list">' + logsHtml() + "</div>") +
+      section("7) وقت العجلة", windowHtml()) +
+
+      section("8) سجل التغييرات", '<div class="wc-list">' + logsHtml() + "</div>") +
 
       '<div class="wc-save"><button class="wc-btn gold" id="wcSave">حفظ الإعدادات</button><span id="wcMsg"></span></div>' +
       '<p class="wc-mute" style="margin-top:10px">العجلة على: <a href="wheel.html" target="_blank" rel="noopener">wheel.html</a> · السحب بيتحدد على السيرفر</p>';
@@ -298,6 +335,15 @@ window.WheelAdmin = (function () {
       },
       coupon: { expiryDays: Number($("wc_exp").value || 14), minOrder: Number($("wc_min").value || 0), singleUse: $("wc_single").checked },
       colors: { ring: ring.length ? ring : ["#c9a227", "#0b0b0b"], text: $("wc_ctext").value, hub: $("wc_chub").value, pointer: "#c9a227", bg: "#faf7f1" },
+      window: {
+        on: $("wc_win_on").checked,
+        fromAt: $("wc_win_from").value ? Date.parse($("wc_win_from").value) : 0,
+        toAt: $("wc_win_to").value ? Date.parse($("wc_win_to").value) : 0,
+        daily: $("wc_win_daily").checked,
+        dailyFrom: toMin($("wc_win_dfrom").value),
+        dailyTo: toMin($("wc_win_dto").value),
+        tzOffsetMinutes: 120,
+      },
       updatedAt: Date.now(), updatedBy: me,
     };
   }
