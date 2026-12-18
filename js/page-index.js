@@ -61,6 +61,8 @@ PKW.boot("index.html");
   }
   paintText();
   setTimeout(function () { el.classList.remove("hide"); paintText(); }, 900);
+  setTimeout(function () { el.classList.add("hide"); }, 12000);
+  window.addEventListener("scroll", function () { if (window.scrollY > 220) el.classList.add("hide"); }, { passive: true });
   var pd = document.getElementById("phPanda");
   if (pd) pd.onclick = play;
   if (btn) btn.onclick = play;
