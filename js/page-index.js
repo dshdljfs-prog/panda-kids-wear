@@ -21,8 +21,9 @@ const CAT_ICON = {"boys": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"cur
 const L = (k) => (PKW.S.lang === "ar" ? AR : EN)[k] || k;
 window.pagePaint = function () {
  const S = PKW.S;
- if (!S.products.length) return;
- document.getElementById("stProducts").textContent = S.products.length + "+";
+ // الصفحة بترسم حتى لو الكتالوج فاضي: الأقسام بتفضل ظاهرة، والمنتجات بتوري حالة فاضية
+ const EMPTY_GRID = `<div class="panel muted" style="grid-column:1/-1;text-align:center;padding:26px">${PKW.S.lang === "ar" ? "المنتجات بتتحدث دلوقتي — ارجع لنا قريب." : "Products are being updated — check back soon."}</div>`;
+ document.getElementById("stProducts").textContent = (S.products.length || 0) + "+";
  const covers = (S.settings && S.settings.catCovers) || {};
  const coverFor = (cid) => {
   const catDoc = S.cats.find((x) => x.id === cid) || {};
@@ -41,7 +42,11 @@ window.pagePaint = function () {
     : `<span class="cat-ico">${CAT_ICON[c.id] || ""}</span>`;
   return `<a class="cat ${src ? "has-photo" : ""}" href="cat-${c.id}.html">${photo}<span class="cat-txt"><b>${PKW.esc(PKW.nm(c, "name"))}</b><span>${n} ${L("catProducts")}</span></span></a>`;
  }).join("");
- const grid = (el, list) => { document.getElementById(el).innerHTML = list.slice(0, 4).map(PKW.card).join(""); };
+ const grid = (el, list) => {
+  const node = document.getElementById(el);
+  if (!node) return;
+  node.innerHTML = list.length ? list.slice(0, 4).map(PKW.card).join("") : EMPTY_GRID;
+ };
  grid("newGrid", S.products.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
  grid("bestGrid", S.products.filter((p) => p.badge === "best").concat(S.products).slice(0, 4));
  PKW.bindCards(document);
