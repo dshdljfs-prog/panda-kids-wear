@@ -276,7 +276,27 @@ const PKW = (() => {
   }
 
   /* ---------- auth ---------- */
-  function onAuth(cb) { auth.onAuthStateChanged((u) => { S.user = u; loadFavs(); paint(); cb && cb(u); }); }
+  function providerOf(u) {
+    const list = (u && u.providerData) || [];
+    for (const p of list) { if (/google/i.test((p && p.providerId) || "")) return "google"; }
+    return "password";
+  }
+  /* صف المستخدم بيتكتب لحظة التسجيل نفسه، عشان إشعار «حساب جديد» يوصل في وقته.
+     لو الصف موجود ما بنلمسوش (بنسجّل الـprovider بس لو ناقص). */
+  async function ensureUserRow(u) {
+    if (!u || !u.uid) return;
+    try {
+      const ref = db.collection("pkw_users").doc(u.uid);
+      const snap = await ref.get();
+      const prov = providerOf(u);
+      if (snap.exists) {
+        if (!(snap.data() || {}).provider) await ref.set({ provider: prov }, { merge: true });
+        return;
+      }
+      await ref.set({ name: u.displayName || "", phone: "", provider: prov, createdAt: Date.now() }, { merge: true });
+    } catch (e) { try { console.warn("[panda-users]", e && (e.code || e.name)); } catch (x) {} }
+  }
+  function onAuth(cb) { auth.onAuthStateChanged((u) => { S.user = u; ensureUserRow(u); loadFavs(); paint(); cb && cb(u); }); }
   const signIn = (email, pass) => auth.signInWithEmailAndPassword(email, pass);
   const signUp = (email, pass) => auth.createUserWithEmailAndPassword(email, pass);
   const signInGoogle = async () => {

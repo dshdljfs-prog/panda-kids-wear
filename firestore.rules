@@ -171,7 +171,9 @@ service cloud.firestore {
  allow write: if signedIn() && request.auth.uid == uid
  && (!('name' in request.resource.data) || request.resource.data.name == null || isStr(request.resource.data.name, 0, 60))
  && (!('phone' in request.resource.data) || request.resource.data.phone == null || isStr(request.resource.data.phone, 0, 20))
- && (!('fav' in request.resource.data) || request.resource.data.fav == null || (request.resource.data.fav is list && request.resource.data.fav.size() <= 100));
+ && (!('fav' in request.resource.data) || request.resource.data.fav == null || (request.resource.data.fav is list && request.resource.data.fav.size() <= 100))
+ && (!('provider' in request.resource.data) || request.resource.data.provider in ['google', 'password'])
+ && (!('createdAt' in request.resource.data) || request.resource.data.createdAt is number);
  allow update: if can('customers')
  && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['adminNote', 'blocked']);
  allow delete: if isAdmin();
