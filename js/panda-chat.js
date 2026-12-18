@@ -24,6 +24,14 @@
     }));
   }
 
+  function clean(t) {
+    return String(t || "")
+      .replace(/<[^>]*>/g, " ")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/[*_`#]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
   function el(tag, cls, html) {
     const n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -81,7 +89,7 @@
         think.remove();
         if (data && data.reply) {
           const n = bubble("bot", "");
-          await typeOut(n, data.reply);
+          await typeOut(n, clean(data.reply));
           history.push({ role: "assistant", text: data.reply });
         } else {
           const n = bubble("bot", "");
