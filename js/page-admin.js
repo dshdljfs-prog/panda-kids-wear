@@ -280,6 +280,102 @@ function orderCard(o, withActions) {
   </div>`;
 }
 
+
+/* ---------- مسح الكل: نسخة احتياطية → تأكيد كتابي → حذف دفعي → استرجاع ---------- */
+function backupPayload() {
+  return {
+    kind: "pkw-products-backup", at: new Date().toISOString(), by: ME.email,
+    count: PKW.S.allProducts.length,
+    products: PKW.S.allProducts, cats: PKW.S.cats,
+  };
+}
+function downloadJSON(obj, name) {
+  const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+function wireDangerZone(pane, list) {
+  const exp = document.getElementById("bkExport");
+  const inp = document.getElementById("bkConfirm");
+  const del = document.getElementById("bkDelete");
+  const prog = document.getElementById("bkProgress");
+  const state = document.getElementById("bkState");
+  const restore = document.getElementById("bkRestore");
+  const rs = document.getElementById("rsState");
+  if (!exp) return;
+
+  exp.onclick = () => {
+    const payload = backupPayload();
+    downloadJSON(payload, "pkw-products-backup-" + new Date().toISOString().slice(0, 10) + ".json");
+    state.textContent = "تم تنزيل نسخة فيها " + payload.count + " منتج (" + new Date().toLocaleTimeString("ar-EG") + ")";
+    state.style.color = "#1c7a4a";
+  };
+
+  inp.oninput = () => { del.disabled = inp.value.trim() !== String(list.length); };
+
+  del.onclick = async () => {
+    if (inp.value.trim() !== String(list.length)) return;
+    del.disabled = true;
+    const total = list.length;
+    prog.textContent = "جاري نسخ المنتجات لسلة المحذوفات…";
+    try {
+      // 1) نسخة في قاعدة البيانات (استرجاع)
+      for (let i = 0; i < list.length; i += 300) {
+        const b = DB.batch();
+        list.slice(i, i + 300).forEach((p) => b.set(DB.collection("pkw_products_trash").doc(p.id), { ...p, deletedAt: Date.now(), deletedBy: ME.email }));
+        await b.commit();
+      }
+      // 2) الحذف الفعلي على دفعات
+      let done = 0;
+      for (let i = 0; i < list.length; i += 300) {
+        const b = DB.batch();
+        list.slice(i, i + 300).forEach((p) => b.delete(DB.collection("pkw_products").doc(p.id)));
+        await b.commit();
+        done += Math.min(300, list.length - i);
+        prog.textContent = "اتمسح " + done + " من " + total + "…";
+      }
+      await log("مسح كل المنتجات", total + " منتج");
+      prog.textContent = "تم مسح " + total + " منتج. الاسترجاع متاح من الزرار اللي تحت.";
+      rs.textContent = "متاح استرجاع " + total + " منتج";
+      await PKW.loadCatalog(true);
+      shell();
+    } catch (e) {
+      prog.textContent = "وقفنا: " + (e.message || e) + " — أي منتجات اتمسحت متاحة للاسترجاع.";
+      rs.textContent = "متاح استرجاع اللي اتمسح";
+    }
+  };
+
+  restore.onclick = async () => {
+    restore.disabled = true;
+    rs.textContent = "جاري الاسترجاع…";
+    try {
+      const q = await DB.collection("pkw_products_trash").get();
+      if (q.empty) { rs.textContent = "مفيش منتجات في سلة المحذوفات"; restore.disabled = false; return; }
+      let n = 0;
+      for (let i = 0; i < q.docs.length; i += 300) {
+        const b = DB.batch();
+        q.docs.slice(i, i + 300).forEach((d) => {
+          const data = d.data();
+          delete data.deletedAt; delete data.deletedBy;
+          b.set(DB.collection("pkw_products").doc(d.id), data);
+          b.delete(d.ref);
+        });
+        await b.commit();
+        n += Math.min(300, q.docs.length - i);
+      }
+      await log("استرجاع منتجات محذوفة", n + " منتج");
+      rs.textContent = "تم استرجاع " + n + " منتج";
+      await PKW.loadCatalog(true);
+      shell();
+    } catch (e) {
+      rs.textContent = "تعذر الاسترجاع: " + (e.message || e);
+      restore.disabled = false;
+    }
+  };
+}
+
 function productsPane(pane) {
   const list = PKW.S.allProducts;
   pane.innerHTML = `<div class="panel">
@@ -296,8 +392,31 @@ function productsPane(pane) {
           <button class="btn btn-ghost btn-sm" data-del="${PKW.esc(p.id)}" style="color:#b03a2e">حذف</button>
         </div>
       </div></div>`).join("") || '<div class="muted">مفيش منتجات</div>'}</div>
-  </div><div id="editor" style="margin-top:16px"></div>`;
+  </div>
+  <div class="panel danger-zone" style="margin-top:16px;border-color:#e6c9c4;background:#fdf7f6">
+    <h3 class="ph" style="margin-top:0;color:#8f2f22">مسح كل المنتجات</h3>
+    <p class="muted" style="font-size:12.5px;margin-top:0">هيحذف <b>${list.length}</b> منتج من كتالوج المتجر. الطلبات القديمة مش بتتأثر: كل طلب محتفظ باسم وسعر كل قطعة وقت الشراء.</p>
+    <div class="danger-steps">
+      <div class="danger-step"><b>1. خد نسخة احتياطية الأول</b>
+        <button class="btn btn-line btn-sm" id="bkExport">تنزيل نسخة JSON من كل المنتجات</button>
+        <span class="muted" style="font-size:12px" id="bkState">مفيش نسخة متاخدة في الجلسة دي</span>
+      </div>
+      <div class="danger-step"><b>2. اكتب عدد المنتجات (${list.length}) للتأكيد</b>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <input id="bkConfirm" inputmode="numeric" placeholder="${list.length}" style="max-width:120px;padding:10px;border:1.5px solid var(--line);border-radius:10px;font-family:inherit">
+          <button class="btn btn-gold btn-sm" id="bkDelete" disabled style="background:#8f2f22;color:#fff">امسح كل المنتجات</button>
+        </div>
+        <div id="bkProgress" class="muted" style="font-size:12px"></div>
+      </div>
+      <div class="danger-step"><b>3. استرجاع</b>
+        <button class="btn btn-line btn-sm" id="bkRestore">استرجاع آخر منتجات اتمسحت</button>
+        <span class="muted" style="font-size:12px" id="rsState"></span>
+      </div>
+    </div>
+  </div>
+  <div id="editor" style="margin-top:16px"></div>`;
   document.getElementById("newp").onclick = () => productForm(null);
+  wireDangerZone(pane, list);
   pane.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => productForm(PKW.S.allProducts.find((x) => x.id === b.dataset.edit)));
   pane.querySelectorAll("[data-hide]").forEach((b) => b.onclick = async () => {
     const p = PKW.S.allProducts.find((x) => x.id === b.dataset.hide);
