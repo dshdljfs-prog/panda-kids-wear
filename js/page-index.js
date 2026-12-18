@@ -104,11 +104,6 @@ PKW.boot("index.html");
   window.__pkwWelcome = { play: play, hide: function () { el.classList.add("hide"); } };
 })();
 
-(function () {
-  const el = document.getElementById("bannerImg");
-  if (el && PKW.S.settings && PKW.S.settings.bannerUrl) el.src = PKW.S.settings.bannerUrl;
-})();
-
 /* بانرات المتجر من لوحة التحكم (مرتبة وممكن تتوقف) */
 (async function () {
   try {
