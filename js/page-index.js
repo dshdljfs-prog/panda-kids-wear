@@ -75,7 +75,7 @@ PKW.boot("index.html");
     try {
       if (!audio) {
         audio = new Audio("assets/audio/welcome-" + (isAr() ? "ar" : "en") + ".mp3");
-        audio.preload = "auto";
+        audio.preload = "none";
       }
       audio.currentTime = 0;
       var pr = audio.play();
@@ -83,7 +83,7 @@ PKW.boot("index.html");
     } catch (e) {}
   }
   paintText();
-  setTimeout(function () { el.classList.remove("hide"); paintText(); try { play(); } catch (e) {} }, 900);
+  setTimeout(function () { el.classList.remove("hide"); paintText(); }, 900); // الصوت مابيتحملش غير لما الزائر يدوس
   setTimeout(function () { el.classList.add("hide"); }, 12000);
   window.addEventListener("scroll", function () { if (window.scrollY > 220) el.classList.add("hide"); }, { passive: true });
   var pd = document.getElementById("phPanda");
