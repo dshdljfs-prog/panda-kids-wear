@@ -581,3 +581,10 @@ body[data-page="contact"] .wa-fab{display:none}
   .hero-line{font-size:clamp(18px,4.6vw,22px)}
   .hero-art .hero-photo{object-position:50% 38%}
 }
+
+/* الفوتر على الموبايل: العلامة والدفع مايتكسروش */
+@media(max-width:430px){
+  .f-brand .brand span,.foot .brand span{white-space:nowrap}
+  .pay-badges{display:flex;flex-wrap:wrap;gap:6px}
+  .pay-badges span{white-space:nowrap;font-size:11px;padding:5px 8px}
+}
