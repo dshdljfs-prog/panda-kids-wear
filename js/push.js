@@ -3,7 +3,7 @@
    payload shape land in CFG.keyUrl below, and sw.js already reads both common shapes. */
 (function () {
   const CFG = {
-    keyUrl: "",              // e.g. https://<worker>/v1/push/key  - set once the sender confirms it
+    keyUrl: "https://panda-admin-bot.bod01276461885.workers.dev/push/key",
     keyFields: ["publicKey", "key", "vapidPublicKey"],
     collection: "pkw_push_subs",
     swPath: "sw.js",
