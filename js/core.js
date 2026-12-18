@@ -396,7 +396,7 @@ const PKW = (() => {
         <a href="account.html">${t("myAccount")}</a></nav>
       <form class="hd-search" id="hdSearch" role="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="hdQ" type="search" placeholder="${t("search")}" aria-label="${t("search")}" autocomplete="off"></form>
       <div class="hd-actions">
-        <button class="lang-toggle" id="langBtn">${S.lang === "ar" ? "EN" : "ع"}</button>
+        <button class="lang-toggle" id="langBtn" aria-label="${S.lang === "ar" ? "English" : "العربية"}">${S.lang === "ar" ? "EN" : "AR"}</button>
         <a class="icon-btn" href="shop.html" aria-label="${t("search")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></a>
         <a class="icon-btn" href="account.html#favs" aria-label="${t("favorites")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20s-7-4.4-7-9.3A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 7 3.7C19 15.6 12 20 12 20z"/></svg><span class="badge hide" id="favBadge"></span></a>
         <a class="icon-btn" href="cart.html" aria-label="${t("cart")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 7h12l-1.2 12H7.2z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg><span class="badge hide" id="cartBadge">0</span></a>
