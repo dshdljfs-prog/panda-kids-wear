@@ -415,7 +415,7 @@ const PKW = (() => {
 
   function header(active) {
     const el = document.getElementById("app-header"); if (!el) return;
-    const items = [["index.html", t("home")], ["shop.html", t("shop")], ["shop.html#cats", t("cats")], ["about.html", t("about")], ["contact.html", t("contact")]];
+    const items = [["index.html", t("home")], ["shop.html", t("shop")], ["wardrobe.html", S.lang === "ar" ? "دولاب باندا الذكي" : "Smart Wardrobe"], ["shop.html#cats", t("cats")], ["about.html", t("about")], ["contact.html", t("contact")]];
     el.innerHTML = `
     ${announceBar()}
     <header class="site"><div class="wrap hd">
