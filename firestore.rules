@@ -75,6 +75,13 @@ service cloud.firestore {
     }
 
 
+
+    // ---------- ready-made outfits (public read, admin write) ----------
+    match /pkw_outfits/{id} {
+      allow read: if true;
+      allow write: if can('settings');
+    }
+
     // ---------- outfit builder events (write-only from the client, admin reads) ----------
     match /pkw_outfit_events/{id} {
       allow read: if can('settings') || can('dashboard');

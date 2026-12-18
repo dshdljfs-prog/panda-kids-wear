@@ -327,7 +327,7 @@ const PKW = (() => {
       const link = String(l || "").trim();
       return /^https?:\/\//i.test(link) || /^[a-z0-9-]+\.html/i.test(link) ? link : "";
     };
-    const single = items.length === 1; // خبر واحد مبيتكررش — بيتعرض ثابت في نص الشريط
+    const single = false; // حتى لو خبر واحد، بيتكرر بفاصل ويبقى متحرك
     const piece = (n) => {
       const link = safeLink(n.link);
       const txt = esc(String(n.text || "").trim());
@@ -341,9 +341,9 @@ const PKW = (() => {
     const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     setTimeout(() => startTicker(), 0);
     const badge = `<span class="ann-badge" aria-hidden="true"><i></i><b>${S.lang === "ar" ? "أخبار" : "NEWS"}</b></span>`;
-    return `<div class="announce ticker${reduced || single ? " still" : ""}" role="region" aria-label="${S.lang === "ar" ? "أخبار المتجر" : "Store news"}">`
+    return `<div class="announce ticker${reduced ? " still" : ""}" role="region" aria-label="${S.lang === "ar" ? "أخبار المتجر" : "Store news"}">`
       + badge
-      + `<div class="ann-viewport"><div class="ann-move">${half}${(reduced || single) ? "" : half}</div></div></div>`;
+      + `<div class="ann-viewport"><div class="ann-move">${half}${reduced ? "" : half}</div></div></div>`;
   }
 
   /* شريط أخبار متحرك: بيتحرك من اليمين للشمال بسرعة مقروءة، بيقف على اللمس، ويثبت لو الحركة متوقفة */
