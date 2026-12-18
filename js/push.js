@@ -21,7 +21,8 @@
     denied: L("الإشعارات مقفولة من إعدادات المتصفح. افتحها من إعدادات الموقع عندك وبعدين ارجع هنا.", "Notifications are blocked in your browser settings. Allow them for this site, then come back."),
     needLogin: L("سجّل دخول الأول عشان نربط الإشعارات بحسابك.", "Sign in first so we can tie notifications to your account."),
     failed: L("مش قادرين نفعّل الإشعارات دلوقتي. جرب تاني بعد شوية.", "We could not turn notifications on right now. Please try again."),
-    offNow: L("الإشعارات اتقفلت.", "Notifications are off.")
+    offNow: L("الإشعارات اتقفلت.", "Notifications are off."),
+    iosHome: L("على الآيفون الإشعارات بتشتغل بعد ما تضيف المتجر للشاشة الرئيسية: من سفاري اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية»، وبعدها افتحه من الأيقونة وفعّل الإشعارات من هنا.", "On iPhone, notifications need the store added to your Home Screen: in Safari tap Share, then Add to Home Screen, open it from the icon and turn notifications on here.")
   };
 
   function step(name, fn) {
@@ -153,6 +154,13 @@
     if (!CFG.keyUrl) return;                       // not wired to the sender yet: show nothing, never a dead button
     if (!PKW.S.user) {
       box.innerHTML = '<p class="muted" style="font-size:12.5px;margin:0;line-height:1.8">' + T.needLogin + "</p>";
+      return;
+    }
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent || "");
+    const standalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+    if (isIOS && !standalone) {
+      box.innerHTML = '<h4 style="margin:0 0 6px;font-size:14px">' + T.title + "</h4>" +
+        '<p class="muted" style="font-size:12.5px;margin:0;line-height:1.9">' + T.iosHome + "</p>";
       return;
     }
     if (Notification.permission === "denied") {
