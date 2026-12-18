@@ -5,20 +5,8 @@
 <div class="f"><b>320</b><iframe id="f320" width="320" height="560"></iframe></div>
 <div class="f"><b>360</b><iframe id="f360" width="360" height="560"></iframe></div>
 <script>
-window.addEventListener("load", () => {
-  const r = Date.now();
-  document.getElementById("f320").src = "index.html?cb=" + r;
-  document.getElementById("f360").src = "index.html?cb=" + r;
-  setTimeout(() => {
-    ["f320","f360"].forEach((id) => {
-      const w = document.getElementById(id).contentWindow;
-      if (!w.PKW) return;
-      w.PKW.S.settings.announce = "خصم 10% على أول طلب — الشحن بيتأكد معاك قبل التسليم وكل حاجة بتوصل لباب البيت في القاهرة والجيزة";
-      w.PKW.S.settings.announceOn = true;
-      w.PKW.S.settings.announceLink = "shop.html";
-      w.PKW.header("index.html");
-    });
-  }, 2600);
-});
+const r = Date.now();
+document.getElementById("f320").src = "index.html?cb=" + r;
+document.getElementById("f360").src = "index.html?cb=" + (r + 1);
 </script>
 </body></html>
