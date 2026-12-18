@@ -143,7 +143,7 @@ PKW.boot("index.html");
         var label = (c.type === "percent" ? c.value + "% خصم" : "خصم " + PKW.money(c.value));
         var min = c.minOrder ? " · أقل قيمة " + PKW.money(c.minOrder) : "";
         var t = d > 0 ? d + " يوم و " + h + " ساعة" : h > 0 ? h + " ساعة و " + m + " دقيقة" : m + " دقيقة";
-        return '<div class="offer-card"><b>' + PKW.esc(label) + '</b><span class="offer-code">' + PKW.esc(c.id) + '</span>' +
+        return '<div class="offer-card"><b>' + PKW.esc(label) + '</b><span class="offer-code">الكود بيوصلك من العجلة</span>' +
           '<span class="muted" style="font-size:12px">' + PKW.esc(min.replace(/^ · /, "")) + '</span>' +
           '<span class="offer-timer">ينتهي بعد ' + t + '</span></div>';
       }).join("");

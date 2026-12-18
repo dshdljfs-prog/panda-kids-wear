@@ -188,11 +188,25 @@ const PKW = (() => {
   }
   async function createOrder(data) {
     const code = orderCode();
+    // شكل السطور مقفول: 20 سطر كتير على متجر صغير، وكل حقل بطول محدود
+    const items = (data.items || []).slice(0, 20).map((i) => ({
+      id: String(i.id || "").slice(0, 40),
+      name: String(i.name || "").slice(0, 120),
+      size: String(i.size || "").slice(0, 30),
+      color: String(i.color || "").slice(0, 40),
+      qty: Math.max(1, Math.min(50, Math.round(Number(i.qty) || 1))),
+      price: Math.max(0, Number(i.price) || 0)
+    }));
     const doc = {
       code, userId: S.user ? S.user.uid : null, customer: {
-        name: data.name, phone: data.phone, address: data.address, gov: data.gov, notes: data.notes || ""
+        name: String(data.name || "").slice(0, 60),
+        phone: String(data.phone || "").slice(0, 20),
+        address: String(data.address || "").slice(0, 300),
+        gov: String(data.gov || "").slice(0, 40),
+        notes: String(data.notes || "").slice(0, 300)
       },
-      items: data.items, subtotal: data.subtotal, shipping: data.shipping, discount: data.discount,
+      items: items, itemIds: items.map((i) => i.id),
+      subtotal: data.subtotal, shipping: data.shipping, discount: data.discount,
       total: data.total, coupon: data.coupon || "", payment: data.payment || "cod",
       status: "new", createdAt: Date.now(), lang: S.lang
     };
@@ -241,8 +255,10 @@ const PKW = (() => {
     } catch (e) { return []; }
   }
   async function addReview(pid, name, rating, text) {
+    // التقييمات للحسابات بس (القواعد بتشترط تسجيل الدخول) — الزائر بيتقاله يسجل الأول
+    if (!S.user) { const e = new Error("signin"); e.needSignIn = true; throw e; }
     // مراجعة واحدة لكل منتج لكل زائر: نفس الـid بيتمنع بيه التكرار في القواعد
-    const who = (S.user && S.user.uid) ? S.user.uid.slice(0, 12) : (visitorId());
+    const who = S.user.uid.slice(0, 12);
     const docId = String(pid).slice(0, 40).replace(/[^A-Za-z0-9_-]/g, "") + "_" + who.replace(/[^A-Za-z0-9_-]/g, "");
     const key = "pkw_rv_" + docId;
     const last = Number(localStorage.getItem(key) || 0);
@@ -262,7 +278,7 @@ const PKW = (() => {
       rating: Math.max(1, Math.min(5, Number(rating) || 5)),
       text: String(text).slice(0, 800),
       createdAt: Date.now(),
-      uid: (S.user && S.user.uid) || null,
+      uid: S.user.uid,
       verified: verified,
     };
     if (orderId) doc.orderId = orderId;

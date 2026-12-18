@@ -2,10 +2,19 @@
    الحماية الحقيقية في قواعد Firestore: المالك (allowlist) أو موظف مسجّل في pkw_staff بصلاحيات محددة. */
 const DB = PKW.db;
 const ALL = ["dashboard", "products", "orders", "customers", "coupons", "banners", "settings", "staff", "logs"];
-const BUILD = "2026-12-18 14:03";
+const BUILD = "2026-12-19 02:00";
 let tab = ((location.hash || "").slice(1)) || sessionStorage.getItem("pkw_tab") || "dashboard";
 let unlocked = false;
 let ME = { owner: false, staff: false, perms: [], email: "" };
+// أسعار التكلفة بقت في pkw_costs (مش على المنتج) عشان هامش الربح مايبقاش مقروء للعامة
+let COSTS = {};
+async function loadCosts() {
+  try {
+    const q = await DB.collection("pkw_costs").get();
+    COSTS = {};
+    q.docs.forEach((d) => { COSTS[d.id] = Number((d.data() || {}).cost || 0); });
+  } catch (e) { COSTS = {}; }
+}
 
 const root = () => document.getElementById("root");
 async function sha(t) {
@@ -26,7 +35,7 @@ function gateView(msg) {
     <div class="field"><input id="p" type="password" placeholder="كلمة السر" autocomplete="current-password"></div>
     <button class="btn btn-dark" id="go" style="width:100%">دخول</button>
     <div id="err" class="muted" style="font-size:12.5px;margin-top:10px;text-align:center">${PKW.esc(msg || "")}</div>
-    <div class="build-mark" style="text-align:center;margin-top:12px">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v36</span></div>
+    <div class="build-mark" style="text-align:center;margin-top:12px">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v37</span></div>
   </div></div>`;
   document.getElementById("g").onclick = () => {
     document.getElementById("err").textContent = "جاري فتح تسجيل الدخول…";
@@ -102,7 +111,7 @@ async function route() {
 }
 
 /* ---------- الهيكل ---------- */
-const TABS = [["dashboard", "الرئيسية", "grid"], ["products", "المنتجات", "tag"], ["orders", "الطلبات", "box"], ["reports", "التقارير", "chart"], ["customers", "العملاء", "user"],
+const TABS = [["dashboard", "الرئيسية", "grid"], ["products", "المنتجات", "tag"], ["orders", "الطلبات", "box"], ["reports", "التقارير", "chart"], ["customers", "العملاء", "user"], ["reviews", "التقييمات", "star"],
   ["wheel", "عجلة الحظ", "tag"], ["coupons", "الخصومات", "percent"], ["banners", "البانرات", "image"], ["settings", "إعدادات المتجر", "cog"], ["staff", "الفريق", "shield"], ["logs", "سجل العمليات", "list"], ["wardrobe", "دولاب باندا الذكي", "tag"]];
 
 function setTab(next) {
@@ -143,7 +152,7 @@ function shell() {
       <button id="out" style="color:#b03a2e">تسجيل الخروج</button></aside>
     <div id="pane"><div class="panel">جاري تحميل بيانات المتجر…</div></div>
   </div>
-  <div class="build-mark">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v36</span></div>`;
+  <div class="build-mark">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v37</span></div>`;
   document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { setTab(b.dataset.tab); });
   document.getElementById("out").onclick = () => { sessionStorage.removeItem("pkw_panel"); PKW.signOut(); };
   const rp = document.getElementById("reopen");
@@ -193,11 +202,13 @@ const waCustomer = (o) => {
 async function paintPane() {
   const pane = document.getElementById("pane");
   if (!pane) return;
+  if (can("products")) await loadCosts();
   if (tab === "dashboard") return dashPane(pane);
   if (tab === "products") return productsPane(pane);
   if (tab === "orders") return ordersPane(pane);
   if (tab === "reports") return reportsPane(pane);
   if (tab === "customers") return customersPane(pane);
+  if (tab === "reviews") return reviewsPane(pane);
   if (tab === "coupons") return couponsPane(pane);
   if (tab === "wheel") return window.WheelAdmin.render(pane);
   if (tab === "banners") return bannersPane(pane);
@@ -235,8 +246,8 @@ async function dashPane(pane) {
   // الربح: بيحتاج سعر التكلفة لكل منتج؛ منعرضهوش لو مش متسجل
   let profit = 0, haveCost = false;
   ok.forEach((o) => (o.items || []).forEach((i) => {
-    const p = PKW.S.allProducts.find((x) => x.id === i.id);
-    if (p && Number(p.cost) > 0) { haveCost = true; profit += (Number(i.price || 0) - Number(p.cost)) * Number(i.qty || 0); }
+    const c = Number(COSTS[i.id] || 0);
+    if (c > 0) { haveCost = true; profit += (Number(i.price || 0) - c) * Number(i.qty || 0); }
   }));
   const lowStock = PKW.S.allProducts.filter((p) => Number(p.stock) > 0 && Number(p.stock) <= 5);
   const outStock = PKW.S.allProducts.filter((p) => Number(p.stock) === 0);
@@ -295,6 +306,8 @@ async function dashPane(pane) {
 
 function priceProblems(o) {
   const out = [];
+  // أي خصم على الطلب بيتعلّم «محتاج مراجعة» لحد ما يبقى فيه كاتب طلبات على السيرفر
+  if (Number(o.discount || 0) > 0) out.push({ review: true, name: "الطلب فيه خصم — راجعه قبل التنفيذ", sent: Number(o.discount) });
   (o.items || []).forEach((i) => {
     const p = PKW.S.allProducts.find((x) => x.id === i.id);
     const sent = Number(i.price);
@@ -321,7 +334,7 @@ function orderCard(o, withActions) {
     <div class="adm-row-sub">الشحن: ${o.shipping == null ? "يتحدد عند التأكيد" : PKW.money(o.shipping)}${Number(o.discount || 0) ? " · الخصم: " + PKW.money(o.discount) : ""}${o.coupon ? " · كوبون " + PKW.esc(o.coupon) : ""}</div>
     <div class="adm-row-sub">${(o.items || []).map((i) => PKW.esc(i.name) + " ×" + i.qty).join(" · ")}</div>
     <div class="adm-row-sub">${PKW.esc(c.address || "")}${c.notes ? " — " + PKW.esc(c.notes) : ""}</div>
-    ${(() => { const p = priceProblems(o); return p.length ? `<div class="adm-warn"><b>السعر المُرسل لا يطابق الكتالوج</b>${p.map((x) => `<div>${PKW.esc(x.name)}: المُرسل ${PKW.money(x.sent)}${x.cat === null ? " — المنتج مش موجود في الكتالوج" : " — الكتالوج " + PKW.money(x.cat)}</div>`).join("")}</div>` : ""; })()}
+    ${(() => { const p = priceProblems(o); return p.length ? `<div class="adm-warn"><b>الطلب محتاج مراجعة</b>${p.map((x) => x.review ? `<div>${PKW.esc(x.name)}: ${PKW.money(x.sent)}</div>` : `<div>${PKW.esc(x.name)}: المُرسل ${PKW.money(x.sent)}${x.cat === null ? " — المنتج مش موجود في الكتالوج" : " — الكتالوج " + PKW.money(x.cat)}</div>`).join("")}</div>` : ""; })()}
     ${withActions ? `<div class="adm-actions">
       <select data-status="${PKW.esc(o.id)}" class="adm-sel">${STATUSES.map(([k, l]) => `<option value="${k}" ${o.status === k ? "selected" : ""}>${l}</option>`).join("")}</select>
       ${wa ? `<a class="btn btn-line btn-sm" href="${PKW.esc(wa)}" target="_blank" rel="noopener">واتساب العميل</a>` : ""}
@@ -701,6 +714,25 @@ async function ordersPane(pane) {
   });
 }
 
+async function reviewsPane(pane) {
+  const list = (await loadCol("pkw_reviews")).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  pane.innerHTML = `<div class="panel"><h3 class="ph">التقييمات (${list.length})</h3>
+    <div class="muted" style="font-size:12.5px;margin:8px 0 12px">أي تقييم بيتشال من هنا بيختفي من صفحة المنتج فورًا. «شراء موثق» معناها إن التقييم مربوط بطلب حقيقي لنفس الحساب فيه نفس المنتج.</div>
+    <div class="adm-list">${list.map((r) => {
+      const p = PKW.S.allProducts.find((x) => x.id === r.productId);
+      return `<div class="adm-row">
+      <div class="adm-row-main"><b>${PKW.esc(r.name || "بدون اسم")}</b><b class="nw">${"★".repeat(Math.max(1, Math.min(5, Number(r.rating) || 5)))}</b>${r.verified ? '<span class="status done">شراء موثق</span>' : ""}</div>
+      <div class="adm-row-sub">${PKW.esc(p ? PKW.nm(p, "name") : r.productId)} · ${new Date(r.createdAt || Date.now()).toLocaleString("ar-EG")}</div>
+      <div class="adm-row-sub">${PKW.esc(r.text || "")}</div>
+      <div class="adm-actions"><button class="btn btn-ghost btn-sm" data-rvdel="${PKW.esc(r.id)}" style="color:#b03a2e">حذف التقييم</button></div></div>`;
+    }).join("") || '<div class="muted">مفيش تقييمات لسه</div>'}</div></div>`;
+  pane.querySelectorAll("[data-rvdel]").forEach((b) => b.onclick = async () => {
+    if (!confirm("حذف التقييم؟")) return;
+    await DB.collection("pkw_reviews").doc(b.dataset.rvdel).delete();
+    await log("حذف تقييم", b.dataset.rvdel); PKW.toast("اتحذف"); reviewsPane(pane);
+  });
+}
+
 async function customersPane(pane) {
   const users = await loadCol("pkw_users");
   const orders = await loadOrders();
@@ -733,8 +765,20 @@ async function customersPane(pane) {
   const wire = () => {
     listEl.querySelectorAll("[data-block]").forEach((b) => b.onclick = async () => {
       const u = rows.find((x) => x.id === b.dataset.block);
-      await DB.collection("pkw_users").doc(u.id).set({ blocked: !u.blocked }, { merge: true });
-      await log(u.blocked ? "إلغاء حظر عميل" : "حظر عميل", u.email || u.id);
+      const ban = !u.blocked;
+      const at = Date.now(), reason = "حظر من اللوحة";
+      if (ban) {
+        // الحظر الحقيقي في pkw_bans — القواعد بتقراه وقت كتابة الطلب. علامة المستخدم للعرض بس.
+        await DB.collection("pkw_bans").doc(u.id).set({ uid: u.id, name: u.name || "", phone: u.phone || "", email: String(u.email || "").toLowerCase(), reason, at, by: ME.email });
+        if (u.phone) await DB.collection("pkw_bans").doc(String(u.phone)).set({ phone: String(u.phone), uid: u.id, reason, at, by: ME.email });
+        if (u.email) await DB.collection("pkw_bans").doc(String(u.email).toLowerCase()).set({ email: String(u.email).toLowerCase(), uid: u.id, reason, at, by: ME.email });
+      } else {
+        try { await DB.collection("pkw_bans").doc(u.id).delete(); } catch (e) {}
+        if (u.phone) { try { await DB.collection("pkw_bans").doc(String(u.phone)).delete(); } catch (e) {} }
+        if (u.email) { try { await DB.collection("pkw_bans").doc(String(u.email).toLowerCase()).delete(); } catch (e) {} }
+      }
+      await DB.collection("pkw_users").doc(u.id).set({ blocked: ban }, { merge: true });
+      await log(ban ? "حظر عميل" : "إلغاء حظر عميل", u.email || u.id);
       customersPane(pane);
     });
     listEl.querySelectorAll("[data-cust]").forEach((b) => b.onclick = async () => {
@@ -1330,7 +1374,7 @@ function productForm(p) {
       <div class="field"><label>السعر (ج.م) *</label><input id="p_price" type="number" inputmode="decimal" value="${Number(v.price||0)}"></div>
     </div>
     <div class="row2">
-      <div class="field"><label>سعر التكلفة (اختياري — لحساب الربح)</label><input id="p_cost" type="number" inputmode="decimal" value="${Number(v.cost||0)}"></div>
+      <div class="field"><label>سعر التكلفة (اختياري — لحساب الربح)</label><input id="p_cost" type="number" inputmode="decimal" value="${Number((p && COSTS[p.id]) || 0)}"></div>
       <div class="field"><label>الظهور في المتجر</label><select id="p_hidden"><option value="" ${!v.hidden?"selected":""}>ظاهر</option><option value="1" ${v.hidden?"selected":""}>مخفي</option></select></div>
     </div>
     <div class="row2">
@@ -1437,7 +1481,6 @@ function productForm(p) {
       badge: document.getElementById("p_badge").value,
       price: Number(document.getElementById("p_price").value||0),
       stock: Number(document.getElementById("p_stock").value||0),
-      cost: Number(document.getElementById("p_cost").value||0),
       hidden: document.getElementById("p_hidden").value === "1",
       sizes: Array.from(new Set(sizes.concat(free))),
       colors: document.getElementById("p_colors").value.split(",").map((x)=>x.trim()).filter(Boolean).map((x)=>{const parts=x.split(":");return {name_ar:parts[0],hex:(parts[1]||"#111").trim()};}),
@@ -1454,14 +1497,22 @@ function productForm(p) {
     const btn = document.getElementById("p_save");
     btn.disabled = true; btn.textContent = "جاري الحفظ…";
     try {
+      // سعر التكلفة بيروح لمجموعة مقفولة على الفريق، مش على المنتج العام
+      const costVal = Number(document.getElementById("p_cost").value || 0);
+      const costChanged = costVal !== Number(COSTS[id] || 0);
       // تعديل منتج موجود: بنكتب الحقول اللي اتغيرت بس، عشان تاب قديم ميرجّعش قيم قديمة
       let payload = doc;
       if (p) {
         payload = {};
         Object.keys(doc).forEach((k) => { if (JSON.stringify(doc[k]) !== JSON.stringify(p[k])) payload[k] = doc[k]; });
-        if (!Object.keys(payload).length) { PKW.toast("مفيش تغييرات"); btn.disabled = false; btn.textContent = "حفظ المنتج"; return; }
+        if (!Object.keys(payload).length && !costChanged) { PKW.toast("مفيش تغييرات"); btn.disabled = false; btn.textContent = "حفظ المنتج"; return; }
       }
-      await DB.collection("pkw_products").doc(id).set(payload, { merge: true });
+      if (Object.keys(payload).length) await DB.collection("pkw_products").doc(id).set(payload, { merge: true });
+      if (costChanged) {
+        if (costVal > 0) await DB.collection("pkw_costs").doc(id).set({ cost: costVal, updatedAt: Date.now() }, { merge: true });
+        else { try { await DB.collection("pkw_costs").doc(id).delete(); } catch (e) {} }
+        COSTS[id] = costVal;
+      }
       await PKW.loadCatalog(true);
       PKW.toast("تم حفظ المنتج");
       el.innerHTML = "";
