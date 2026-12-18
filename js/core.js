@@ -327,56 +327,47 @@ const PKW = (() => {
       const link = String(l || "").trim();
       return /^https?:\/\//i.test(link) || /^[a-z0-9-]+\.html/i.test(link) ? link : "";
     };
-    const one = (n) => {
+    const piece = (n) => {
       const link = safeLink(n.link);
-      const inner = `<span class="ann-track">${esc(String(n.text || "").trim())}</span>`;
-      return link
-        ? `<a class="announce" data-news="${esc(String(n.id || ""))}" href="${esc(link)}"${/^https?:/i.test(link) ? ' target="_blank" rel="noopener"' : ""}>${inner}</a>`
-        : `<div class="announce" data-news="${esc(String(n.id || ""))}">${inner}</div>`;
+      const txt = esc(String(n.text || "").trim());
+      const inner = link
+        ? `<a class="ann-item" href="${esc(link)}"${/^https?:/i.test(link) ? ' target="_blank" rel="noopener"' : ""}>${txt}</a>`
+        : `<span class="ann-item">${txt}</span>`;
+      return inner + `<span class="ann-sep" aria-hidden="true">&#9670;</span>`;
     };
-    setTimeout(() => { fitAnnounce(); startNews(items); }, 0);
-    return one(items[0]);
+    const half = items.map(piece).join("");
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setTimeout(() => startTicker(), 0);
+    return `<div class="announce ticker${reduced ? " still" : ""}" role="region" aria-label="${S.lang === "ar" ? "أخبار المتجر" : "Store news"}">`
+      + `<div class="ann-viewport"><div class="ann-move">${half}${reduced ? "" : half}</div></div></div>`;
   }
 
-  /* الشريط بيلف على الأخبار النشطة، وبيقف على اللمس/الماوس، ويثبت لو الحركة متوقفة */
-  let newsTimer = null;
-  function startNews(items) {
-    if (newsTimer) { clearInterval(newsTimer); newsTimer = null; }
-    if (items.length < 2) return;
-    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let i = 0;
-    const bar = () => document.querySelector(".announce");
-    const paused = () => document.body.dataset.newsPaused === "1";
-    const swap = () => {
-      const el = bar();
-      if (!el || paused()) return;
-      i = (i + 1) % items.length;
-      const n = items[i];
-      el.classList.add("ann-fade");
-      setTimeout(() => {
-        const track = el.querySelector(".ann-track");
-        if (!track) return;
-        track.textContent = String(n.text || "").trim();
-        const link = String(n.link || "").trim();
-        const safe = /^https?:\/\//i.test(link) || /^[a-z0-9-]+\.html/i.test(link) ? link : "";
-        if (safe) { el.setAttribute("href", safe); if (/^https?:/i.test(safe)) el.setAttribute("target", "_blank"); else el.removeAttribute("target"); }
-        else { el.removeAttribute("href"); el.removeAttribute("target"); }
-        fitAnnounce();
-        el.classList.remove("ann-fade");
-      }, 260);
-    };
-    newsTimer = setInterval(swap, 5200);
-    const el = bar();
-    if (el) {
-      const hold = () => { document.body.dataset.newsPaused = "1"; };
-      const go = () => { document.body.dataset.newsPaused = "0"; };
-      el.addEventListener("mouseenter", hold);
-      el.addEventListener("mouseleave", go);
-      el.addEventListener("touchstart", hold, { passive: true });
-      el.addEventListener("touchend", go);
+  /* شريط أخبار متحرك: بيتحرك من اليمين للشمال بسرعة مقروءة، بيقف على اللمس، ويثبت لو الحركة متوقفة */
+  function startTicker() {
+    const bar = document.querySelector(".announce.ticker");
+    if (!bar) return;
+    const move = bar.querySelector(".ann-move");
+    if (!move) return;
+    const still = bar.classList.contains("still");
+    const half = move.scrollWidth / (still ? 1 : 2);
+    if (!still && half > 0) {
+      const speed = 52; // بكسل في الثانية
+      move.style.animationDuration = Math.max(8, Math.round(half / speed)) + "s";
+      bar.dataset.speed = String(speed);
     }
+    const pause = () => bar.classList.add("paused");
+    const play = () => bar.classList.remove("paused");
+    bar.addEventListener("mouseenter", pause);
+    bar.addEventListener("mouseleave", play);
+    bar.addEventListener("touchstart", pause, { passive: true });
+    bar.addEventListener("touchend", play);
+    bar.addEventListener("touchcancel", play);
+    bar.addEventListener("focusin", pause);
+    bar.addEventListener("focusout", play);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) pause(); else play();
+    });
   }
-
   function fitAnnounce() {
     document.querySelectorAll(".announce").forEach((bar) => {
       const track = bar.querySelector(".ann-track");
