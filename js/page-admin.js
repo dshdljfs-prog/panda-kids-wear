@@ -814,6 +814,8 @@ function settingsPane(pane) {
     <div class="field"><label>وصف المتجر</label><textarea id="s_desc" rows="2">${PKW.esc(s.desc_ar || "")}</textarea></div>
     <div class="field"><label><input type="checkbox" id="s_shipok" ${s.shippingConfirmed === true ? "checked" : ""}> قيمة الشحن مؤكدة (لازم تتعلّم قبل ما تظهر للعميل)</label></div>
     <div class="field"><label>مدة الاستبدال والاسترجاع (أيام)</label><input id="s_ret" type="number" min="0" max="60" value="${PKW.esc(s.returnsDays || 14)}"></div>
+    <div class="field"><label>إنستجرام (رابط كامل)</label><input id="s_ig" value="${PKW.esc(s.instagram || "https://www.instagram.com/2pandamini")}" placeholder="https://www.instagram.com/2pandamini" dir="ltr"></div>
+    <div class="field"><label>تيك توك (رابط كامل)</label><input id="s_tt" value="${PKW.esc(s.tiktok || "https://www.tiktok.com/@pandakidswear0")}" placeholder="https://www.tiktok.com/@pandakidswear0" dir="ltr"></div>
     <div class="field"><label>صفحة فيسبوك (رابط كامل)</label><input id="s_fb" value="${PKW.esc(s.facebook || "https://www.facebook.com/pandakids53")}" placeholder="https://www.facebook.com/pandakids53" dir="ltr"></div>
     <div class="field"><label>رقم واتساب (بكود الدولة)</label><input id="s_wa" value="${PKW.esc(s.whatsapp || "")}" placeholder="201207419368"></div>
     <div class="field"><label>لينك الشعار</label><input id="s_logo" value="${PKW.esc(s.logo || "")}" placeholder="assets/logo-panda.png"></div>
@@ -1081,6 +1083,8 @@ function settingsPane(pane) {
       desc_ar: document.getElementById("s_desc").value,
       whatsapp: document.getElementById("s_wa").value.replace(/[^0-9]/g, ""),
       facebook: document.getElementById("s_fb").value.trim(),
+      instagram: document.getElementById("s_ig").value.trim(),
+      tiktok: document.getElementById("s_tt").value.trim(),
       returnsDays: Number(document.getElementById("s_ret").value) || 14,
       shippingConfirmed: document.getElementById("s_shipok").checked,
       logo: document.getElementById("s_logo").value.trim(),

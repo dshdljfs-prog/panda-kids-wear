@@ -25,3 +25,14 @@ PKW.boot("contact.html");
   card.setAttribute("target", "_blank");
   card.setAttribute("rel", "noopener");
 })();
+
+/* إنستجرام وتيك توك من الإعدادات */
+(function () {
+  const set = PKW.S.settings || {};
+  const ig = document.getElementById("igCard");
+  const tt = document.getElementById("ttCard");
+  if (ig) ig.href = String(set.instagram || "https://www.instagram.com/2pandamini").trim();
+  if (tt) tt.href = String(set.tiktok || "https://www.tiktok.com/@pandakidswear0").trim();
+  if (ig && !String(set.instagram || "https://www.instagram.com/2pandamini").trim()) ig.remove();
+  if (tt && !String(set.tiktok || "https://www.tiktok.com/@pandakidswear0").trim()) tt.remove();
+})();
