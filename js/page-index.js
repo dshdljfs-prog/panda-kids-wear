@@ -154,7 +154,8 @@ PKW.boot("index.html");
   var RM = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var seen = false;
   try { seen = sessionStorage.getItem("pkw_name_written") === "1"; } catch (e) {}
-  if (RM || seen) { band.classList.add("static"); return; }
+  var skipWrite = RM || seen;
+  if (skipWrite) { band.classList.add("static"); }
 
   var mod = null, mounted = false, started = false;
 
@@ -188,8 +189,12 @@ PKW.boot("index.html");
 
   if ("IntersectionObserver" in window) {
     new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) { if (e.isIntersecting) { mount(); write(); } });
-    }, { threshold: 0.35 }).observe(band);
-  } else { mount(); write(); }
+      entries.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        mount();
+        if (!skipWrite) write();
+      });
+    }, { threshold: 0.3 }).observe(band);
+  } else { mount(); if (!skipWrite) write(); }
 })();
 
