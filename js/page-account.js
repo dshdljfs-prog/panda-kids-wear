@@ -105,7 +105,7 @@ async function userView() {
       </div>
       <div class="panel" style="margin-top:16px" id="favs">
         <h3 style="margin-top:0;font-size:16px">${PKW.t("favorites")} (${favs.length})</h3>
-        ${favs.length ? `<div class="grid" style="grid-template-columns:repeat(3,1fr)">${favs.map(PKW.card).join("")}</div>` : `<div class="muted">${PKW.S.lang === "ar" ? "ضيف منتجات للمفضلة بضغطة القلب ♥" : "Tap the heart on any product"}</div>`}
+        ${favs.length ? `<div class="grid" style="grid-template-columns:repeat(3,1fr)">${favs.map(PKW.card).join("")}</div>` : `<div class="muted">${PKW.S.lang === "ar" ? "ضيف منتجات للمفضلة بضغطة القلب" : "Tap the heart on any product"}</div>`}
       </div>
     </div>
   </div>`;

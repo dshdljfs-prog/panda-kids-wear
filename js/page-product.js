@@ -55,7 +55,7 @@ function render() {
     <div style="display:flex;gap:10px;flex-wrap:wrap">
       <button class="btn btn-gold" id="add" style="flex:1" ${Number(p.stock) === 0 ? "disabled" : ""}>${PKW.t("add")}</button>
       <button class="btn btn-ghost" id="waAsk">${PKW.S.lang === "ar" ? "اسأل على واتساب" : "Ask on WhatsApp"}</button>
-      <button class="btn btn-ghost" id="fav">${PKW.favs().includes(p.id) ? "♥" : "♡"} ${PKW.t("favorites")}</button>
+      <button class="btn btn-ghost" id="fav" style="display:inline-flex;align-items:center;gap:8px"><span class="fav-ic ${PKW.favs().includes(p.id) ? "on" : ""}" style="width:20px;height:20px;display:inline-block"><svg viewBox="0 0 24 24" fill="currentColor" class="h-on" aria-hidden="true"><path d="M12 20.9S3.4 15.9 3.4 9.9A4.9 4.9 0 0 1 12 6.6a4.9 4.9 0 0 1 8.6 3.3c0 6-8.6 11-8.6 11z"/></svg><svg class="h-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 20.4S3.9 15.6 3.9 9.9A4.6 4.6 0 0 1 12 6.9a4.6 4.6 0 0 1 8.1 3c0 5.7-8.1 10.5-8.1 10.5z"/></svg></span>${PKW.t("favorites")}</button>
     </div>
     <div class="panel" style="margin-top:18px;background:var(--cream)">
       <div style="display:flex;gap:10px;font-size:13px"><span><svg style="width:20px;height:20px;color:var(--gold3)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg></span><span>${PKW.S.lang === "ar" ? "الشحن لكل محافظات مصر — الدفع عند الاستلام متاح." : "Delivery across Egypt — cash on delivery available."}</span></div>

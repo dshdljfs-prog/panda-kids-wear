@@ -334,7 +334,7 @@ const PKW = (() => {
     return `<article class="card">
       <a class="thumb" href="${productUrl(p)}">${tag}
         <img src="${esc((p.images || [])[0] || "")}" alt="${esc(altText(p))}" loading="lazy"></a>
-      <button class="fav ${isFav ? "on" : ""}" data-fav="${esc(p.id)}" aria-label="fav">♥</button>
+      <button class="fav ${isFav ? "on" : ""}" data-fav="${esc(p.id)}" aria-label="${isFav ? "إزالة من المفضلة" : "إضافة للمفضلة"}" aria-pressed="${isFav ? "true" : "false"}"><svg viewBox="0 0 24 24" fill="currentColor" class="h-on" aria-hidden="true"><path d="M12 20.9S3.4 15.9 3.4 9.9A4.9 4.9 0 0 1 12 6.6a4.9 4.9 0 0 1 8.6 3.3c0 6-8.6 11-8.6 11z"/></svg><svg class="h-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 20.4S3.9 15.6 3.9 9.9A4.6 4.6 0 0 1 12 6.9a4.6 4.6 0 0 1 8.1 3c0 5.7-8.1 10.5-8.1 10.5z"/></svg></button>
       <div class="body">
         <span class="cat-lbl">${esc(catName(p.cat))}</span>
         <h3><a href="${productUrl(p)}">${esc(nm(p, "name"))}</a></h3>
