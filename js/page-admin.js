@@ -194,7 +194,22 @@ async function paintPane() {
       <div class="field"><label>شريط الإعلان (عربي)</label><input id="s_ann" value="${PKW.esc(s.announce_ar||"")}"></div>
       <div class="field"><label>لينك صورة البانر في الصفحة الرئيسية (سيبه فاضي لصورة المتجر الافتراضية)</label><input id="s_banner" value="${PKW.esc(s.bannerUrl||"")}" placeholder="assets/banner-shop.jpg أو https://..."></div>
       <button class="btn btn-gold" id="ssave">حفظ الإعدادات</button>
-      <p class="muted" style="font-size:12.5px;margin-top:12px">الإعدادات دي هي اللي المتجر بيقراها (شحن، إعلان، رقم واتساب). مفيش فيها أي بيانات عملاء.</p></div>`;
+      <p class="muted" style="font-size:12.5px;margin-top:12px">الإعدادات دي هي اللي المتجر بيقراها (شحن، إعلان، رقم واتساب). مفيش فيها أي بيانات عملاء.</p></div>
+      <div class="panel" style="margin-top:16px"><h3 style="margin-top:0;font-size:16px">صور الأقسام</h3>
+        <p class="muted" style="font-size:12.5px;margin:0 0 14px">صورة واحدة لكل قسم. ارفع صورة من الموبايل أو حط لينك صورة. سيبها فاضية لو عايز الأيقونة الافتراضية.</p>
+        <div style="display:grid;gap:14px">
+        ${PKW.S.cats.map((c) => `<div data-catrow="${PKW.esc(c.id)}" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--line)">
+          <span style="width:64px;height:48px;border-radius:10px;overflow:hidden;background:var(--cream2);flex:none;display:grid;place-items:center">
+            ${c.image ? `<img src="${PKW.esc(c.image)}" style="width:100%;height:100%;object-fit:cover">` : `<span style="font-size:11px" class="muted">—</span>`}
+          </span>
+          <b style="font-size:13px;min-width:96px">${PKW.esc(PKW.nm(c, "name"))}</b>
+          <input data-caturl="${PKW.esc(c.id)}" value="${PKW.esc(c.image && !String(c.image).startsWith("data:") ? c.image : "")}" placeholder="assets/cats/${PKW.esc(c.id)}.jpg أو https://..." style="flex:1;min-width:160px;padding:10px;border:1.5px solid var(--line);border-radius:10px;font-size:12.5px">
+          <input type="file" accept="image/*" data-catfile="${PKW.esc(c.id)}" style="display:none">
+          <button class="btn btn-line btn-sm" data-catup="${PKW.esc(c.id)}" type="button">صورة</button>
+          <button class="btn btn-dark btn-sm" data-catsave="${PKW.esc(c.id)}" type="button">حفظ</button>
+          <button class="btn btn-line btn-sm" data-catclear="${PKW.esc(c.id)}" type="button">مسح</button>
+        </div>`).join("")}
+        </div></div>`;
     document.getElementById("ssave").onclick = async () => {
       await DB.collection("pkw_public").doc("config").set({
         store_ar: document.getElementById("s_ar").value, store_en: document.getElementById("s_en").value,
@@ -204,6 +219,33 @@ async function paintPane() {
         bannerUrl: String(document.getElementById("s_banner").value || "").trim(), currency: "EGP" }, { merge: true });
       await PKW.loadCatalog(true); PKW.toast("تم الحفظ");
     };
+    const setCatImage = async (id, val) => {
+      await DB.collection("pkw_categories").doc(id).set({ image: val || null }, { merge: true });
+      await PKW.loadCatalog(true); PKW.toast(val ? "تم حفظ صورة القسم" : "اتمسحت الصورة"); paintPane();
+    };
+    document.querySelectorAll("[data-catsave]").forEach((b) => b.onclick = async () => {
+      const id = b.dataset.catsave;
+      const inp = document.querySelector(`[data-caturl="${id}"]`);
+      b.disabled = true;
+      try { await setCatImage(id, String(inp.value || "").trim()); }
+      catch (e) { console.error(e); PKW.toast("مش قادر يحفظ دلوقتي"); }
+      b.disabled = false;
+    });
+    document.querySelectorAll("[data-catclear]").forEach((b) => b.onclick = async () => {
+      b.disabled = true;
+      try { await setCatImage(b.dataset.catclear, ""); } catch (e) { PKW.toast("مش قادر يمسح دلوقتي"); }
+      b.disabled = false;
+    });
+    document.querySelectorAll("[data-catup]").forEach((b) => b.onclick = () => {
+      const f = document.querySelector(`[data-catfile="${b.dataset.catup}"]`); if (f) f.click();
+    });
+    document.querySelectorAll("[data-catfile]").forEach((inp) => inp.onchange = async () => {
+      const file = inp.files && inp.files[0]; if (!file) return;
+      try {
+        const dataUrl = await shrinkImage(file, 900, 0.78);
+        await setCatImage(inp.dataset.catfile, dataUrl);
+      } catch (e) { console.error(e); PKW.toast("مش قادر يرفع الصورة"); }
+    });
   }
   if (tab === "import") {
     pane.innerHTML = `<div class="panel"><h3 style="margin-top:0;font-size:16px">استيراد بيانات المتجر</h3>
