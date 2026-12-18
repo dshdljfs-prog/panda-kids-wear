@@ -761,25 +761,43 @@ async function resolveUid(env, q) {
   if (u) return { uid: s, name: u.name || u.phone || s };
   return null;
 }
-async function grantsScreen(env, chatId, messageId) {
-  const list = await fsQuery(env, "pkw_wheel_grants", { limit: 40 });
-  const live = list.filter((g) => !g.expiresAt || Number(g.expiresAt) > Date.now());
-  const rows = live.slice(0, PERM).map((g) => [{ text: clip(`${g.id} · ${g.extraSpins || 0} محاولة${g.noCooldown ? " · بدون تبريد" : ""}`, 55), callback_data: "wg:g:" + g.id }]);
-  rows.push([{ text: "➕ منح محاولات", callback_data: "wg:n" }]);
-  rows.push([back("w:h", "⬅️ العجلة")]);
-  return edit(env, chatId, messageId, `🎁 <b>منح محاولات العجلة</b> (${live.length})`, kb(rows));
+async function grantsScreen(env, chatId, messageId, page, query) {
+  const users = await fsQuery(env, "pkw_users", { limit: 300 });
+  const grants = await fsQuery(env, "pkw_wheel_grants", { limit: 200 });
+  const q = String(query || "").trim().toLowerCase();
+  const list = (q ? users.filter((u) => String(u.name || "").toLowerCase().includes(q) || String(u.phone || "").includes(q)) : users)
+    .sort((a, b) => String(a.name || a.phone || "").localeCompare(String(b.name || b.phone || ""), "ar"));
+  const gmap = Object.fromEntries(grants.map((g) => [g.id, g]));
+  const pages = Math.max(1, Math.ceil(list.length / PERM));
+  const p = Math.min(Math.max(0, Number(page) || 0), pages - 1);
+  const rows = list.slice(p * PERM, p * PERM + PERM).map((u) => {
+    const g = gmap[u.id];
+    const live = g && (!g.expiresAt || Number(g.expiresAt) > Date.now());
+    return [{ text: clip(`${live ? "🎁" : "👤"} ${u.name || u.phone || u.id}${live ? ` · +${Number(g.extraSpins) || 0}` : ""}`, 58), callback_data: "wg:g:" + u.id }];
+  });
+  const nav = [];
+  if (p > 0) nav.push({ text: "⬅️", callback_data: `wg:l:${p - 1}` });
+  if (p < pages - 1) nav.push({ text: "➡️", callback_data: `wg:l:${p + 1}` });
+  nav.push({ text: "🔍 بحث", callback_data: "wg:q" }, back("w:h", "⬅️ العجلة"));
+  rows.push(nav);
+  const txt = `🎁 <b>حسابات الموقع</b> (${list.length})${q ? " — بحث: " + esc(q) : ""}${pages > 1 ? ` · صفحة ${p + 1}/${pages}` : ""}\n🎁 = عنده محاولات ممنوحة`;
+  return messageId ? edit(env, chatId, messageId, txt, kb(rows)) : send(env, chatId, txt, kb(rows));
 }
 async function grantDetail(env, chatId, messageId, uid) {
+  const u = await fsGet(env, "pkw_users/" + uid);
   const g = await fsGet(env, "pkw_wheel_grants/" + uid);
-  if (!g) return edit(env, chatId, messageId, "المنح مش موجود.", kb([[back("wg:l")]]));
-  const text = `<code>${esc(uid)}</code>\nمحاولات إضافية: <b>${Number(g.extraSpins) || 0}</b>` +
-    `\nبدون تبريد: ${g.noCooldown ? "أيوه" : "لأ"}` +
-    `\n${g.expiresAt ? "تنتهي: " + new Date(Number(g.expiresAt)).toLocaleString("en-GB") : "بدون انتهاء"}` +
-    (g.grantedBy ? `\nمنحها: ${esc(g.grantedBy)}` : "");
-  return edit(env, chatId, messageId, text, kb([
-    [{ text: "🗑️ إلغاء المنح", callback_data: "wg:del:" + uid }],
-    [back("wg:l", "⬅️ المنح")],
-  ]));
+  const spins = await fsQuery(env, "pkw_wheel_spins", { limit: 200 });
+  const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+  const today = spins.filter((x) => (x.uid === uid || x.key === uid) && (Number(x.at) || 0) >= d0.getTime()).length;
+  const text = `<b>${esc((u && (u.name || u.phone)) || uid)}</b>\n` +
+    (u && u.phone ? `📱 ${esc(u.phone)}\n` : "") + `<code>${esc(uid)}</code>\n` +
+    `لفّات النهاردة: ${today}` +
+    (g ? `\n\n🎁 محاولات إضافية: <b>${Number(g.extraSpins) || 0}</b>\nبدون تبريد: ${g.noCooldown ? "أيوه" : "لأ"}` +
+      `\n${g.expiresAt ? "تنتهي: " + new Date(Number(g.expiresAt)).toLocaleDateString("en-GB") : "بدون انتهاء"}` : "\n\nمفيش محاولات ممنوحة");
+  const rows = [[{ text: g ? "✏️ تعديل المنح" : "🎁 امنح محاولات", callback_data: "wg:gr:" + uid }]];
+  if (g) rows.push([{ text: "🗑️ إلغاء المنح", callback_data: "wg:del:" + uid }]);
+  rows.push([back("wg:l:0", "⬅️ الحسابات")]);
+  return edit(env, chatId, messageId, text, kb(rows));
 }
 
 /* ============================ الرسائل ============================ */
@@ -809,7 +827,7 @@ async function onMessage(env, msg, fromId) {
   if (Array.isArray(msg.photo) && msg.photo.length) return handlePhoto(env, msg, chatId);
 
   const f = await flowGet(env, chatId);
-  const FLOW_PERM = { product_new: "products", product_field: "products", cat_new: "products", cat_rename: "products", order_search: "orders", coupon_new: "coupons", setting: "settings", wheel_prize: "wheel", wheel_time: "wheel", prize_field: "wheel", grant: "wheel", admin_add: "owner" };
+  const FLOW_PERM = { product_new: "products", product_field: "products", cat_new: "products", cat_rename: "products", order_search: "orders", coupon_new: "coupons", setting: "settings", wheel_prize: "wheel", wheel_time: "wheel", prize_field: "wheel", grant: "wheel", grant_search: "wheel", admin_add: "owner" };
   if (f && Date.now() - Number(f.at || 0) <= FLOW_TTL) {
     const fp = FLOW_PERM[f.kind];
     if (fp === "owner" && !(await permsOf(env, fromId)).owner) { await flowClear(env, chatId); return send(env, chatId, "ده للمالك بس."); }
@@ -901,6 +919,10 @@ async function onMessage(env, msg, fromId) {
           await flowSet(env, chatId, nf);
           return adminAddPerms(env, chatId, nf);
         }
+      }
+      if (f.kind === "grant_search") {
+        await flowClear(env, chatId);
+        return grantsScreen(env, chatId, null, 0, msg.text);
       }
       if (f.kind === "grant") {
         const d0 = f.data || {};
@@ -1039,7 +1061,15 @@ async function onCallback(env, cq, fromId) {
       await flowSet(env, chatId, nf);
       return ask(env, chatId, "تنتهي بعد كام يوم؟ (0 = بدون انتهاء)", "0");
     }
-    if (d === "wg:l") return grantsScreen(env, chatId, messageId);
+    if (d === "wg:l") return grantsScreen(env, chatId, messageId, 0, "");
+    if (d.startsWith("wg:l:")) return grantsScreen(env, chatId, messageId, d.slice(5), "");
+    if (d === "wg:q") { await flowSet(env, chatId, { kind: "grant_search" }); return ask(env, chatId, "اكتب اسم العميل أو رقم الموبايل:", "منة"); }
+    if (d.startsWith("wg:gr:")) {
+      const uid = d.slice(6);
+      const u = await fsGet(env, "pkw_users/" + uid);
+      await flowSet(env, chatId, { kind: "grant", step: "spins", data: { uid, name: (u && (u.name || u.phone)) || uid } });
+      return ask(env, chatId, `كام محاولة إضافية لـ <b>${esc((u && (u.name || u.phone)) || uid)}</b>؟`, "3");
+    }
     if (d === "wg:n") { await flowSet(env, chatId, { kind: "grant", step: "user", data: {} }); return ask(env, chatId, "مين العميل؟ اكتب رقم الطلب (PKW-…) أو رقم الموبايل أو uid:", "PKW-XXXX"); }
     if (d === "wg:no") { await flowClear(env, chatId); return grantsScreen(env, chatId, messageId); }
     if (d === "wg:ok") {

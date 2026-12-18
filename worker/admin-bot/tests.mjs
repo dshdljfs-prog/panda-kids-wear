@@ -292,9 +292,16 @@ ok("scoped admin blocked outside perms");
   ok("owner notified of admin action");
 }
 
-/* منح محاولات العجلة */
-await post(cb("wg:n"));
-await post(msg("PKW-A1"));
+/* منح محاولات العجلة من قائمة الحسابات */
+await post(cb("wg:l:0"));
+assert.match(lastEdit().body.text, /حسابات الموقع/);
+await post(cb("wg:q"));
+await post(msg("منة"));
+
+assert.match(lastSend().body.text, /بحث/);
+await post(cb("wg:g:u1"));
+assert.match(lastEdit().body.text, /منة/);
+await post(cb("wg:gr:u1"));
 await post(msg("3"));
 await post(cb("wg:c:1"));
 await post(msg("2"));
