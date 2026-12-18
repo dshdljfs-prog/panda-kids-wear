@@ -276,11 +276,39 @@ const PKW = (() => {
     + nm(p, "name") + "\n" + new URL(productUrl(p), location.href).href);
   const waOrder = (code) => waLink((S.lang === "ar" ? "أهلاً باندا كيدز وير، عايز أستفسر عن طلبي رقم " : "Hi Panda Kids Wear, I have a question about my order ")
     + code);
+  function announceBar() {
+    const st = S.settings || {};
+    const text = nm(st, "announce") || (Number(st.freeOver || 0) > 0 ? t("freeShip") + " " + money(Number(st.freeOver)) : "");
+    if (!text) return "";
+    if (st.announceOn === false) return "";
+    const link = String(st.announceLink || "").trim();
+    const safe = /^https?:\/\//i.test(link) || /^[a-z0-9-]+\.html/i.test(link) ? link : "";
+    const inner = `<span class="ann-track">${esc(text)}</span>`;
+    const html = safe
+      ? `<a class="announce" href="${esc(safe)}"${/^https?:/i.test(safe) ? ' target="_blank" rel="noopener"' : ""}>${inner}</a>`
+      : `<div class="announce">${inner}</div>`;
+    setTimeout(fitAnnounce, 0);
+    return html;
+  }
+  function fitAnnounce() {
+    document.querySelectorAll(".announce").forEach((bar) => {
+      const track = bar.querySelector(".ann-track");
+      if (!track) return;
+      const over = track.scrollWidth > bar.clientWidth + 4;
+      bar.classList.toggle("scroll", over);
+      if (over) {
+        const secs = Math.max(8, Math.min(24, track.scrollWidth / 38));
+        track.style.animationDuration = secs + "s";
+      } else track.style.animationDuration = "";
+    });
+  }
+  window.addEventListener("resize", fitAnnounce);
+
   function header(active) {
     const el = document.getElementById("app-header"); if (!el) return;
     const items = [["index.html", t("home")], ["shop.html", t("shop")], ["shop.html#cats", t("cats")], ["about.html", t("about")], ["contact.html", t("contact")]];
     el.innerHTML = `
-    ${(nm(S.settings, "announce") || (Number(S.settings.freeOver || 0) > 0 ? t("freeShip") + " " + money(Number(S.settings.freeOver)) : "")) ? `<div class="announce">${esc(nm(S.settings, "announce") || (t("freeShip") + " " + money(Number(S.settings.freeOver))))}</div>` : ""}
+    ${announceBar()}
     <header class="site"><div class="wrap hd">
       <a class="brand" href="index.html">${logo()}<span>PANDA KIDS<small>KIDS WEAR</small></span></a>
       <nav class="main" id="nav">${items.map(([h, l]) => `<a href="${h}" class="${active === h ? "active" : ""}">${l}</a>`).join("")}

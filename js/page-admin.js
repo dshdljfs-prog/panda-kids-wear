@@ -466,6 +466,11 @@ function settingsPane(pane) {
     <div class="row2"><div class="field"><label>قيمة الشحن (اتركها فاضية لحد ما تتأكد — المتجر هيقول للعميل "يتأكد قبل التسليم")</label><input id="s_ship" type="number" inputmode="decimal" value="${s.shipping != null && s.shipping !== "" ? Number(s.shipping) : ""}" placeholder="—"></div>
       <div class="field"><label>شحن مجاني فوق (فاضي أو 0 = مفيش)</label><input id="s_free" type="number" inputmode="decimal" value="${Number(s.freeOver || 0) || ""}" placeholder="—"></div></div>
     <div class="field"><label>أقل قيمة للطلب (فاضي أو 0 = بدون)</label><input id="s_min" type="number" inputmode="decimal" value="${Number(s.minOrder || 0) || ""}" placeholder="—"></div>
+    <div class="field"><label>شريط الإعلان في أعلى الموقع</label>
+      <label class="pay-opt"><input type="checkbox" id="s_ann_on" ${s.announceOn === false ? "" : "checked"}><span>الشريط شغّال <i class="pay-note">لو النص فاضي أو الشريط مقفول، مش هيظهر أي شريط خالص</i></span></label>
+      <div class="field" style="margin-top:8px"><label>نص الإعلان</label><input id="s_ann" value="${PKW.esc(s.announce || "")}" placeholder="مثال: خصم 10% على أول طلب"></div>
+      <div class="field"><label>لينك الإعلان (اختياري — صفحة داخلية أو رابط كامل)</label><input id="s_ann_link" value="${PKW.esc(s.announceLink || "")}" placeholder="shop.html" inputmode="url"></div>
+    </div>
     <div class="field"><label>طرق الدفع المتاحة</label>
       <label class="pay-opt"><input type="checkbox" id="s_cod" ${s.payments && s.payments.cod === false ? "" : "checked"}><span>الدفع عند الاستلام</span></label>
       <label class="pay-opt"><input type="checkbox" id="s_wallet" ${s.payments && s.payments.wallet ? "checked" : ""}><span>فودافون كاش <i class="pay-note">مش هيظهر للعميل غير لما تحط رقم المحفظة تحت</i></span></label>
@@ -510,6 +515,9 @@ function settingsPane(pane) {
       logo: document.getElementById("s_logo").value.trim(),
       bannerUrl: document.getElementById("s_banner").value.trim(),
       shipping: document.getElementById("s_ship").value === "" ? null : Number(document.getElementById("s_ship").value),
+      announce: document.getElementById("s_ann").value.trim(),
+      announceLink: document.getElementById("s_ann_link").value.trim(),
+      announceOn: document.getElementById("s_ann_on").checked,
       freeOver: Number(document.getElementById("s_free").value || 0),
       minOrder: Number(document.getElementById("s_min").value || 0),
       payments: { cod: document.getElementById("s_cod").checked, wallet: document.getElementById("s_wallet").checked },
