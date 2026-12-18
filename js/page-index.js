@@ -25,7 +25,8 @@ window.pagePaint = function () {
  document.getElementById("stProducts").textContent = S.products.length + "+";
  const covers = (S.settings && S.settings.catCovers) || {};
  const coverFor = (cid) => {
-  const manual = covers[cid] || (window.CAT_IMG || {})[cid] || "";
+  const catDoc = S.cats.find((x) => x.id === cid) || {};
+  const manual = covers[cid] || catDoc.image || (window.CAT_IMG || {})[cid] || "";
   if (manual) return manual;
   const withImg = S.products.filter((p) => p.cat === cid && (p.images || [])[0]);
   const inStock = withImg.filter((p) => Number(p.stock || 0) > 0);
