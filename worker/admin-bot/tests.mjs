@@ -24,7 +24,7 @@ const dec = (v) => {
   return null;
 };
 const plain = (doc) => Object.fromEntries(Object.entries(doc.fields || {}).map(([k, v]) => [k, dec(v)]));
-const put = (path, obj) => store.set(path, { fields: Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, enc(v)])) });
+const put = (path, obj, created) => store.set(path, { fields: Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, enc(v)])), created: created || (store.get(path) || {}).created || Date.now() });
 
 const tgCalls = [];
 const pushCalls = [];
@@ -53,11 +53,16 @@ globalThis.fetch = async (url, init = {}) => {
     const prefix = "/v1/projects/boda-store-44a77/databases/(default)/documents";
     const rest = u.slice(u.indexOf(prefix) + prefix.length);
     const [pathPart, query] = rest.split("?");
+    if (u.includes(":runAggregationQuery")) {
+      const coll = body.structuredQuery.from[0].collectionId;
+      const n = [...store.keys()].filter((p) => p.startsWith(coll + "/") && p.split("/").length === 2).length;
+      return new Response(JSON.stringify([{ result: { aggregateFields: { c: { integerValue: String(n) } } } }]), { status: 200 });
+    }
     if (u.includes(":runQuery")) {
       const q = body.structuredQuery;
       const coll = q.from[0].collectionId;
       let rows = [...store.entries()].filter(([p]) => p.startsWith(coll + "/") && p.split("/").length === 2)
-        .map(([p, d]) => ({ name: "projects/x/databases/(default)/documents/" + p, fields: d.fields }));
+        .map(([p, d]) => ({ name: "projects/x/databases/(default)/documents/" + p, fields: d.fields, createTime: new Date(d.created || Date.now()).toISOString() }));
       const ff = q.where && q.where.fieldFilter;
       if (ff) rows = rows.filter((r) => dec(r.fields[ff.field.fieldPath]) > dec(ff.value));
       if (q.orderBy) {
@@ -87,9 +92,11 @@ globalThis.fetch = async (url, init = {}) => {
 };
 
 const { privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+const kv = new Map();
+const STATE = { async get(k) { return kv.has(k) ? kv.get(k) : null; }, async put(k, v) { kv.set(k, String(v)); }, async delete(k) { kv.delete(k); } };
 const env = {
   BOT_TOKEN: "T", WEBHOOK_SECRET: "S", BOT_CLAIM_CODE: "CLAIM", PROJECT_ID: "boda-store-44a77",
-  WORKER_URL: "https://bot.example", OWNER_TELEGRAM_ID: "555",
+  WORKER_URL: "https://bot.example", OWNER_TELEGRAM_ID: "555", STATE,
   VAPID_PRIVATE: JSON.stringify(crypto.generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ format: "jwk" })),
   FIREBASE_SERVICE_ACCOUNT: JSON.stringify({ client_email: "b@x.iam", private_key: privateKey.export({ type: "pkcs8", format: "pem" }).toString() }),
 };
@@ -97,6 +104,7 @@ const worker = (await import("./worker.js")).default;
 const post = (u) => worker.fetch(new Request("https://bot.example/", { method: "POST", headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": "S" }, body: JSON.stringify(u) }), env, {});
 const msg = (text, from = 555, extra = {}) => ({ message: { message_id: ++msgId, from: { id: from }, chat: { id: from }, text, ...extra } });
 const cb = (data, from = 555) => ({ callback_query: { id: "c" + ++msgId, from: { id: from }, data, message: { message_id: ++msgId, chat: { id: from } } } });
+const runCron = async (at) => { let p; await worker.scheduled({ scheduledTime: at || Date.now() }, env, { waitUntil: (x) => { p = x; } }); if (p) await p; };
 const lastEdit = () => [...tgCalls].reverse().find((c) => c.method === "editMessageText");
 const lastSend = () => [...tgCalls].reverse().find((c) => c.method === "sendMessage");
 const ok = (n) => console.log("PASS", n);
@@ -469,6 +477,126 @@ ok("grant revoked");
   assert.equal([...store.keys()].filter((k) => k.startsWith("pkw_logs/")).length, logsBefore);
   assert.equal(plain(store.get("pkw_bot/state") || { fields: {} }).lastPushAt, stBefore.lastPushAt);
   ok("zero-target send: no log, no rate-limit stamp");
+}
+
+
+/* الحظر: مستند id = القيمة نفسها */
+{
+  await post(cb("b:l"));
+  assert.match(lastEdit().body.text, /الحظر/);
+  await post(cb("b:n"));
+  await post(cb("b:t:phone"));
+  await post(msg("01099998888"));
+  await post(msg("سبام"));
+  await post(msg("0"));
+  assert.match(lastSend().body.text, /تأكيد الحظر/);
+  await post(cb("b:ok"));
+  const ban = plain(store.get("pkw_bans/01099998888"));
+  assert.equal(ban.type, "phone");
+  assert.equal(ban.value, "01099998888");
+  assert.equal(ban.reason, "سبام");
+  assert.equal(ban.by, "bot:555");
+  assert.equal(ban.until, undefined);
+  ok("ban by phone -> pkw_bans/<phone>, id is the value");
+
+  await post(cb("b:t:phone"));
+  await post(msg("01099998888"));
+  assert.match(lastSend().body.text, /محظور بالفعل/);
+  ok("double ban refused");
+
+  await post(cb("b:v:01099998888"));
+  assert.match(lastEdit().body.text, /سبام/);
+  await post(cb("b:u:01099998888"));
+  assert.match(lastEdit().body.text, /ترفع الحظر/);
+  await post(cb("b:ux:01099998888"));
+  assert.equal(store.get("pkw_bans/01099998888"), undefined);
+  ok("unban behind a confirm");
+
+  await post(cb("b:t:email"));
+  await post(msg("Bad@Mail.com"));
+  await post(msg("-"));
+  await post(msg("3"));
+  await post(cb("b:ok"));
+  const be = plain(store.get("pkw_bans/bad@mail.com"));
+  assert.equal(be.type, "email");
+  assert.ok(be.until > Date.now());
+  ok("ban by email lowercased, with duration");
+
+  await post(cb("bu:u1"));
+  assert.match(lastSend().body.text, /السبب/);
+  await post(msg("طلب وهمي"));
+  await post(msg("0"));
+  await post(cb("b:ok"));
+  assert.equal(plain(store.get("pkw_bans/u1")).type, "uid");
+  ok("quick ban from the customer screen");
+}
+
+/* الزوار */
+{
+  put("pkw_visits/d1", { deviceId: "d1", firstSeenAt: Date.now() - 2000, lastSeenAt: Date.now(), visits: 2, ua: "Mozilla/5.0 (iPhone) Safari" });
+  put("pkw_visits/d2", { deviceId: "d2", uid: "u1", firstSeenAt: Date.now(), lastSeenAt: Date.now(), visits: 1, ua: "Mozilla/5.0 (Linux; Android) Chrome" });
+  await post(cb("v:h"));
+  const t = lastEdit().body.text;
+  assert.match(t, /الزوار/);
+  assert.match(t, /النهاردة: <b>2<\/b>/);
+  assert.match(t, /أول مرة يدخلوا النهاردة: <b>2<\/b>/);
+  ok("visitors screen: active today, new today, last 20");
+}
+
+/* الكرون: طلب جديد + حساب جديد + زائر جديد — مرة واحدة بس */
+{
+  const t0 = Date.now();
+  kv.set("mark:orders", String(t0 - 5000));
+  put("pkw_orders/PKW-B2", { code: "PKW-B2", userId: "u2", customer: { name: "هدى", phone: "01112223334" }, items: [{ name: "جاكيت", qty: 2, price: 300 }], total: 600, status: "new", createdAt: t0 });
+  const before = tgCalls.length;
+  const base = Math.ceil(t0 / 600000) * 600000;
+  await runCron(base);
+  const note = tgCalls.slice(before).find((c) => c.method === "sendMessage" && /طلب جديد/.test(c.body.text || ""));
+  assert.ok(note, "order notification sent");
+  assert.match(note.body.text, /جاكيت/);
+  assert.match(note.body.text, /600/);
+  assert.match(note.body.text, /01112223334/);
+  const btns = note.body.reply_markup.inline_keyboard.flat().map((b) => b.callback_data);
+  assert.ok(btns.includes("os:PKW-B2:preparing") && btns.includes("os:PKW-B2:shipped"));
+  ok("new order: items, total, phone, status buttons");
+
+  const b2 = tgCalls.length;
+  await runCron(base + 60000);
+  assert.equal(tgCalls.slice(b2).filter((c) => /طلب جديد/.test(c.body.text || "")).length, 0);
+  ok("order notification not repeated");
+
+  /* حساب جديد */
+  const u0 = tgCalls.length;
+  put("pkw_users/u9", { name: "سلمى", phone: "01055556666", email: "s@x.com", updatedAt: Date.now() }, Date.now() + 5000);
+  await runCron(base + 300000);
+  const un = tgCalls.slice(u0).find((c) => /حساب جديد/.test(c.body.text || ""));
+  assert.ok(un, "new account notification sent");
+  assert.match(un.body.text, /سلمى/);
+  assert.match(un.body.text, /01055556666/);
+  assert.match(un.body.text, /s@x\.com/);
+  const ub = un.body.reply_markup.inline_keyboard.flat().map((b) => b.callback_data);
+  assert.ok(ub.includes("cu:u9") && ub.includes("bu:u9"));
+  ok("new account: name, phone, email, buttons");
+
+  /* تعديل بيانات حساب قديم مايبعتش إشعار تاني */
+  const u1b = tgCalls.length;
+  put("pkw_users/u9", { name: "سلمى محمد", phone: "01055556666", email: "s@x.com", updatedAt: Date.now() + 1000 });
+  await runCron(base + 600000);
+  assert.equal(tgCalls.slice(u1b).filter((c) => /حساب جديد/.test(c.body.text || "")).length, 0);
+  ok("profile edit does not re-announce the account");
+
+  /* زائر جديد */
+  const v0 = tgCalls.length;
+  put("pkw_visits/d3", { deviceId: "d3", firstSeenAt: Date.now() + 2000, lastSeenAt: Date.now() + 2000, visits: 1, ua: "Mozilla/5.0 (Windows) Chrome" });
+  await runCron(base + 720000);
+  const vn = tgCalls.slice(v0).find((c) => /زائر جديد/.test(c.body.text || ""));
+  assert.ok(vn, "new visitor notification sent");
+  assert.match(vn.body.text, /ويندوز/);
+  const v1b = tgCalls.length;
+  put("pkw_visits/d3", { deviceId: "d3", firstSeenAt: Date.now() + 2000, lastSeenAt: Date.now() + 9000, visits: 4, ua: "Mozilla/5.0 (Windows) Chrome" });
+  await runCron(base + 840000);
+  assert.equal(tgCalls.slice(v1b).filter((c) => /زائر جديد/.test(c.body.text || "")).length, 0);
+  ok("visitor notified once, not on every visit");
 }
 
 console.log("\nALL TESTS PASSED");

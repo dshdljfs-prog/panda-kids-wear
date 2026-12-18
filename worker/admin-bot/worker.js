@@ -108,7 +108,16 @@ async function fsQuery(env, collection, opts = {}) {
   const r = await fetch(`${base(env)}:runQuery`, { method: "POST", headers: { ...(await auth(env)), "content-type": "application/json" }, body: JSON.stringify({ structuredQuery: q }) });
   if (!r.ok) throw new Error("fs_query_" + r.status);
   const rows = await r.json();
-  return rows.filter((x) => x.document).map((x) => docOf(x.document));
+  return rows.filter((x) => x.document).map((x) => { const d = docOf(x.document); d._created = Date.parse(x.document.createTime || "") || 0; return d; });
+}
+async function fsCount(env, collection) {
+  try {
+    const r = await fetch(`${base(env)}:runAggregationQuery`, { method: "POST", headers: { ...(await auth(env)), "content-type": "application/json" }, body: JSON.stringify({ structuredQuery: { from: [{ collectionId: collection }] }, aggregationQuery: { aggregate: { count: { alias: "c" } } } }) });
+    if (!r.ok) throw new Error("fs_count_" + r.status);
+    const rows = await r.json();
+    const hit = rows.find((x) => x && x.result) || {};
+    return Number(((((hit.result || {}).aggregateFields || {}).c || {}).integerValue) || 0);
+  } catch (e) { console.log("count_fail", collection, e.message); return null; }
 }
 async function fsPatch(env, path, obj) {
   const mask = Object.keys(obj).map((k) => "updateMask.fieldPaths=" + encodeURIComponent(k)).join("&");
@@ -157,6 +166,22 @@ async function flowTake(env, chatId, kind) {
   return f;
 }
 
+/* ---------- علامات القراءة وذاكرة منع التكرار (KV) ---------- */
+async function kvGet(env, k) { try { return env.STATE ? await env.STATE.get(k) : null; } catch (e) { return null; } }
+async function kvPut(env, k, v) { try { if (env.STATE) await env.STATE.put(k, String(v)); } catch (e) { console.log("kv_put_fail", k, e.message); } }
+async function markOf(env, k, fallback) { const v = await kvGet(env, "mark:" + k); if (v) return Number(v) || 0; return Number(fallback) || 0; }
+const seenOf = async (env, k) => { try { const v = await kvGet(env, "seen:" + k); return new Set(v ? JSON.parse(v) : []); } catch (e) { return new Set(); } };
+async function seenAdd(env, k, set, id) { set.add(String(id)); await kvPut(env, "seen:" + k, JSON.stringify([...set].slice(-150))); }
+/* يوم القاهرة (UTC+2 شتاءً و+3 صيفًا) */
+function cairoOffset(ms) {
+  try {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "Africa/Cairo", hour12: false, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+    return Date.UTC(+p.year, +p.month - 1, +p.day, Number(p.hour) % 24, +p.minute, +p.second) - ms;
+  } catch (e) { return 2 * 3600e3; }
+}
+function dayStart(ms) { const off = cairoOffset(ms); const s = ms + off; return s - (((s % 864e5) + 864e5) % 864e5) - off; }
+const clock = (ms) => new Date(Number(ms) || 0).toLocaleString("en-GB", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
 /* ---------- المالك ---------- */
 async function ownerId(env, state) {
   if (env.OWNER_TELEGRAM_ID) return String(env.OWNER_TELEGRAM_ID).trim();
@@ -184,6 +209,8 @@ async function allowed(env, fromId, perm) {
 function permFor(data) {
   if (data.startsWith("ad:") || data.startsWith("n:")) return "owner";
   if (data.startsWith("lg:")) return "owner";
+  if (data.startsWith("b:") || data.startsWith("bu:")) return "owner";
+  if (data.startsWith("v:")) return "orders";
   if (data.startsWith("o:") || data.startsWith("os:") || data.startsWith("oc:") || data.startsWith("cu:") || data.startsWith("cuo:") || data.startsWith("st:")) return "orders";
   if (data.startsWith("p:") || data.startsWith("pf:") || data.startsWith("pc:") || data.startsWith("pcat:") || data.startsWith("ph:") || data.startsWith("pd:") || data.startsWith("pa:") || data.startsWith("px:") || data.startsWith("cat:")) return "products";
   if (data.startsWith("rv:")) return "reviews";
@@ -239,8 +266,12 @@ function menuKb(p) {
   if (line4.length) rows.push(line4);
   const line5 = [];
   if (has("orders")) line5.push({ text: "📊 الأرقام", callback_data: "st:h" });
-  if (p.owner) line5.push({ text: "📋 السجل", callback_data: "lg:l" });
+  if (has("orders")) line5.push({ text: "👀 الزوار", callback_data: "v:h" });
   if (line5.length) rows.push(line5);
+  const line6 = [];
+  if (p.owner) line6.push({ text: "📋 السجل", callback_data: "lg:l" });
+  if (p.owner) line6.push({ text: "🚫 الحظر", callback_data: "b:l" });
+  if (line6.length) rows.push(line6);
   if (p.owner) rows.push([{ text: "👤 الإدمنز", callback_data: "ad:l" }, { text: "🔔 إشعارات", callback_data: "n:h" }]);
   if (!rows.length) rows.push([{ text: "مفيش صلاحيات لسه", callback_data: "m:home" }]);
   return kb(rows);
@@ -533,6 +564,7 @@ async function customerDetail(env, chatId, messageId, uid) {
     `طلبات: <b>${orders.length}</b> · مدفوع: <b>${money(spent)}</b>` + (last ? `\nآخر طلب: ${esc(last.id)} · ${STATUS[last.status] || last.status}` : "");
   return edit(env, chatId, messageId, text, kb([
     [{ text: "📦 طلباته", callback_data: "cuo:" + uid }],
+    [{ text: "🚫 حظر", callback_data: "bu:" + uid }],
     [back("cu:l:0", "⬅️ العملاء")],
   ]));
 }
@@ -714,6 +746,71 @@ async function statsScreen(env, chatId, messageId) {
     `مستنية متابعة: <b>${pending}</b>\n\n<b>آخر ٧ أيام</b>: ${week.length} طلب · ${money(sum(week))}\n` +
     days.join("\n") + `\n\nمخزون قارب يخلص: <b>${low.length}</b> · خلص: <b>${out.length}</b>`;
   return edit(env, chatId, messageId, text, kb([[{ text: "🔄 تحديث", callback_data: "st:h" }], [back("m:home", "🏠 القائمة")]]));
+}
+
+/* ============================ الحظر ============================ */
+const BAN_TYPE = { phone: "📱 موبايل", uid: "🆔 uid", email: "✉️ إيميل" };
+function banKey(type, value) {
+  const v = String(value || "").trim();
+  if (type === "phone") { const d = v.replace(/[^0-9]/g, "").replace(/^0020/, "").replace(/^20/, "0"); return /^01[0-9]{9}$/.test(d) ? d : null; }
+  if (type === "email") { const e = v.toLowerCase(); return /^[^\s@/]{2,100}@[^\s@/]+\.[^\s@/]{2,20}$/.test(e) ? e : null; }
+  if (type === "uid") return /^[A-Za-z0-9_-]{2,128}$/.test(v) ? v : null;
+  return null;
+}
+const banActive = (b) => !Number(b.until || 0) || Number(b.until) > Date.now();
+async function bansScreen(env, chatId, messageId) {
+  const all = await fsQuery(env, "pkw_bans", { limit: 100 });
+  const list = all.filter(banActive).sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
+  const rows = list.slice(0, 12).map((b) => [{ text: clip(`🚫 ${BAN_TYPE[b.type] || b.type || ""} ${b.id}${b.reason ? " · " + b.reason : ""}`, 58), callback_data: "b:v:" + b.id }]);
+  rows.push([{ text: "➕ حظر جديد", callback_data: "b:n" }, back("m:home", "🏠 القائمة")]);
+  const head = `🚫 <b>الحظر</b> — شغال دلوقتي: <b>${list.length}</b>` + (all.length > list.length ? `\n(وفيه ${all.length - list.length} حظر قديم انتهى)` : "");
+  return edit(env, chatId, messageId, head, kb(rows));
+}
+async function banDetail(env, chatId, messageId, key) {
+  const b = await fsGet(env, "pkw_bans/" + key);
+  if (!b) return edit(env, chatId, messageId, "الحظر مش موجود (يمكن اترفع).", kb([[back("b:l")]]));
+  const text = `🚫 <b>${esc(b.id || key)}</b>\nالنوع: ${BAN_TYPE[b.type] || b.type || "—"}` +
+    `\nالسبب: ${esc(b.reason || "بدون سبب مسجل")}` +
+    `\nمن: ${clock(b.at)}` +
+    (Number(b.until || 0) ? `\nلحد: ${clock(b.until)}` : "\nالمدة: دائم") +
+    (b.by ? `\nبواسطة: ${esc(b.by)}` : "") + (banActive(b) ? "" : "\n\n⚠️ الحظر ده انتهى وقته");
+  return edit(env, chatId, messageId, text, kb([
+    [{ text: "🗑️ رفع الحظر", callback_data: "b:u:" + (b.id || key) }],
+    [back("b:l", "⬅️ الحظر")],
+  ]));
+}
+async function banAskValue(env, chatId, type) {
+  await flowSet(env, chatId, { kind: "ban_new", step: "value", data: { type } });
+  const ph = type === "phone" ? "01012345678" : type === "email" ? "name@mail.com" : "uid الحساب";
+  return ask(env, chatId, `اكتب ${BAN_TYPE[type]} اللي عايز تحظره:`, ph);
+}
+async function banConfirm(env, chatId, f) {
+  const d0 = f.data || {};
+  const text = `تأكيد الحظر\n\n<b>${esc(d0.value)}</b> (${BAN_TYPE[d0.type] || d0.type})\n` +
+    `السبب: ${esc(d0.reason || "بدون")}\n` +
+    (Number(d0.until || 0) ? `لحد: ${clock(d0.until)}` : "المدة: دائم");
+  return send(env, chatId, text, kb([[{ text: "🚫 أيوه احظره", callback_data: "b:ok" }, { text: "إلغاء", callback_data: "b:no" }]]));
+}
+
+/* ============================ الزوار ============================ */
+function visitLabel(v) {
+  const ua = String(v.ua || "");
+  const dev = /iphone|ipad|ios/i.test(ua) ? "آيفون" : /android/i.test(ua) ? "أندرويد" : /windows/i.test(ua) ? "ويندوز" : /mac/i.test(ua) ? "ماك" : "جهاز";
+  const app = /chrome|crios/i.test(ua) ? "كروم" : /safari/i.test(ua) ? "سفاري" : /firefox/i.test(ua) ? "فايرفوكس" : "";
+  const n = Number(v.visits || 0);
+  return `${dev}${app ? " · " + app : ""} · ${clock(v.lastSeenAt)}${n > 1 ? ` · ${n} زيارة` : ""}${v.uid ? " · مسجل" : ""}`;
+}
+async function visitsScreen(env, chatId, messageId) {
+  const all = await fsQuery(env, "pkw_visits", { limit: 150, orderBy: "lastSeenAt", dir: "DESCENDING" });
+  const d0 = dayStart(Date.now());
+  const activeToday = all.filter((v) => (Number(v.lastSeenAt) || 0) >= d0);
+  const newToday = all.filter((v) => (Number(v.firstSeenAt) || 0) >= d0);
+  const rows = all.slice(0, 20).map((v) => [{ text: clip(visitLabel(v), 58), callback_data: "v:x" }]);
+  rows.push([{ text: "🔄 تحديث", callback_data: "v:h" }, back("m:home", "🏠 القائمة")]);
+  const text = `👀 <b>الزوار</b>\nالنهاردة: <b>${activeToday.length}</b> جهاز فتح المتجر\n` +
+    `أول مرة يدخلوا النهاردة: <b>${newToday.length}</b>\n` +
+    (all.length ? `\nآخر 20 جهاز (بآخر زيارة):` : "\nلسه مفيش زوار متسجلين — أول ما حد يفتح المتجر هيظهر هنا.");
+  return edit(env, chatId, messageId, text, kb(rows));
 }
 
 /* ============================ السجل ============================ */
@@ -951,7 +1048,7 @@ async function onMessage(env, msg, fromId) {
   if (Array.isArray(msg.photo) && msg.photo.length) return handlePhoto(env, msg, chatId);
 
   const f = await flowGet(env, chatId);
-  const FLOW_PERM = { product_new: "products", product_field: "products", cat_new: "products", cat_rename: "products", order_search: "orders", coupon_new: "coupons", setting: "settings", wheel_prize: "wheel", wheel_time: "wheel", prize_field: "wheel", grant: "wheel", grant_search: "wheel", admin_add: "owner", notif: "owner" };
+  const FLOW_PERM = { product_new: "products", product_field: "products", cat_new: "products", cat_rename: "products", order_search: "orders", coupon_new: "coupons", setting: "settings", wheel_prize: "wheel", wheel_time: "wheel", prize_field: "wheel", grant: "wheel", grant_search: "wheel", admin_add: "owner", notif: "owner", ban_new: "owner" };
   if (f && Date.now() - Number(f.at || 0) <= FLOW_TTL) {
     const fp = FLOW_PERM[f.kind];
     if (fp === "owner" && !(await permsOf(env, fromId)).owner) { await flowClear(env, chatId); return send(env, chatId, "ده للمالك بس."); }
@@ -1073,6 +1170,35 @@ async function onMessage(env, msg, fromId) {
           return pushPreview(env, chatId, { data: full });
         }
       }
+      if (f.kind === "ban_new") {
+        const d0 = f.data || {};
+        if (f.step === "value") {
+          const key = banKey(d0.type, msg.text);
+          if (!key) return send(env, chatId, d0.type === "phone" ? "رقم الموبايل لازم 11 رقم ويبدأ بـ 01." : d0.type === "email" ? "الإيميل مش صحيح." : "الـ uid لازم حروف وأرقام إنجليزي (4 على الأقل).");
+          const exists = await fsGet(env, "pkw_bans/" + key);
+          if (exists && banActive(exists)) {
+            await flowClear(env, chatId);
+            return send(env, chatId, `ده محظور بالفعل: <b>${esc(key)}</b>` + (exists.reason ? `\nالسبب: ${esc(exists.reason)}` : ""), kb([[{ text: "الحظر", callback_data: "b:l" }]]));
+          }
+          await flowSet(env, chatId, { kind: "ban_new", step: "reason", data: { ...d0, value: key } });
+          return ask(env, chatId, "السبب (هيتسجل مع الحظر، أو «-» لو مش عايز):", "سبام في التقييمات");
+        }
+        if (f.step === "reason") {
+          const r = String(msg.text || "").trim();
+          const reason = r === "-" ? "" : text1(r, 100);
+          if (r !== "-" && !reason) return send(env, chatId, "السبب لازم من 1 لـ 100 حرف، أو «-».");
+          await flowSet(env, chatId, { kind: "ban_new", step: "days", data: { ...d0, reason } });
+          return ask(env, chatId, "يحظر لمدة كام يوم؟ (0 = دائم)", "0");
+        }
+        if (f.step === "days") {
+          const n = num(msg.text, 0, 3650);
+          if (n == null) return send(env, chatId, "لازم رقم من 0 لـ 3650 (0 = دائم).");
+          const until = n > 0 ? Date.now() + Math.floor(n) * 864e5 : 0;
+          const nf = { kind: "ban_new", step: "confirm", data: { ...d0, until } };
+          await flowSet(env, chatId, nf);
+          return banConfirm(env, chatId, nf);
+        }
+      }
       if (f.kind === "grant_search") {
         await flowClear(env, chatId);
         return grantsScreen(env, chatId, null, 0, msg.text);
@@ -1155,6 +1281,55 @@ async function onCallback(env, cq, fromId) {
     if (d === "lg:l") return logScreen(env, chatId, messageId);
     if (d === "lg:x") return;
     if (d === "st:h") return statsScreen(env, chatId, messageId);
+
+    /* الزوار */
+    if (d === "v:h") return visitsScreen(env, chatId, messageId);
+    if (d === "v:x") return;
+
+    /* الحظر */
+    if (d === "b:l") return bansScreen(env, chatId, messageId);
+    if (d === "b:n") return send(env, chatId, "تحظر بإيه؟", kb([
+      [{ text: "📱 رقم موبايل", callback_data: "b:t:phone" }, { text: "🆔 uid", callback_data: "b:t:uid" }],
+      [{ text: "✉️ إيميل", callback_data: "b:t:email" }],
+    ]));
+    if (d.startsWith("b:t:")) return banAskValue(env, chatId, d.slice(4));
+    if (d === "b:no") { await flowClear(env, chatId); return bansScreen(env, chatId, messageId); }
+    if (d === "b:ok") {
+      const f = await flowTake(env, chatId, "ban_new");
+      if (!f || f.step !== "confirm") return send(env, chatId, "الخطوة انتهت — ابدأ من الأول.");
+      const d0 = f.data || {};
+      const key = banKey(d0.type, d0.value);
+      if (!key) { await flowClear(env, chatId); return send(env, chatId, "القيمة مش صحيحة، ابدأ من الأول."); }
+      const exists = await fsGet(env, "pkw_bans/" + key);
+      if (exists && banActive(exists)) { await flowClear(env, chatId); return send(env, chatId, `ده محظور بالفعل: <b>${esc(key)}</b>`, kb([[{ text: "الحظر", callback_data: "b:l" }]])); }
+      const doc = { type: d0.type, value: key, reason: d0.reason || "", by: "bot:" + fromId, at: Date.now() };
+      if (Number(d0.until || 0)) doc.until = Number(d0.until);
+      await fsCreate(env, "pkw_bans/" + key, doc);
+      await audit(env, fromId, "حظر عميل", `${key}${d0.reason ? " · " + d0.reason : ""}`);
+      await flowClear(env, chatId);
+      await done(env, fromId, chatId, `اتحظر <b>${esc(key)}</b>` + (Number(d0.until || 0) ? `\nلحد ${clock(d0.until)}` : "\nدائم"), kb([[{ text: "الحظر", callback_data: "b:l" }]]));
+      return bansScreen(env, chatId, messageId);
+    }
+    if (d.startsWith("b:ux:")) {
+      const key = d.slice(5);
+      const b = await fsGet(env, "pkw_bans/" + key);
+      await fsDelete(env, "pkw_bans/" + key);
+      await audit(env, fromId, "رفع حظر", key);
+      await done(env, fromId, chatId, `اترفع الحظر عن <b>${esc(key)}</b>` + (b && b.reason ? `\nكان السبب: ${esc(b.reason)}` : ""));
+      return bansScreen(env, chatId, messageId);
+    }
+    if (d.startsWith("b:u:")) {
+      const key = d.slice(4);
+      return edit(env, chatId, messageId, `ترفع الحظر عن <b>${esc(key)}</b>؟`, kb([[{ text: "🗑️ أيوه", callback_data: "b:ux:" + key }, { text: "رجوع", callback_data: "b:v:" + key }]]));
+    }
+    if (d.startsWith("b:v:")) return banDetail(env, chatId, messageId, d.slice(4));
+    if (d.startsWith("bu:")) {
+      const uid = d.slice(3);
+      const exists = await fsGet(env, "pkw_bans/" + uid);
+      if (exists && banActive(exists)) return send(env, chatId, `ده محظور بالفعل: <b>${esc(uid)}</b>`, kb([[{ text: "الحظر", callback_data: "b:l" }]]));
+      await flowSet(env, chatId, { kind: "ban_new", step: "reason", data: { type: "uid", value: uid } });
+      return ask(env, chatId, `حظر الحساب <code>${esc(uid)}</code> — السبب؟ (أو «-»)` , "طلب وهمي");
+    }
 
     /* الإشعارات */
     if (d === "n:h") return notifyScreen(env, chatId, messageId);
@@ -1508,9 +1683,82 @@ async function notifyOrder(env, chatId, o) {
   ]));
 }
 
+/* ============================ إشعارات الحسابات والزوار ============================ */
+function newUserText(u) {
+  const prov = String(u.provider || u.signInMethod || u.providerId || "").toLowerCase();
+  const how = /google/.test(prov) ? "جوجل" : /(password|email)/.test(prov) ? "إيميل وباسورد" : "";
+  const lines = ["👤 <b>حساب جديد</b>", esc(u.name || "بدون اسم") + (u.phone ? ` — ${esc(u.phone)}` : "")];
+  if (u.email) lines.push(`✉️ ${esc(u.email)}`);
+  if (how) lines.push(`الدخول: ${how}`);
+  const at = Number(u._created || u.createdAt || u.updatedAt || 0);
+  if (at) lines.push(`🕐 ${clock(at)}`);
+  return lines.join("\n");
+}
+const newVisitText = (v) => `👀 <b>زائر جديد</b>\n${visitLabel(v)}\n${v.uid ? "👤 داخل بحسابه" : "زائر مش مسجل"}`;
+
 /* ============================ المهمة الدورية ============================ */
-async function tick(env) {
+async function pollOrders(env, owner, st) {
+  let since = await markOf(env, "orders", st.lastOrderTs);
+  if (!since) { await kvPut(env, "mark:orders", Date.now()); await patchState(env, { lastOrderTs: Date.now() }); return; }
+  const seen = await seenOf(env, "orders");
+  const orders = await fsQuery(env, "pkw_orders", {
+    limit: 20, orderBy: "createdAt", dir: "ASCENDING",
+    where: { fieldFilter: { field: { fieldPath: "createdAt" }, op: "GREATER_THAN_OR_EQUAL", value: { integerValue: String(since) } } },
+  });
+  let maxTs = since;
+  for (const o of orders) {
+    maxTs = Math.max(maxTs, Number(o.createdAt) || 0);
+    if (seen.has(o.id)) continue;
+    if (o.status !== "cancelled") await notifyOrder(env, owner, o);
+    await seenAdd(env, "orders", seen, o.id);
+  }
+  if (maxTs > since) { await kvPut(env, "mark:orders", maxTs); await patchState(env, { lastOrderTs: maxTs }); }
+}
+
+/* حسابات جديدة: العلامة على وقت إنشاء المستند (createTime) — مش وقت آخر تعديل */
+async function pollUsers(env, owner) {
+  const count = await fsCount(env, "pkw_users");
+  const lastCount = Number(await kvGet(env, "cnt:users")) || 0;
+  if (count != null && count === lastCount) return;
+  let since = await markOf(env, "users", 0);
+  if (!since) { await kvPut(env, "mark:users", Date.now()); if (count != null) await kvPut(env, "cnt:users", count); return; }
+  const seen = await seenOf(env, "users");
+  const users = await fsQuery(env, "pkw_users", { limit: 250 });
+  let maxC = since;
+  for (const u of users) maxC = Math.max(maxC, Number(u._created) || 0);
+  const fresh = users.filter((u) => (Number(u._created) || 0) > since && !seen.has(u.id)).sort((a, b) => (a._created || 0) - (b._created || 0));
+  for (const u of fresh) {
+    await send(env, owner, newUserText(u), kb([[{ text: "👤 العميل", callback_data: "cu:" + u.id }, { text: "🚫 حظر", callback_data: "bu:" + u.id }]]));
+    await seenAdd(env, "users", seen, u.id);
+  }
+  if (maxC > since) await kvPut(env, "mark:users", maxC);
+  if (count != null) await kvPut(env, "cnt:users", count);
+}
+
+/* زوار جدد: صف واحد لكل جهاز، فالإشعار مرة واحدة عند أول ظهور */
+async function pollVisits(env, owner) {
+  const count = await fsCount(env, "pkw_visits");
+  const lastCount = Number(await kvGet(env, "cnt:visits")) || 0;
+  if (count != null && count === lastCount) return;
+  let since = await markOf(env, "visits", 0);
+  if (!since) { await kvPut(env, "mark:visits", Date.now()); if (count != null) await kvPut(env, "cnt:visits", count); return; }
+  const seen = await seenOf(env, "visits");
+  const rows = await fsQuery(env, "pkw_visits", { limit: 60, orderBy: "firstSeenAt", dir: "DESCENDING" });
+  let maxT = since;
+  for (const v of rows) maxT = Math.max(maxT, Number(v.firstSeenAt) || 0);
+  const fresh = rows.filter((v) => (Number(v.firstSeenAt) || 0) > since && !seen.has(v.id)).sort((a, b) => (a.firstSeenAt || 0) - (b.firstSeenAt || 0));
+  for (const v of fresh) {
+    await send(env, owner, newVisitText(v), kb([[{ text: "👀 الزوار", callback_data: "v:h" }]]));
+    await seenAdd(env, "visits", seen, v.id);
+  }
+  if (maxT > since) await kvPut(env, "mark:visits", maxT);
+  if (count != null) await kvPut(env, "cnt:visits", count);
+}
+
+async function tick(env, scheduledTime) {
   if (!env.BOT_TOKEN) return;
+  const at = Number(scheduledTime) || Date.now();
+  const minute = Math.floor(at / 60000);
   const st = await getState(env);
   if (env.WORKER_URL && env.WEBHOOK_SECRET && (!st.webhookAt || Date.now() - Number(st.webhookAt) > 3600 * 1000)) {
     const r = await tg(env, "setWebhook", { url: env.WORKER_URL, secret_token: env.WEBHOOK_SECRET, allowed_updates: ["message", "callback_query"] });
@@ -1518,22 +1766,9 @@ async function tick(env) {
   }
   const owner = await ownerId(env, st);
   if (!owner) return;
-  const since = Number(st.lastOrderTs || 0);
-  if (!since) { await patchState(env, { lastOrderTs: Date.now() }); return; }
-  let orders = [];
-  try {
-    orders = await fsQuery(env, "pkw_orders", {
-      limit: 20, orderBy: "createdAt", dir: "ASCENDING",
-      where: { fieldFilter: { field: { fieldPath: "createdAt" }, op: "GREATER_THAN", value: { integerValue: String(since) } } },
-    });
-  } catch (e) { console.log("orders_poll_fail", e.message); return; }
-  let maxTs = since;
-  for (const o of orders) {
-    maxTs = Math.max(maxTs, Number(o.createdAt) || 0);
-    if (o.status === "cancelled") continue;
-    await notifyOrder(env, owner, o);
-  }
-  if (maxTs > since) await patchState(env, { lastOrderTs: maxTs });
+  try { await pollOrders(env, owner, st); } catch (e) { console.log("orders_poll_fail", e.message); }
+  if (minute % 5 === 0) { try { await pollUsers(env, owner); } catch (e) { console.log("users_poll_fail", e.message); } }
+  if (minute % 2 === 0) { try { await pollVisits(env, owner); } catch (e) { console.log("visits_poll_fail", e.message); } }
 }
 
 /* ============================ HTTP ============================ */
@@ -1569,5 +1804,5 @@ export default {
     } catch (e) { console.log("update_fail", e && e.message); }
     return jsonRes({ ok: true });
   },
-  async scheduled(event, env, ctx) { ctx.waitUntil(tick(env)); },
+  async scheduled(event, env, ctx) { ctx.waitUntil(tick(env, event && event.scheduledTime)); },
 };
