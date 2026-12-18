@@ -212,6 +212,7 @@ const DEFAULTS = {
   soundOn: true,
   play: { guestsAllowed: false, spinsPerPeriod: 1, period: "day", customDays: 7, cooldownSeconds: 0 },
   coupon: { expiryDays: 14, minOrder: 0, singleUse: true },
+  window: { on: false, fromAt: 0, toAt: 0, daily: false, dailyFrom: 1080, dailyTo: 1380, tzOffsetMinutes: 120 },
   colors: { ring: ["#c9a227", "#0b0b0b", "#e8d9a8", "#7a1f1f"], text: "#ffffff", hub: "#0b0b0b", pointer: "#c9a227", bg: "#faf7f1" },
 };
 function mergeConfig(raw) {
@@ -219,8 +220,42 @@ function mergeConfig(raw) {
   c.play = { ...DEFAULTS.play, ...((raw && raw.play) || {}) };
   c.coupon = { ...DEFAULTS.coupon, ...((raw && raw.coupon) || {}) };
   c.colors = { ...DEFAULTS.colors, ...((raw && raw.colors) || {}) };
+  c.window = { ...DEFAULTS.window, ...((raw && raw.window) || {}) };
   return c;
 }
+/* Is the wheel open right now? Absolute from/to plus an optional daily window.
+   tzOffsetMinutes is the store's offset from UTC (Cairo = 120). */
+function windowState(cfg, t) {
+  const w = (cfg && cfg.window) || {};
+  if (w.on !== true) return { open: true, nextOpenAt: 0, closeAt: 0, reason: "off" };
+  const tz = Number(w.tzOffsetMinutes);
+  const off = Number.isFinite(tz) ? tz : 120;
+  const fromAt = Number(w.fromAt) || 0;
+  const toAt = Number(w.toAt) || 0;
+  if (fromAt && t < fromAt) return { open: false, nextOpenAt: fromAt, closeAt: toAt, reason: "before" };
+  if (toAt && t >= toAt) return { open: false, nextOpenAt: 0, closeAt: toAt, reason: "after" };
+  if (w.daily === true) {
+    const clamp = (n, a, b) => Math.max(a, Math.min(b, Number.isFinite(n) ? n : a));
+    const startMin = clamp(Number(w.dailyFrom), 0, 1439);
+    const endMin = clamp(Number(w.dailyTo), 0, 1440);
+    if (startMin === endMin) return { open: true, nextOpenAt: 0, closeAt: 0, reason: "all-day" };
+    const localMs = t + off * 60000;
+    const dayStart = Math.floor(localMs / 86400000) * 86400000;
+    const startAt = dayStart + startMin * 60000 - off * 60000;
+    const endAt = dayStart + endMin * 60000 - off * 60000;
+    if (endMin > startMin) {
+      if (t < startAt) return { open: false, nextOpenAt: startAt, closeAt: endAt, reason: "daily-before" };
+      if (t >= endAt) return { open: false, nextOpenAt: startAt + 86400000, closeAt: endAt + 86400000, reason: "daily-after" };
+      return { open: true, nextOpenAt: 0, closeAt: endAt, reason: "daily-open" };
+    }
+    /* window crosses midnight, e.g. 22:00 to 02:00 */
+    if (t >= startAt) return { open: true, nextOpenAt: 0, closeAt: endAt + 86400000, reason: "daily-open" };
+    if (t < endAt) return { open: true, nextOpenAt: 0, closeAt: endAt, reason: "daily-open" };
+    return { open: false, nextOpenAt: startAt, closeAt: endAt, reason: "daily-before" };
+  }
+  return { open: true, nextOpenAt: 0, closeAt: 0, reason: "open" };
+}
+
 function periodWindow(cfg, t) {
   t = t || now();
   const play = cfg.play || {};
@@ -309,6 +344,7 @@ async function configRoute(env) {
       panda_ar: cfg.panda_ar || [], panda_en: cfg.panda_en || [],
       win_ar: cfg.win_ar, win_en: cfg.win_en, lose_ar: cfg.lose_ar, lose_en: cfg.lose_en,
       soundOn: cfg.soundOn !== false, play: cfg.play, coupon: cfg.coupon, colors: cfg.colors,
+      window: windowState(cfg, now()), windowCfg: cfg.window,
     },
     prizes: prizes.map(publicPrize),
     serverTime: now(),
@@ -338,6 +374,7 @@ async function stateRoute(req, env) {
     spinsLeft: Math.max(0, (Number(cfg.play.spinsPerPeriod) || 0) - used),
     spinsPerPeriod: Number(cfg.play.spinsPerPeriod) || 0,
     cooldownLeft: cdLeft,
+    window: windowState(cfg, now()),
     periodStart: win.start,
     periodEnd: win.start + win.lengthMs,
     serverTime: now(),
@@ -358,6 +395,10 @@ async function spinRoute(req, env) {
   }
   if (id.kind === "guest" && cfg.play.guestsAllowed === false) {
     return json({ error: "login_required", needLogin: true, guest: guestOut }, 401);
+  }
+  const ws = windowState(cfg, now());
+  if (!ws.open) {
+    return json({ error: "closed_window", closed: true, nextOpenAt: ws.nextOpenAt, closeAt: ws.closeAt, guest: guestOut }, 409);
   }
 
   const t = now();
