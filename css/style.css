@@ -486,6 +486,6 @@ body[data-page="contact"] .wa-fab{display:none}
 
 /* شريط التابات/الأقسام: بيسكرول أفقي وبيثبت على التاب المختار */
 .adm aside{overflow-x:auto;overflow-y:visible;scroll-behavior:smooth;scrollbar-width:thin}
-#catChips{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scroll-behavior:smooth;scrollbar-width:thin}
+#catChips{display:flex;flex-wrap:nowrap;gap:8px;overflow-x:auto;padding-bottom:6px;scroll-behavior:smooth;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
 #catChips .chip{flex:none;white-space:nowrap}
 @media(prefers-reduced-motion:reduce){.adm aside,#catChips{scroll-behavior:auto}}
