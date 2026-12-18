@@ -191,7 +191,6 @@ async function paintPane() {
       <div class="field"><label>رقم واتساب المتجر (بكود الدولة، مثال 201000000000)</label><input id="s_wa" value="${PKW.esc(s.whatsapp||"")}" placeholder="201000000000"></div>
       <div class="row2"><div class="field"><label>سعر الشحن</label><input id="s_ship" type="number" value="${Number(s.shipping||0)}"></div>
       <div class="field"><label>شحن مجاني فوق</label><input id="s_free" type="number" value="${Number(s.freeOver||0)}"></div></div>
-      <div class="field"><label>عنوان إنستاباي للتحويل (مثال: name@instapay أو 010xxxxxxxx)</label><input id="s_ip" value="${PKW.esc(s.instapay||"")}" placeholder="01000000000 أو name@instapay"></div>
       <div class="field"><label>شريط الإعلان (عربي)</label><input id="s_ann" value="${PKW.esc(s.announce_ar||"")}"></div>
       <button class="btn btn-gold" id="ssave">حفظ الإعدادات</button>
       <p class="muted" style="font-size:12.5px;margin-top:12px">الإعدادات دي هي اللي المتجر بيقراها (شحن، إعلان، رقم واتساب). مفيش فيها أي بيانات عملاء.</p></div>`;
@@ -201,7 +200,7 @@ async function paintPane() {
         whatsapp: document.getElementById("s_wa").value.replace(/[^0-9]/g,""),
         shipping: Number(document.getElementById("s_ship").value||0), freeOver: Number(document.getElementById("s_free").value||0),
         announce_ar: document.getElementById("s_ann").value,
-        instapay: String(document.getElementById("s_ip").value || "").trim(), currency: "EGP" }, { merge: true });
+        currency: "EGP" }, { merge: true });
       await PKW.loadCatalog(true); PKW.toast("تم الحفظ");
     };
   }

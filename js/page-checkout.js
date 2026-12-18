@@ -19,14 +19,6 @@ PKW.onAuth(() => { refreshAuthBox(); });
 function paintPayNotes() {
  const v = (document.querySelector('input[name=pay]:checked') || {}).value;
  document.getElementById("walletNote").classList.toggle("hide", v !== "wallet");
- const box = document.getElementById("instaNote");
- if (v === "instapay") {
-   const ip = String((PKW.S.settings && PKW.S.settings.instapay) || "").trim();
-   box.innerHTML = ip
-     ? `حوّل المبلغ على إنستاباي: <b style="font-size:14px">${PKW.esc(ip)}</b><br>بعد التحويل ابعت صورة التحويل على واتساب المتجر واكتب رقم الطلب.`
-     : "هنتواصل معاك على واتساب بعد الطلب ونبعتلك عنوان إنستاباي المتجر لتأكيد التحويل.";
-   box.classList.remove("hide");
- } else box.classList.add("hide");
 }
 document.querySelectorAll('input[name=pay]').forEach((r) => r.onchange = paintPayNotes);
 
