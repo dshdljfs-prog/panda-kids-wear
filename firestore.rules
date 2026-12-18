@@ -140,10 +140,12 @@ service cloud.firestore {
  && request.resource.data.items is list
  && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 30
  && isMoney(request.resource.data.subtotal)
- && isMoney(request.resource.data.shipping)
+ && (request.resource.data.shipping == null || isMoney(request.resource.data.shipping))
  && isMoney(request.resource.data.discount)
  && isMoney(request.resource.data.total)
- && request.resource.data.total <= request.resource.data.subtotal + request.resource.data.shipping
+ && (request.resource.data.shipping == null
+   ? request.resource.data.total == request.resource.data.subtotal - request.resource.data.discount
+   : request.resource.data.total <= request.resource.data.subtotal + request.resource.data.shipping)
  && request.resource.data.payment in ['cod', 'wallet']
  && request.resource.data.status == 'new'
  && request.resource.data.createdAt is number
