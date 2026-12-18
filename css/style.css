@@ -407,7 +407,9 @@ footer.site a:hover{color:var(--gold2)}
 @media(max-width:400px){.wa-card .num{font-size:16.5px}}
 
 /* مساحة أسفل الصفحة عشان أزرار التعويم ما تغطيش نص */
-@media(max-width:760px){body{padding-bottom:calc(150px + env(safe-area-inset-bottom))!important}}
+@media(max-width:760px){body{padding-bottom:calc(190px + env(safe-area-inset-bottom))!important}}
+/* على الشاشات الكبيرة الزر العايم بيقع على الفوتر، فبنخلي مساحة تحته */
+@media(min-width:761px){body.has-gift footer.site{padding-bottom:calc(96px + env(safe-area-inset-bottom))}}
 
 
 /* صفحة التواصل فيها كارت واتساب وفورم، فالزر العايم مش محتاج يغطي النص */
