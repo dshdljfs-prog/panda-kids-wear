@@ -114,3 +114,32 @@ PKW.boot("index.html");
     strip.classList.remove("hide");
   } catch (e) {}
 })();
+
+/* عروض شغالة بعدّاد وقت حقيقي من تواريخ الكوبونات */
+(function () {
+  var row = document.getElementById("offerRow"), strip = document.getElementById("offerStrip");
+  if (!row || !strip) return;
+  PKW.db.collection("pkw_coupons").get().then(function (q) {
+    var now = Date.now();
+    var list = q.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); })
+      .filter(function (c) { return c.active !== false && c.endsAt && Number(c.endsAt) > now; })
+      .sort(function (a, b) { return Number(a.endsAt) - Number(b.endsAt); })
+      .slice(0, 4);
+    if (!list.length) return;
+    function paint() {
+      row.innerHTML = list.map(function (c) {
+        var left = Math.max(0, Number(c.endsAt) - Date.now());
+        var d = Math.floor(left / 864e5), h = Math.floor(left % 864e5 / 36e5), m = Math.floor(left % 36e5 / 6e4);
+        var label = (c.type === "percent" ? c.value + "% خصم" : "خصم " + PKW.money(c.value));
+        var min = c.minOrder ? " · أقل قيمة " + PKW.money(c.minOrder) : "";
+        var t = d > 0 ? d + " يوم و " + h + " ساعة" : h > 0 ? h + " ساعة و " + m + " دقيقة" : m + " دقيقة";
+        return '<div class="offer-card"><b>' + PKW.esc(label) + '</b><span class="offer-code">' + PKW.esc(c.id) + '</span>' +
+          '<span class="muted" style="font-size:12px">' + PKW.esc(min.replace(/^ · /, "")) + '</span>' +
+          '<span class="offer-timer">ينتهي بعد ' + t + '</span></div>';
+      }).join("");
+    }
+    paint();
+    strip.classList.remove("hide");
+    setInterval(paint, 60000);
+  }).catch(function () {});
+})();

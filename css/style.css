@@ -371,3 +371,10 @@ footer.site a:hover{color:var(--gold2)}
 @keyframes pandaRing{0%,100%{transform:scale(1);opacity:.55}50%{transform:scale(1.06);opacity:.95}}
 @media(max-width:760px){.mascot{width:60px;height:60px;inset-inline-start:-6px;top:-22px}}
 @media(prefers-reduced-motion:reduce){.mascot img,.mascot .ring{animation:none}}
+
+/* offers with countdown */
+.offer-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.offer-card{background:linear-gradient(160deg,#fffdf7,#fbf3e2);border:1px solid rgba(201,162,39,.45);border-radius:16px;padding:14px;display:grid;gap:6px}
+.offer-card b{font-size:15px;color:var(--ink)}
+.offer-code{font-family:monospace;font-size:13px;font-weight:800;color:var(--gold3);letter-spacing:1px}
+.offer-timer{font-size:12px;font-weight:800;color:#8c2f26}
