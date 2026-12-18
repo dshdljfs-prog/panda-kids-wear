@@ -97,9 +97,14 @@ PKW.boot("index.html");
 /* بانرات المتجر من لوحة التحكم (مرتبة وممكن تتوقف) */
 (async function () {
   try {
-    const q = await PKW.db.collection("pkw_banners").get();
-    const list = q.docs.map((d) => ({ id: d.id, ...d.data() }))
-      .filter((b) => b.active !== false && b.image)
+    let list = ((PKW.S.settings || {}).banners || []).slice();
+    if (!list.length) {
+      try {
+        const q = await PKW.db.collection("pkw_banners").get();
+        list = q.docs.map((d) => ({ id: d.id, ...d.data() }));
+      } catch (e) { list = []; }
+    }
+    list = list.filter((b) => b.active !== false && b.image)
       .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
     if (!list.length) return;
     const strip = document.getElementById("bannerStrip"), row = document.getElementById("promoRow");

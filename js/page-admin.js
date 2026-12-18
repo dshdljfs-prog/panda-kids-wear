@@ -378,8 +378,13 @@ async function couponsPane(pane) {
   });
 }
 
+async function saveBanners(list) {
+  await DB.collection("pkw_public").doc("config").set({ banners: list }, { merge: true });
+  await PKW.loadCatalog(true);
+  await log("تحديث البانرات");
+}
 async function bannersPane(pane) {
-  const list = (await loadCol("pkw_banners")).sort((a, b) => (a.order || 0) - (b.order || 0));
+  const list = ((PKW.S.settings || {}).banners || []).slice().sort((a, b) => (a.order || 0) - (b.order || 0));
   pane.innerHTML = `<div class="panel"><h3 class="ph">بانرات الصفحة الرئيسية (${list.length})</h3>
     <p class="muted" style="font-size:12.5px">الصور بس على الخطة المجانية (الفيديو مش ممكن). تقدر تضيف لينك فيديو يوتيوب يفتح لما حد يضغط البانر.</p>
     <div class="adm-list" style="margin-top:12px">${list.map((b) => `<div class="adm-card">
@@ -407,20 +412,23 @@ async function bannersPane(pane) {
   };
   document.getElementById("badd").onclick = async () => {
     if (!picked) return PKW.toast("اختار صورة الأول");
-    await DB.collection("pkw_banners").add({ title: document.getElementById("bt").value.trim(), link: document.getElementById("bl").value.trim(), image: picked, order: Number(document.getElementById("bo").value || 0), active: true, createdAt: Date.now() });
+    const cur = ((PKW.S.settings || {}).banners || []).slice();
+    cur.push({ id: "b" + Date.now().toString(36), title: document.getElementById("bt").value.trim(), link: document.getElementById("bl").value.trim(), image: picked, order: Number(document.getElementById("bo").value || 0), active: true, createdAt: Date.now() });
+    await saveBanners(cur);
     await log("إضافة بانر"); PKW.toast("تمت الإضافة"); bannersPane(pane);
   };
   pane.querySelectorAll("[data-btoggle]").forEach((b) => b.onclick = async () => {
-    const x = list.find((y) => y.id === b.dataset.btoggle);
-    await DB.collection("pkw_banners").doc(x.id).set({ active: x.active === false }, { merge: true }); bannersPane(pane);
+    const cur = ((PKW.S.settings || {}).banners || []).map((x) => x.id === b.dataset.btoggle ? { ...x, active: x.active === false } : x);
+    await saveBanners(cur); bannersPane(pane);
   });
   pane.querySelectorAll("[data-bdel]").forEach((b) => b.onclick = async () => {
     if (!confirm("حذف البانر؟")) return;
-    await DB.collection("pkw_banners").doc(b.dataset.bdel).delete(); bannersPane(pane);
+    const cur = ((PKW.S.settings || {}).banners || []).filter((x) => x.id !== b.dataset.bdel);
+    await saveBanners(cur); bannersPane(pane);
   });
   pane.querySelectorAll("[data-bup]").forEach((b) => b.onclick = async () => {
-    const x = list.find((y) => y.id === b.dataset.bup);
-    await DB.collection("pkw_banners").doc(x.id).set({ order: Math.max(0, Number(x.order || 0) - 1) }, { merge: true }); bannersPane(pane);
+    const cur = ((PKW.S.settings || {}).banners || []).map((x) => x.id === b.dataset.bup ? { ...x, order: Math.max(0, Number(x.order || 0) - 1) } : x);
+    await saveBanners(cur); bannersPane(pane);
   });
 }
 
