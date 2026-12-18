@@ -489,3 +489,20 @@ body[data-page="contact"] .wa-fab{display:none}
 #catChips{display:flex;flex-wrap:nowrap;gap:8px;overflow-x:auto;padding-bottom:6px;scroll-behavior:smooth;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
 #catChips .chip{flex:none;white-space:nowrap}
 @media(prefers-reduced-motion:reduce){.adm aside,#catChips{scroll-behavior:auto}}
+
+/* الأقسام بصور منتجات حقيقية من الكتالوج */
+.cats{grid-auto-rows:1fr}
+.cat{position:relative;overflow:hidden;padding:0;aspect-ratio:1/1;min-height:118px;display:block;border-radius:var(--r);background:var(--cream2)}
+.cat .cat-photo{position:absolute;inset:0;display:block}
+.cat .cat-photo img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .5s ease}
+.cat:hover .cat-photo img{transform:scale(1.06)}
+.cat .cat-scrim{position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,11,11,0) 38%,rgba(11,11,11,.55) 78%,rgba(11,11,11,.72) 100%)}
+.cat .cat-ico{position:absolute;inset:0;display:grid;place-items:center;color:var(--gold3)}
+.cat .cat-ico svg{width:46px;height:46px}
+.cat .cat-txt{position:absolute;inset-inline:0;bottom:0;padding:10px 12px 12px;display:grid;gap:2px;text-align:start}
+.cat.has-photo .cat-txt b{color:#fff;font-size:14px;text-shadow:0 1px 6px rgba(0,0,0,.45)}
+.cat.has-photo .cat-txt span{color:#e9e2d4;font-size:11.5px}
+.cat:not(.has-photo) .cat-txt{position:static;text-align:center;padding:0 10px 14px}
+.cat:not(.has-photo){display:grid;align-content:center;gap:6px;padding-top:14px}
+.cat:not(.has-photo) .cat-ico{position:static}
+@media(max-width:430px){.cat{min-height:104px}.cat.has-photo .cat-txt b{font-size:13px}.cat .cat-txt{padding:8px 10px 10px}}

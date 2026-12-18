@@ -23,13 +23,22 @@ window.pagePaint = function () {
  const S = PKW.S;
  if (!S.products.length) return;
  document.getElementById("stProducts").textContent = S.products.length + "+";
+ const covers = (S.settings && S.settings.catCovers) || {};
+ const coverFor = (cid) => {
+  const manual = covers[cid] || (window.CAT_IMG || {})[cid] || "";
+  if (manual) return manual;
+  const withImg = S.products.filter((p) => p.cat === cid && (p.images || [])[0]);
+  const inStock = withImg.filter((p) => Number(p.stock || 0) > 0);
+  const pick = inStock[0] || withImg[0];
+  return pick ? pick.images[0] : "";
+ };
  document.getElementById("catGrid").innerHTML = S.cats.map((c) => {
   const n = S.products.filter((p) => p.cat === c.id).length;
-  const src = c.image || (window.CAT_IMG || {})[c.id] || "";
-  const ico = src
-    ? `<div class="ico has-img"><img src="${PKW.esc(src)}" alt="${PKW.esc(PKW.nm(c, "name"))}" loading="lazy" decoding="async"></div>`
-    : `<div class="ico">${CAT_ICON[c.id] || ""}</div>`;
-  return `<a class="cat" href="cat-${c.id}.html">${ico}<b>${PKW.esc(PKW.nm(c, "name"))}</b><span>${n} ${L("catProducts")}</span></a>`;
+  const src = coverFor(c.id);
+  const photo = src
+    ? `<span class="cat-photo"><img src="${PKW.esc(src)}" alt="${PKW.esc(PKW.nm(c, "name"))}" loading="lazy" decoding="async"></span><span class="cat-scrim"></span>`
+    : `<span class="cat-ico">${CAT_ICON[c.id] || ""}</span>`;
+  return `<a class="cat ${src ? "has-photo" : ""}" href="cat-${c.id}.html">${photo}<span class="cat-txt"><b>${PKW.esc(PKW.nm(c, "name"))}</b><span>${n} ${L("catProducts")}</span></span></a>`;
  }).join("");
  const grid = (el, list) => { document.getElementById(el).innerHTML = list.slice(0, 4).map(PKW.card).join(""); };
  grid("newGrid", S.products.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
