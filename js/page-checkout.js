@@ -14,8 +14,25 @@ function render() {
  const g = document.getElementById("f_gov");
  if (!g.options.length) g.innerHTML = PKW.govs.map((x) => `<option>${x}</option>`).join("");
 }
-window.pagePaint = function () { if (!PKW.S.products.length) return; render(); paintPayNotes(); refreshAuthBox(); };
+window.pagePaint = function () { if (!PKW.S.products.length) return; render(); applyPayMethods(); paintPayNotes(); refreshAuthBox(); };
 PKW.onAuth(() => { refreshAuthBox(); });
+function walletEnabled() {
+  const s = PKW.S.settings || {};
+  const num = String(s.walletNumber || "").replace(/[^0-9]/g, "");
+  return !!(s.payments && s.payments.wallet) && num.length >= 10;
+}
+function applyPayMethods() {
+  const opt = document.getElementById("walletOpt");
+  if (!opt) return;
+  const on = walletEnabled();
+  opt.classList.toggle("hide", !on);
+  if (!on) {
+    const r = opt.querySelector("input");
+    if (r) { r.checked = false; r.disabled = true; }
+    const cod = document.querySelector('input[name=pay][value=cod]');
+    if (cod) cod.checked = true;
+  }
+}
 function paintPayNotes() {
  const v = (document.querySelector('input[name=pay]:checked') || {}).value;
  document.getElementById("walletNote").classList.toggle("hide", v !== "wallet");
@@ -68,7 +85,8 @@ document.getElementById("submit").onclick = async () => {
  const gov = document.getElementById("f_gov").value;
  const addr = document.getElementById("f_addr").value.trim();
  const notes = document.getElementById("f_notes").value.trim();
- const payment = document.querySelector('input[name=pay]:checked').value;
+ let payment = (document.querySelector('input[name=pay]:checked') || { value: "cod" }).value;
+ if (payment === "wallet" && !walletEnabled()) payment = "cod";
  const hp = document.getElementById("f_hp");
  if (hp && hp.value) { PKW.toast("تعذر إرسال الطلب"); return; }
  if (name.length < 3) return PKW.toast("اكتب اسمك بالكامل");

@@ -441,7 +441,8 @@ function settingsPane(pane) {
       <div class="field"><label>أقل قيمة للطلب (0 = بدون)</label><input id="s_min" type="number" inputmode="decimal" value="${Number(s.minOrder || 0)}"></div></div>
     <div class="field"><label>طرق الدفع المتاحة</label>
       <label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" id="s_cod" ${s.payments && s.payments.cod === false ? "" : "checked"}> الدفع عند الاستلام</label>
-      <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-top:6px"><input type="checkbox" id="s_wallet" ${s.payments && s.payments.wallet ? "checked" : ""}> فودافون كاش (محتاج رقم مؤكد)</label></div>
+      <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-top:6px"><input type="checkbox" id="s_wallet" ${s.payments && s.payments.wallet ? "checked" : ""}> فودافون كاش (مش هيظهر للعميل غير لما تحط رقم المحفظة تحت)</label>
+      <div class="field" style="margin-top:8px"><label>رقم محفظة فودافون كاش (لو فاضي، الخيار مش بيظهر في الدفع)</label><input id="s_wnum" value="${PKW.esc(s.walletNumber || "")}" placeholder="010xxxxxxxx" inputmode="tel"></div></div>
     <button class="btn btn-gold" id="ssave">حفظ الإعدادات</button></div>
 
   <div class="panel" style="margin-top:16px"><h3 class="ph">الشحن لكل محافظة</h3>
@@ -481,6 +482,7 @@ function settingsPane(pane) {
       freeOver: Number(document.getElementById("s_free").value || 0),
       minOrder: Number(document.getElementById("s_min").value || 0),
       payments: { cod: document.getElementById("s_cod").checked, wallet: document.getElementById("s_wallet").checked },
+      walletNumber: document.getElementById("s_wnum").value.replace(/[^0-9]/g, ""),
       currency: "EGP"
     }, { merge: true });
     await log("حفظ إعدادات المتجر");
