@@ -178,7 +178,72 @@ function build() {
   root.add(shadow);
 
   parts = { head, eyes, brows, jaw, arms, body };
+  buildWord();
   return root;
+}
+
+
+/* الكلمة جوّه المشهد: بتترسم على كانفس بدقة عالية وبتتكشف من ناحية القلم */
+const WORD_W = 2048, WORD_H = 512;
+let wordFull = null, wordCanvas = null, wordCtx = null, wordTex = null, wordPlane = null;
+let wordCfg = { text: "باندا كيدز وير", size: 150 };
+
+function buildWord() {
+  wordFull = document.createElement("canvas");
+  wordFull.width = WORD_W; wordFull.height = WORD_H;
+  const g = wordFull.getContext("2d");
+  g.clearRect(0, 0, WORD_W, WORD_H);
+  g.direction = "rtl";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.font = "800 " + wordCfg.size + 'px "Playfair Display", "Cairo", "Segoe UI", serif';
+  const grad = g.createLinearGradient(0, 0, WORD_W, 0);
+  grad.addColorStop(0, "#8a6a12");
+  grad.addColorStop(0.35, "#c9a227");
+  grad.addColorStop(0.55, "#f3dfa0");
+  grad.addColorStop(0.78, "#c9a227");
+  grad.addColorStop(1, "#8a6a12");
+  g.fillStyle = grad;
+  g.fillText(wordCfg.text, WORD_W / 2, WORD_H / 2 + 8);
+
+  wordCanvas = document.createElement("canvas");
+  wordCanvas.width = WORD_W; wordCanvas.height = WORD_H;
+  wordCtx = wordCanvas.getContext("2d");
+  wordTex = new THREE.CanvasTexture(wordCanvas);
+  wordTex.anisotropy = 4;
+
+  const mat = new THREE.MeshBasicMaterial({ map: wordTex, transparent: true, depthWrite: false });
+  const h = 0.62, w = h * (WORD_W / WORD_H);
+  wordPlane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  wordPlane.position.set(-0.95, 0.05, 0.35);
+  wordPlane.userData = { w: w, h: h };
+  root.add(wordPlane);
+}
+
+function drawWordProgress(p) {
+  if (!wordCtx) return;
+  const cut = Math.max(0, Math.min(1, p));
+  const w = Math.round(WORD_W * cut);
+  wordCtx.clearRect(0, 0, WORD_W, WORD_H);
+  if (w > 0) wordCtx.drawImage(wordFull, WORD_W - w, 0, w, WORD_H, WORD_W - w, 0, w, WORD_H);
+  wordTex.needsUpdate = true;
+}
+
+function aimPaw(p) {
+  if (!parts.arms || !wordPlane) return;
+  const arm = parts.arms[-1];
+  if (!arm) return;
+  const cut = Math.max(0, Math.min(1, p));
+  const w = wordPlane.userData.w, h = wordPlane.userData.h;
+  const edgeX = wordPlane.position.x + (w / 2) - w * cut;
+  const target = new THREE.Vector3(edgeX, wordPlane.position.y - h * 0.1, wordPlane.position.z + 0.12);
+  const shoulder = arm.position.clone();
+  const dir = target.clone().sub(shoulder);
+  const dist = Math.max(0.2, dir.length());
+  arm.scale.y = Math.max(0.7, Math.min(2.1, dist / 0.5));
+  arm.rotation.z = Math.atan2(dir.x, -dir.y);
+  arm.rotation.x = -Math.atan2(dir.z, Math.hypot(dir.x, dir.y));
+  if (parts.head) { parts.head.rotation.y = -0.18 - cut * 0.12; parts.head.rotation.x = 0.08; }
 }
 
 function loop() {
@@ -240,8 +305,8 @@ export function mount(el) {
 
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 20);
-  camera.position.set(0, 0.06, 4.35);
-  camera.lookAt(0, -0.18, 0);
+  camera.position.set(-0.35, 0.0, 4.6);
+  camera.lookAt(-0.4, -0.12, 0);
 
   scene.add(new THREE.HemisphereLight(0xfffaf0, 0x3a342a, 1.45));
   const key = new THREE.DirectionalLight(0xfff3dd, 1.7);
@@ -282,28 +347,27 @@ export function mount(el) {
 }
 
 export function writeTo(p) {
-  if (!parts.arms) return;
   const t = Math.max(0, Math.min(1, p));
-  const arm = parts.arms[1];
-  // الدراع بتتحرك مع الكتابة: من بداية السطر (يمين) لآخره (شمال)
-  arm.rotation.z = -1.45 + t * 0.75;
-  arm.rotation.x = -0.55 + Math.sin(t * Math.PI) * 0.25;
-  if (parts.head) {
-    parts.head.rotation.y = -0.34 + t * 0.62;
-    parts.head.rotation.x = 0.1;
-  }
-  if (root) root.rotation.y = -0.16 + t * 0.3;
-  if (parts.jaw) parts.jaw.rotation.x = Math.abs(Math.sin(t * 22)) * 0.08;
+  drawWordProgress(t);
+  aimPaw(t);
+  if (parts.jaw) parts.jaw.rotation.x = Math.abs(Math.sin(t * 24)) * 0.06;
 }
 
 export function endWrite() {
-  if (root) root.rotation.y = 0;
   if (!parts.arms) return;
-  const arm = parts.arms[1];
-  arm.rotation.z = -0.18;
-  arm.rotation.x = 0;
+  Object.keys(parts.arms).forEach(function (k) {
+    var a = parts.arms[k];
+    a.scale.y = 1;
+    a.rotation.z = 0.18 * Number(k);
+    a.rotation.x = 0;
+  });
   if (parts.head) { parts.head.rotation.y = 0; parts.head.rotation.x = 0; }
   if (parts.jaw) parts.jaw.rotation.x = 0;
+}
+
+export function setWord(text) {
+  if (text) wordCfg.text = text;
+  if (wordFull) { buildWord(); drawWordProgress(0); }
 }
 
 export function react(name) {

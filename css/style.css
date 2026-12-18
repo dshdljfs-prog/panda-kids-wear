@@ -416,10 +416,10 @@ body[data-page="contact"] .wa-fab{display:none}
 
 /* شريط الباندا: مساحة خاصة بيها + اسم المتجر بيكتب نفسه */
 .mascot-band{background:linear-gradient(180deg,var(--cream) 0%,#fbf6ec 100%);border-block:1px solid var(--line);overflow:hidden}
-.mb-in{display:flex;align-items:center;gap:14px;min-height:168px;padding-block:10px}
-.mb-panda{width:142px;height:142px;flex:none;pointer-events:none}
+.mb-in{display:block;padding-block:8px}
+.mb-panda{width:100%;height:172px;pointer-events:none}
 .mb-panda canvas{display:block;width:100%!important;height:100%!important}
-.mb-text{min-width:0;flex:1}
+.mb-text{min-width:0}
 .mb-name{display:block;clip-path:inset(0 100% 0 0);font-family:"Playfair Display",Cairo,serif;font-weight:800;font-size:clamp(24px,7vw,40px);line-height:1.25;
   background:linear-gradient(100deg,#8a6a12 0%,#c9a227 28%,#f3dfa0 46%,#c9a227 62%,#8a6a12 100%);
   background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;
@@ -432,7 +432,7 @@ body[data-page="contact"] .wa-fab{display:none}
 @keyframes mb-fade{to{opacity:1;transform:none}}
 .mascot-band.static .mb-name{clip-path:none}
 .mascot-band.static .mb-sub{opacity:1;transform:none}
-@media(max-width:400px){.mb-panda{width:124px;height:124px}.mb-in{min-height:158px;gap:10px}}
+@media(max-width:400px){.mb-panda{height:150px}}
 @media(prefers-reduced-motion:reduce){.mascot-band.write .mb-name,.mascot-band.write .mb-sub{animation:none}.mb-name{clip-path:none}.mb-sub{opacity:1;transform:none}}
 
 /* لوحة الإدارة على الموبايل: صفوف الدفع والجداول */
@@ -469,3 +469,8 @@ body[data-page="contact"] .wa-fab{display:none}
 @keyframes ann-marquee{from{transform:translateX(0)}to{transform:translateX(-100%)}}
 @media(max-width:430px){.announce{font-size:11.5px;padding:7px 10px}}
 @media(prefers-reduced-motion:reduce){.announce.scroll .ann-track{animation:none;padding-inline-start:0}.announce{white-space:normal;overflow-wrap:anywhere}}
+
+/* الكلمة بقت جوه المشهد 3D، فالنص HTML بيبقى مخفي بصريًا ومتاح لقارئ الشاشة */
+.mascot-band .mb-name{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.mascot-band.no3d .mb-name{position:static;width:auto;height:auto;margin:0;overflow:visible;clip-path:none;white-space:normal;background:linear-gradient(100deg,#8a6a12,#c9a227 40%,#f3dfa0 55%,#c9a227 70%,#8a6a12);-webkit-background-clip:text;background-clip:text;color:transparent;font-size:clamp(24px,7vw,40px)}
+.mb-sub{text-align:center;margin-top:2px}

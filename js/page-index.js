@@ -162,7 +162,11 @@ PKW.boot("index.html");
   function mount() {
     if (mounted) return Promise.resolve(mod);
     mounted = true;
-    return import("./panda-3d.js?v=8").then(function (m) { mod = m; m.mount(host); return m; }).catch(function () { return null; });
+    return import("./panda-3d.js?v=9").then(function (m) {
+      mod = m; m.mount(host);
+      if (m.setWord) m.setWord(name.textContent.trim());
+      return m;
+    }).catch(function () { band.classList.add("no3d"); return null; });
   }
 
   function write() {
@@ -173,11 +177,9 @@ PKW.boot("index.html");
       function frame(now) {
         var p = Math.min(1, (now - t0) / DUR);
         var eased = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
-        name.style.clipPath = "inset(0 " + (100 - eased * 100).toFixed(2) + "% 0 0)";
         if (m && m.writeTo) m.writeTo(eased);
         if (p < 1) requestAnimationFrame(frame);
         else {
-          name.style.clipPath = "none";
           band.classList.add("written");
           if (m && m.endWrite) m.endWrite();
           try { sessionStorage.setItem("pkw_name_written", "1"); } catch (e) {}
