@@ -1,0 +1,24 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>qa admin layout</title>
+<link rel="stylesheet" href="css/style.css?v=33"></head>
+<body data-page="admin" style="background:var(--cream2)">
+<div class="wrap" style="max-width:520px;padding:14px">
+ <div class="panel"><h3 class="ph">إعدادات المتجر</h3>
+  <div class="row2"><div class="field"><label>قيمة الشحن (اتركها فاضية لحد ما تتأكد — المتجر هيقول للعميل "يتأكد قبل التسليم")</label><input id="s_ship" type="number" inputmode="decimal" value="" placeholder="—"></div>
+   <div class="field"><label>شحن مجاني فوق (فاضي أو 0 = مفيش)</label><input id="s_free" type="number" inputmode="decimal" value="" placeholder="—"></div></div>
+  <div class="field"><label>أقل قيمة للطلب (فاضي أو 0 = بدون)</label><input id="s_min" type="number" inputmode="decimal" value="" placeholder="—"></div>
+  <div class="field"><label>طرق الدفع المتاحة</label>
+   <label class="pay-opt"><input type="checkbox" id="s_cod" checked><span>الدفع عند الاستلام</span></label>
+   <label class="pay-opt"><input type="checkbox" id="s_wallet"><span>فودافون كاش <i class="pay-note">مش هيظهر للعميل غير لما تحط رقم المحفظة تحت</i></span></label>
+   <div class="field" style="margin-top:8px"><label>رقم محفظة فودافون كاش (لو فاضي، الخيار مش بيظهر في الدفع)</label><input id="s_wnum" value="" placeholder="010xxxxxxxx" inputmode="tel"></div></div>
+  <button class="btn btn-gold" id="ssave">حفظ الإعدادات</button></div>
+ <div class="panel" style="margin-top:16px"><h3 class="ph">الشحن لكل محافظة</h3>
+  <p class="muted" style="font-size:12.5px">أي محافظة من غير سعر، المتجر بيقول للعميل "الشحن بيتأكد معاك قبل التسليم" — مفيش أرقام مخترعة. <b>27 محافظة لسه بدون سعر.</b></p>
+  <div class="gov-grid">
+   <label class="gov-cell"><span>القاهرة</span><input type="number" placeholder="—"></label>
+   <label class="gov-cell"><span>الجيزة</span><input type="number" placeholder="—"></label>
+   <label class="gov-cell"><span>الإسكندرية</span><input type="number" placeholder="—"></label>
+   <label class="gov-cell"><span>كفر الشيخ</span><input type="number" placeholder="—"></label>
+  </div>
+  <button class="btn btn-dark btn-sm" style="margin-top:12px">حفظ أسعار الشحن</button></div>
+</div></body></html>
