@@ -39,13 +39,27 @@ async function refreshAuthBox() {
     msg.textContent = "مسجّل دخول" + (email ? " — " + email : "") + ". طلبك هيتحفظ في حسابك.";
     btn.textContent = "تسجيل الخروج";
     btn.onclick = async () => { await PKW.signOut(); refreshAuthBox(); };
+    const sb = document.getElementById("saveBox");
+    if (sb) sb.classList.remove("hide");
     try {
       const prof = await PKW.getProfile();
+      const setIf = (id, v) => { const el = document.getElementById(id); if (el && !el.value && v) el.value = v; };
       const nmEl = document.getElementById("f_name");
       if (nmEl && !nmEl.value && prof && prof.name) nmEl.value = prof.name;
       if (nmEl && !nmEl.value && PKW.S.user.displayName) nmEl.value = PKW.S.user.displayName;
+      const ship = await PKW.getShip();
+      if (ship) {
+        setIf("f_name", ship.name); setIf("f_phone", ship.phone);
+        setIf("f_addr", ship.address); setIf("f_notes", ship.notes);
+        const g = document.getElementById("f_gov");
+        if (g && ship.gov) { if (!g.options.length) g.innerHTML = PKW.govs.map((x) => `<option>${x}</option>`).join(""); if (PKW.govs.includes(ship.gov)) g.value = ship.gov; }
+      }
     } catch (e) {}
   } else {
+    const sb = document.getElementById("saveBox");
+    if (sb) sb.classList.add("hide");
+    ["f_name", "f_phone", "f_addr", "f_notes"].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ""; });
+    const gs = document.getElementById("f_gov"); if (gs) gs.selectedIndex = 0;
     msg.textContent = "ادخل بحساب جوجل وبياناتك هتتعبّى لوحدها، وتقدر تتابع طلبك من حسابك.";
     btn.textContent = "الدخول بحساب جوجل";
     btn.onclick = async () => {
@@ -77,6 +91,10 @@ document.getElementById("submit").onclick = async () => {
    items: T.lines.map((l) => ({ id: l.id, name: PKW.nm(l.p, "name"), size: l.size, color: l.color, qty: l.qty, price: Number(l.p.price) })),
    subtotal: T.sub, shipping: T.ship, discount: T.disc, total: T.total, coupon: coupon ? coupon.id : ""
   });
+  const sv = document.getElementById("f_save");
+  if (PKW.S.user && sv && sv.checked) {
+    try { await PKW.saveShip({ name, phone, gov, address: addr, notes }); } catch (e) { console.error(e); }
+  }
   localStorage.setItem("pkw_last_order", order.code);
   PKW.S.cart = []; PKW.saveCart(); sessionStorage.removeItem("pkw_coupon");
   document.getElementById("wrap").classList.add("hide");

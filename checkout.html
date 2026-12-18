@@ -45,6 +45,12 @@
   <div class="field"><label data-t="gov">المحافظة</label><select id="f_gov"></select></div>
   <div class="field"><label data-t="address">العنوان بالتفصيل</label><textarea id="f_addr" rows="3" placeholder="الشارع، رقم العمارة، الدور، علامة مميزة"></textarea></div>
   <div class="field"><label data-t="notes">ملاحظات (اختياري)</label><input id="f_notes"></div>
+  <div id="saveBox" class="hide" style="margin:2px 0 14px;padding:12px;border:1.5px dashed var(--line);border-radius:12px">
+   <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;font-size:13px">
+    <input type="checkbox" id="f_save" style="margin-top:3px">
+    <span>احفظ التعديلات لحسابي<br><span class="muted" style="font-size:12px">هتتعبّى لوحدها في الطلب الجاي. محفوظة في حسابك بس.</span></span>
+   </label>
+  </div>
   <h3>طريقة الدفع</h3>
   <div style="display:grid;gap:10px">
    <label class="panel" style="display:flex;gap:10px;align-items:center;cursor:pointer;padding:14px">
@@ -80,7 +86,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="js/core.js?v=10"></script>
-<script src="js/page-checkout.js?v=2"></script>
+<script src="js/core.js?v=11"></script>
+<script src="js/page-checkout.js?v=3"></script>
 </body>
 </html>

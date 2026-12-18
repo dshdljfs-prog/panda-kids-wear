@@ -229,6 +229,19 @@ const PKW = (() => {
     const d = await db.collection("pkw_users").doc(S.user.uid).get();
     return d.exists ? d.data() : null;
   }
+  async function getShip() {
+    if (!S.user) return null;
+    try { const d = await db.collection("pkw_users").doc(S.user.uid).get(); return d.exists ? (d.data().ship || null) : null; }
+    catch (e) { return null; }
+  }
+  async function saveShip(v) {
+    if (!S.user) return;
+    await db.collection("pkw_users").doc(S.user.uid).set({ ship: v, shipUpdatedAt: Date.now() }, { merge: true });
+  }
+  async function clearShip() {
+    if (!S.user) return;
+    await db.collection("pkw_users").doc(S.user.uid).set({ ship: null, shipUpdatedAt: Date.now() }, { merge: true });
+  }
   const isAdmin = () => !!(S.user && S.user.emailVerified && ["dshdljfs@gmail.com", "bod01276461885@gmail.com"].includes(S.user.email));
 
   /* ---------- ui ---------- */
@@ -373,5 +386,5 @@ const PKW = (() => {
   return { S, t, nm, money, esc, stars, boot, bootShell, loadCatalog, header, footer, paint, setLang, toast,
     productUrl, altText, card, bindCards, product, addToCart, setQty, removeLine, cartLines, cartTotals, cartCount, saveCart,
     favs: () => S.favs, toggleFav, createOrder, trackOrder, myOrders, getCoupon, getReviews, addReview,
-    onAuth, signIn, signUp, signInGoogle, googleRedirectResult, signOut, saveProfile, getProfile, isAdmin, waLink, govs, catName, db, auth };
+    onAuth, signIn, signUp, signInGoogle, googleRedirectResult, signOut, saveProfile, getProfile, getShip, saveShip, clearShip, isAdmin, waLink, govs, catName, db, auth };
 })();

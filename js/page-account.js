@@ -81,6 +81,17 @@ async function userView() {
         <button class="btn btn-line" id="out" style="width:100%;margin-top:8px">${PKW.t("logout")}</button>
       </div>
       <div class="panel" style="margin-top:16px">
+        <h3 style="margin-top:0;font-size:15px">بيانات التوصيل المحفوظة</h3>
+        <p class="muted" style="font-size:12.5px;margin:0 0 12px">بتتعبّى لوحدها وقت الطلب. تقدر تعدّلها قبل تأكيد أي طلب.</p>
+        <div class="field"><label>${PKW.t("name")}</label><input id="s_name" value="${PKW.esc((prof.ship && prof.ship.name) || "")}" autocomplete="name"></div>
+        <div class="field"><label>${PKW.t("phone")}</label><input id="s_phone" value="${PKW.esc((prof.ship && prof.ship.phone) || "")}" inputmode="tel" autocomplete="tel"></div>
+        <div class="field"><label>${PKW.t("gov")}</label><select id="s_gov">${PKW.govs.map((g) => `<option ${prof.ship && prof.ship.gov === g ? "selected" : ""}>${g}</option>`).join("")}</select></div>
+        <div class="field"><label>${PKW.t("address")}</label><textarea id="s_addr" rows="3">${PKW.esc((prof.ship && prof.ship.address) || "")}</textarea></div>
+        <div class="field"><label>ملاحظات التوصيل (اختياري)</label><input id="s_notes" value="${PKW.esc((prof.ship && prof.ship.notes) || "")}"></div>
+        <button class="btn btn-gold" id="ssave" style="width:100%">حفظ بيانات التوصيل</button>
+        <button class="btn btn-line" id="sclear" style="width:100%;margin-top:8px">مسح البيانات المحفوظة</button>
+      </div>
+      <div class="panel" style="margin-top:16px">
         <h3 style="margin-top:0;font-size:15px">${PKW.t("track")}</h3>
         <div style="display:flex;gap:8px"><input id="tcode" placeholder="PKW-XXXXXXXX" style="flex:1;padding:12px;border:1.5px solid var(--line);border-radius:11px"><button class="btn btn-dark btn-sm" id="tbtn">${PKW.t("track")}</button></div>
         <div id="tres" style="margin-top:12px"></div>
@@ -106,6 +117,28 @@ async function userView() {
       email: u.email, uid: u.uid, updatedAt: Date.now()
     });
     PKW.toast("تم الحفظ ✓");
+  };
+  document.getElementById("ssave").onclick = async () => {
+    const nm = document.getElementById("s_name").value.trim();
+    const ph = document.getElementById("s_phone").value.trim();
+    if (nm.length < 3) return PKW.toast("اكتب الاسم بالكامل");
+    if (ph && !/^01[0-9]{9}$/.test(ph)) return PKW.toast("رقم الموبايل مش صحيح (11 رقم يبدأ ب 01)");
+    try {
+      await PKW.saveShip({
+        name: nm, phone: ph,
+        gov: document.getElementById("s_gov").value,
+        address: document.getElementById("s_addr").value.trim(),
+        notes: document.getElementById("s_notes").value.trim()
+      });
+      PKW.toast("تم حفظ بيانات التوصيل");
+    } catch (e) { console.error(e); PKW.toast("مش قادر يحفظ دلوقتي، جرب تاني"); }
+  };
+  document.getElementById("sclear").onclick = async () => {
+    try {
+      await PKW.clearShip();
+      ["s_name", "s_phone", "s_addr", "s_notes"].forEach((id) => { document.getElementById(id).value = ""; });
+      PKW.toast("اتمسحت البيانات المحفوظة");
+    } catch (e) { console.error(e); PKW.toast("حصلت مشكلة، جرب تاني"); }
   };
   document.getElementById("out").onclick = () => PKW.signOut();
   document.getElementById("tbtn").onclick = doTrack;
