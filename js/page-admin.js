@@ -2,7 +2,7 @@
    الحماية الحقيقية في قواعد Firestore: المالك (allowlist) أو موظف مسجّل في pkw_staff بصلاحيات محددة. */
 const DB = PKW.db;
 const ALL = ["dashboard", "products", "orders", "customers", "coupons", "banners", "settings", "staff", "logs"];
-const BUILD = "2026-12-18 12:33";
+const BUILD = "2026-12-18 12:31";
 let tab = ((location.hash || "").slice(1)) || sessionStorage.getItem("pkw_tab") || "dashboard";
 let unlocked = false;
 let ME = { owner: false, staff: false, perms: [], email: "" };
@@ -26,7 +26,7 @@ function gateView(msg) {
     <div class="field"><input id="p" type="password" placeholder="كلمة السر" autocomplete="current-password"></div>
     <button class="btn btn-dark" id="go" style="width:100%">دخول</button>
     <div id="err" class="muted" style="font-size:12.5px;margin-top:10px;text-align:center">${PKW.esc(msg || "")}</div>
-    <div class="build-mark" style="text-align:center;margin-top:12px">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v31</span></div>
+    <div class="build-mark" style="text-align:center;margin-top:12px">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v32</span></div>
   </div></div>`;
   document.getElementById("g").onclick = () => {
     document.getElementById("err").textContent = "جاري فتح تسجيل الدخول…";
@@ -143,7 +143,7 @@ function shell() {
       <button id="out" style="color:#b03a2e">تسجيل الخروج</button></aside>
     <div id="pane"><div class="panel">جاري تحميل بيانات المتجر…</div></div>
   </div>
-  <div class="build-mark">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v31</span></div>`;
+  <div class="build-mark">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v32</span></div>`;
   document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { setTab(b.dataset.tab); });
   document.getElementById("out").onclick = () => { sessionStorage.removeItem("pkw_panel"); PKW.signOut(); };
   const rp = document.getElementById("reopen");
@@ -647,6 +647,38 @@ async function bannersPane(pane) {
   });
 }
 
+
+function outfitForm(o, all, done) {
+  const box = document.getElementById("ofReady");
+  const v = o || { name_ar: "", items: [], discount: 0, active: true };
+  box.innerHTML = `<div class="panel" style="margin-top:10px">
+    <div class="field"><label>اسم الطقم</label><input id="o_name" value="${PKW.esc(v.name_ar || "")}" placeholder="مثال: طقم خروج بناتي"></div>
+    <div class="field"><label>القطع</label><div class="pair-grid">${all.map((x) => `
+      <label class="pair-opt"><input type="checkbox" data-oi="${PKW.esc(x.id)}" ${(v.items || []).includes(x.id) ? "checked" : ""}><span>${PKW.esc(x.name_ar)}</span><i>${PKW.money(x.price)}</i></label>`).join("")}</div></div>
+    <div class="row2"><div class="field"><label>خصم الطقم % (اختياري)</label><input id="o_disc" type="number" min="0" max="50" value="${Number(v.discount || 0) || ""}" placeholder="—"></div>
+      <div class="field"><label>الحالة</label><select id="o_active"><option value="1" ${v.active !== false ? "selected" : ""}>ظاهر</option><option value="0" ${v.active === false ? "selected" : ""}>مخفي</option></select></div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-gold btn-sm" id="oSave">حفظ الطقم</button>
+      <button class="btn btn-ghost btn-sm" id="oCancel">إلغاء</button></div>
+    <div id="oState" class="muted" style="font-size:12px;margin-top:6px"></div></div>`;
+  document.getElementById("oCancel").onclick = () => { box.innerHTML = "جاري التحميل…"; done(); };
+  document.getElementById("oSave").onclick = async () => {
+    const items = [...box.querySelectorAll("[data-oi]:checked")].map((i) => i.dataset.oi);
+    const name = document.getElementById("o_name").value.trim();
+    const st = document.getElementById("oState");
+    if (!name) { st.textContent = "اكتب اسم للطقم"; return; }
+    if (items.length < 2) { st.textContent = "اختار قطعتين على الأقل"; return; }
+    const data = { name_ar: name.slice(0, 60), items: items.slice(0, 8), discount: Math.max(0, Math.min(50, Number(document.getElementById("o_disc").value || 0))), active: document.getElementById("o_active").value === "1", createdAt: (o && o.createdAt) || Date.now() };
+    try {
+      if (o && o.id) await DB.collection("pkw_outfits").doc(o.id).set(data, { merge: true });
+      else await DB.collection("pkw_outfits").add(data);
+      await log("حفظ طقم جاهز", name);
+      box.innerHTML = "جاري التحميل…"; done();
+    } catch (e) {
+      st.textContent = "تعذر الحفظ: " + (e.message || e) + (String(e.message || "").includes("permission") ? " — القواعد الجديدة لسه محتاجة نشر" : "");
+    }
+  };
+}
+
 function settingsPane(pane) {
   const s = PKW.S.settings || {};
   const govs = PKW.govs;
@@ -681,6 +713,18 @@ function settingsPane(pane) {
       <div class="muted" style="font-size:12px;margin-top:4px">الخصم بيتطبق فعليًا في السلة من خلال الكوبون ده — مفيش خصم بيتحسب في المتصفح من غير كوبون حقيقي.</div>
       <div id="of_stats" class="muted" style="font-size:12px;margin-top:8px">جاري قراءة إحصائيات الاستخدام…</div>
     </div>
+    <div class="field"><label>تنسيق الأطقم — أي منتج يتجوز مع أي</label>
+      <div class="muted" style="font-size:12px;margin-bottom:8px">من غير أي تخصيص، المتجر بيختار لوحده (نفس القسم/اللون/السعر/السن). لو حددت منتج هنا، الاقتراحات بتتحصر في اللي تختاره.</div>
+      <select id="pairBase" class="adm-sel" style="max-width:100%">
+        <option value="">— اختار منتج —</option>
+        ${PKW.S.allProducts.map((x) => `<option value="${PKW.esc(x.id)}">${PKW.esc(x.name_ar)}</option>`).join("")}
+      </select>
+      <div id="pairList" style="margin-top:10px"></div>
+      <div id="pairState" class="muted" style="font-size:12px;margin-top:6px"></div>
+    </div>
+    <div class="field"><label>أطقم جاهزة</label>
+      <div id="ofReady" class="muted" style="font-size:12px">جاري التحميل…</div>
+    </div>
     <button class="btn btn-gold" id="ssave">حفظ الإعدادات</button></div>
 
   <div class="panel" style="margin-top:16px"><h3 class="ph">الشحن لكل محافظة</h3>
@@ -712,6 +756,76 @@ function settingsPane(pane) {
     <div class="field"><label>نص صفحة "من نحن"</label><textarea id="s_about" rows="4">${PKW.esc(s.aboutText || "")}</textarea></div>
     <div class="field"><label>نص صفحة "الاستبدال والاسترجاع"</label><textarea id="s_ret" rows="4">${PKW.esc(s.returnsText || "")}</textarea></div>
     <button class="btn btn-dark btn-sm" id="ptsave">حفظ النصوص</button></div>`;
+
+  /* ---------- تنسيق الأطقم: اختيار شريك لكل منتج ---------- */
+  (function pairEditor() {
+    const sel = document.getElementById("pairBase");
+    const list = document.getElementById("pairList");
+    const st = document.getElementById("pairState");
+    if (!sel) return;
+    const all = PKW.S.allProducts;
+    let pairs = Object.assign({}, (PKW.S.settings || {}).outfitPairs || {});
+    const paint = () => {
+      const base = sel.value;
+      if (!base) { list.innerHTML = ""; st.textContent = ""; return; }
+      const chosen = pairs[base] || [];
+      list.innerHTML = `<div class="pair-grid">${all.filter((x) => x.id !== base).map((x) => `
+        <label class="pair-opt"><input type="checkbox" data-pair="${PKW.esc(x.id)}" ${chosen.includes(x.id) ? "checked" : ""}>
+          <span>${PKW.esc(x.name_ar)}</span><i>${PKW.money(x.price)}</i></label>`).join("")}</div>
+        <button class="btn btn-gold btn-sm" id="pairSave" style="margin-top:10px">حفظ التنسيق للمنتج ده</button>
+        <button class="btn btn-ghost btn-sm" id="pairClear" style="margin-top:10px">إلغاء التخصيص (يرجع للاقتراح التلقائي)</button>`;
+      document.getElementById("pairSave").onclick = async () => {
+        const ids = [...list.querySelectorAll("[data-pair]:checked")].map((i) => i.dataset.pair);
+        pairs[base] = ids;
+        await DB.collection("pkw_public").doc("config").set({ outfitPairs: pairs }, { merge: true });
+        await log("حفظ تنسيق طقم", base + " → " + ids.length + " قطعة");
+        st.textContent = "اتحفظ: " + ids.length + " قطعة مسموح تتجوز مع المنتج ده";
+        st.style.color = "#1c7a4a";
+        await PKW.loadCatalog(true);
+      };
+      document.getElementById("pairClear").onclick = async () => {
+        delete pairs[base];
+        await DB.collection("pkw_public").doc("config").set({ outfitPairs: pairs }, { merge: true });
+        await log("إلغاء تنسيق طقم", base);
+        st.textContent = "اتلغى التخصيص — رجع للاقتراح التلقائي";
+        await PKW.loadCatalog(true);
+        paint();
+      };
+    };
+    sel.onchange = paint;
+    st.textContent = Object.keys(pairs).length ? Object.keys(pairs).length + " منتج عندهم تنسيق مخصص" : "مفيش تخصيص — المتجر بيقترح لوحده";
+  })();
+
+  /* ---------- الأطقم الجاهزة ---------- */
+  (function readyOutfits() {
+    const box = document.getElementById("ofReady");
+    if (!box) return;
+    const all = PKW.S.allProducts;
+    const load = async () => {
+      try {
+        const q = await DB.collection("pkw_outfits").get();
+        const rows = q.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        box.innerHTML = rows.length ? rows.map((o) => `<div class="adm-row" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)">
+            <div><b>${PKW.esc(o.name_ar || "")}</b><div class="muted" style="font-size:12px">${(o.items || []).map((id) => { const x = all.find((y) => y.id === id); return PKW.esc(x ? x.name_ar : id); }).join(" · ")}</div></div>
+            <div style="display:flex;gap:6px"><button class="btn btn-ghost btn-sm" data-oedit="${PKW.esc(o.id)}">تعديل</button>
+            <button class="btn btn-ghost btn-sm" data-odel="${PKW.esc(o.id)}" style="color:#b03a2e">حذف</button></div></div>`).join("")
+          : `<div>مفيش أطقم جاهزة لسه.</div>`;
+        box.insertAdjacentHTML("beforeend", `<button class="btn btn-line btn-sm" id="ofNew" style="margin-top:10px">+ طقم جاهز جديد</button>`);
+        document.getElementById("ofNew").onclick = () => outfitForm(null, all, load);
+        box.querySelectorAll("[data-oedit]").forEach((b) => b.onclick = () => outfitForm(rows.find((r) => r.id === b.dataset.oedit), all, load));
+        box.querySelectorAll("[data-odel]").forEach((b) => b.onclick = async () => {
+          if (!confirm("حذف الطقم الجاهز؟")) return;
+          await DB.collection("pkw_outfits").doc(b.dataset.odel).delete();
+          await log("حذف طقم جاهز", b.dataset.odel);
+          box.innerHTML = "جاري التحميل…"; load();
+        });
+      } catch (e) {
+        box.innerHTML = `<div class="muted">تعذر تحميل الأطقم: ${PKW.esc(e.message || String(e))}</div>
+          <div class="muted" style="font-size:12px;margin-top:6px">لو ظهر permission-denied، القواعد الجديدة (اللي فيها pkw_outfits) لسه محتاجة نشر.</div>`;
+      }
+    };
+    load();
+  })();
 
   (async function outfitStats() {
     const box = document.getElementById("of_stats");

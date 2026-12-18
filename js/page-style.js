@@ -79,8 +79,17 @@
     return fits;
   }
 
+  function allowedPairs(baseId) {
+    const map = (S.settings && S.settings.outfitPairs) || {};
+    const list = map[baseId];
+    return Array.isArray(list) && list.length ? list : null;
+  }
+
   function candidates(slot, exclude) {
-    return S.products.filter((p) => available(p) && slotOf(p) === slot && !exclude.includes(p.id) && genderOk(p) && sizeOk(p));
+    const base = state.picks.base;
+    const allowed = base ? allowedPairs(base) : null;
+    return S.products.filter((p) => available(p) && slotOf(p) === slot && !exclude.includes(p.id) && genderOk(p) && sizeOk(p)
+      && (!allowed || allowed.includes(p.id) || p.id === base));
   }
 
   function score(a, b) {
@@ -150,6 +159,7 @@
       return;
     }
     const chosen = outfit();
+    const ready = (window.__readyOutfits || []).filter((o) => o.active !== false && (o.items || []).length >= 2);
     const sum = total();
 
     const pieces = chosen.map((p) => cardHTML(p, slotOf(p), state.picks.base === p.id ? "base" : "")).join("");
@@ -181,6 +191,15 @@
         ${state.base ? "" : `<p class="sty-hint">${L("اختار قطعة البداية من تحت، وإحنا نكمّل الطقم من الكتالوج.", "Pick a starting piece below and we'll build the outfit from the catalogue.")}</p>`}
       </div>
 
+      ${(!state.base && ready.length) ? `<div class="sty-pick"><h3 class="sty-h">${L("أطقم جاهزة من المتجر", "Ready-made outfits")}</h3>
+        <div class="sty-ready">${ready.map((o) => {
+          const ps = (o.items || []).map((id) => S.products.find((x) => x.id === id)).filter(Boolean);
+          const total = ps.reduce((n, x) => n + Number(x.price || 0), 0);
+          return `<button class="sty-readycard" data-ready="${P.esc(o.id)}">
+            <span class="sr-imgs">${ps.slice(0, 3).map((x) => `<img src="${P.esc((x.images || [])[0] || "")}" alt="" loading="lazy">`).join("")}</span>
+            <b>${P.esc(o.name_ar || "")}</b><i>${ps.length} ${L("قطع", "pieces")} · ${money(total)}</i>
+          </button>`;
+        }).join("")}</div></div>` : ""}
       ${state.base ? `
       <div class="sty-outfit">
         <div class="sty-grid">${pieces}</div>
@@ -215,11 +234,28 @@
     const age = el.querySelector("#styAge"); if (age) age.onchange = () => { state.age = age.value; render(); };
     const size = el.querySelector("#stySize"); if (size) size.onchange = () => { state.size = size.value; render(); };
     el.querySelectorAll("[data-base]").forEach((b) => b.onclick = () => buildFrom(b.dataset.base));
+    el.querySelectorAll("[data-ready]").forEach((b) => b.onclick = () => loadReady(b.dataset.ready));
     el.querySelectorAll("[data-remove]").forEach((b) => b.onclick = () => { delete state.picks[b.dataset.remove]; render(); });
     el.querySelectorAll("[data-swap]").forEach((b) => b.onclick = () => swap(b.dataset.swap));
     const add = el.querySelector("#styAdd"); if (add) add.onclick = addAll;
     const share = el.querySelector("#styShare"); if (share) share.onclick = shareOutfit;
     const reset = el.querySelector("#styReset"); if (reset) reset.onclick = () => { state.base = null; state.picks = {}; render(); };
+  }
+
+  function loadReady(id) {
+    const o = (window.__readyOutfits || []).find((x) => x.id === id);
+    if (!o) return;
+    state.picks = {};
+    (o.items || []).forEach((pid) => {
+      const p = S.products.find((x) => x.id === pid);
+      if (!p || !available(p)) return;
+      const slot = slotOf(p);
+      if (!state.picks[slot]) state.picks[slot] = pid;
+    });
+    const first = Object.values(state.picks)[0];
+    if (!first) { P.toast(L("قطع الطقم مش متاحة دلوقتي", "This outfit's pieces are unavailable")); return; }
+    state.base = first;
+    render();
   }
 
   function swap(slot) {
@@ -308,6 +344,10 @@
       return;
     }
     fromUrl();
+    try {
+      const q = await P.db.collection("pkw_outfits").get();
+      window.__readyOutfits = q.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+    } catch (e) { window.__readyOutfits = []; }
     render();
   }
 
