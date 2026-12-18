@@ -138,6 +138,34 @@ async function fsCommit(env, writes) {
   return body;
 }
 /* count documents matching a simple equality query (used for prize caps) */
+async function fsCountInWindow(env, coll, key, periodStart) {
+  const r = await fetch(`${fsBase(env)}:runAggregationQuery`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${await serviceToken(env)}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      structuredAggregationQuery: {
+        structuredQuery: {
+          from: [{ collectionId: coll }],
+          where: {
+            compositeFilter: {
+              op: "AND",
+              filters: [
+                { fieldFilter: { field: { fieldPath: "key" }, op: "EQUAL", value: { stringValue: String(key) } } },
+                { fieldFilter: { field: { fieldPath: "periodStart" }, op: "EQUAL", value: { integerValue: String(periodStart) } } },
+              ],
+            },
+          },
+        },
+        aggregations: [{ alias: "n", count: {} }],
+      },
+    }),
+  });
+  if (!r.ok) return null;
+  const rows = await r.json();
+  const agg = (rows[0] && rows[0].result && rows[0].result.aggregateFields) || {};
+  return agg.n ? Number(plainValue(agg.n)) : 0;
+}
+
 async function fsCount(env, coll, field, value) {
   const r = await fetch(`${fsBase(env)}:runAggregationQuery`, {
     method: "POST",
@@ -182,7 +210,7 @@ const DEFAULTS = {
   win_ar: "مبروك! كسبت",
   lose_ar: "قريب أوي! جرب تاني بكرة",
   soundOn: true,
-  play: { guestsAllowed: true, spinsPerPeriod: 1, period: "day", customDays: 7, cooldownSeconds: 0 },
+  play: { guestsAllowed: false, spinsPerPeriod: 1, period: "day", customDays: 7, cooldownSeconds: 0 },
   coupon: { expiryDays: 14, minOrder: 0, singleUse: true },
   colors: { ring: ["#c9a227", "#0b0b0b", "#e8d9a8", "#7a1f1f"], text: "#ffffff", hub: "#0b0b0b", pointer: "#c9a227", bg: "#faf7f1" },
 };
@@ -295,7 +323,10 @@ async function stateRoute(req, env) {
   const cfg = mergeConfig(cfgDoc ? cfgDoc.data : null);
   const win = periodWindow(cfg);
   const st = await fsGet(env, C(env).state, docId(id.key));
-  const used = st && Number(st.data.windowStart) === win.start ? Number(st.data.count) || 0 : 0;
+  /* attempts are counted from the spin records themselves, so a deleted spin
+     (or a cleared test run) can never leave a stale counter that refuses play */
+  const fromSpins = await fsCountInWindow(env, C(env).spins, id.key, win.start);
+  const used = fromSpins != null ? fromSpins : (st && Number(st.data.windowStart) === win.start ? Number(st.data.count) || 0 : 0);
   const lastAt = st ? Number(st.data.lastAt) || 0 : 0;
   const cdLeft = Math.max(0, lastAt + (Number(cfg.play.cooldownSeconds) || 0) * 1000 - now());
   return json({
@@ -335,7 +366,8 @@ async function spinRoute(req, env) {
   const stateId = docId(id.key);
   const st = await fsGet(env, col.state, stateId);
   const sameWindow = st && Number(st.data.windowStart) === win.start;
-  const used = sameWindow ? Number(st.data.count) || 0 : 0;
+  const fromSpins = await fsCountInWindow(env, col.spins, id.key, win.start);
+  const used = fromSpins != null ? fromSpins : (sameWindow ? Number(st.data.count) || 0 : 0);
   const lastAt = st ? Number(st.data.lastAt) || 0 : 0;
   const cdMs = Math.max(0, Number(cfg.play.cooldownSeconds) || 0) * 1000;
   if (cdMs && t < lastAt + cdMs) {
@@ -380,12 +412,15 @@ async function spinRoute(req, env) {
   if (isMoney) {
     const days = Math.max(1, Math.min(365, Number(cfg.coupon.expiryDays) || 14));
     const endsAt = t + days * 86400000;
+    const pct = Math.max(0, Math.min(100, Number(prize.percent) || 0));
+    const amt = Math.max(0, Number(prize.amount) || 0);
+    const fixedAmount = prize.type === "discount" && pct === 0 && amt > 0;
     coupon = {
       code: couponCode(),
-      type: prize.type === "shipping" ? "shipping" : "percent",
-      value: prize.type === "shipping" ? 100 : Math.max(0, Math.min(100, Number(prize.percent) || 0)),
-      percent: Math.max(0, Math.min(100, Number(prize.percent) || 0)),
-      amount: Number(prize.amount) || 0,
+      type: prize.type === "shipping" ? "shipping" : (fixedAmount ? "amount" : "percent"),
+      value: prize.type === "shipping" ? 0 : (fixedAmount ? amt : pct),
+      percent: prize.type === "shipping" ? 0 : pct,
+      amount: prize.type === "shipping" ? 0 : amt,
       minOrder: Math.max(0, Number(cfg.coupon.minOrder) || 0),
       singleUse: cfg.coupon.singleUse !== false,
       active: true,
