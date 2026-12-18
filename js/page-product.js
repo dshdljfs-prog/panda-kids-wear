@@ -23,7 +23,8 @@ function render() {
   const p = PKW.product(id);
   if (!p) { document.getElementById("main").innerHTML = `<div class="empty">المنتج غير موجود <br><a class="btn btn-gold" style="margin-top:14px" href="shop.html">${PKW.t("shop")}</a></div>`; return; }
   document.title = PKW.nm(p, "name") + " | " + (p.name_en || "") + " — Panda Kids Wear";
-  const BADGE = { new: "جديد", best: "الأكثر مبيعًا", offer: "عرض" }[p.badge] || "";
+  // "الأكثر مبيعًا" بتتكتب من أرقام مبيعات حقيقية بس — مفيش طلبات يعني مفيش اللافتة دي
+  const BADGE = { new: "جديد", offer: "عرض" }[p.badge] || "";
   (function () {
     const url = location.origin + location.pathname + (location.pathname.endsWith("product.html") ? "?id=" + encodeURIComponent(p.id) : "");
     const setA = (sel, attr, val) => { const el = document.querySelector(sel); if (el) el.setAttribute(attr, val); };

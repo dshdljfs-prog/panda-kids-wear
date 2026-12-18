@@ -48,7 +48,7 @@ window.pagePaint = function () {
   node.innerHTML = list.length ? list.slice(0, 4).map(PKW.card).join("") : EMPTY_GRID;
  };
  grid("newGrid", S.products.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
- grid("bestGrid", S.products.filter((p) => p.badge === "best").concat(S.products).slice(0, 4));
+ grid("bestGrid", S.products.slice(0, 4)); // مفيش ترتيب "الأكثر مبيعًا" غير لما تبقى فيه طلبات حقيقية
  PKW.bindCards(document);
 };
 PKW.boot("index.html");
