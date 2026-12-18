@@ -1,11 +1,23 @@
 
 let coupon = null;
 try { coupon = JSON.parse(sessionStorage.getItem("pkw_coupon") || "null"); } catch (e) {}
+// منتجات المعاينة (demo:true) مش بتتباع: بنمنع كتابة الطلب من الأصل، مش بس الزرار
+function demoLines(lines) { return (lines || []).filter((l) => l.p && l.p.demo === true); }
+function demoNotice(n) {
+ const ar = PKW.S.lang === "ar";
+ return `<div style="background:#fff4e5;border:1px solid #e0b071;color:#7a4a00;border-radius:12px;padding:10px 12px;font-size:13px;font-weight:700;margin:0 0 10px">${
+  ar ? "في " + n + " منتج تجريبي (معاينة) في السلة — المنتجات دي مش متاحة للطلب لسه. شيلها من السلة عشان تكمل الطلب."
+     : n + " preview item(s) in your cart can't be ordered yet. Remove them from the cart to continue."}</div>`;
+}
 function render() {
  const T = PKW.cartTotals(coupon);
  if (coupon && coupon.type === "shipping") { T.ship = 0; T.total = Math.max(0, T.sub - T.disc); }
+ const demo = demoLines(T.lines);
+ const sb0 = document.getElementById("submit");
+ if (sb0) sb0.disabled = demo.length > 0;
  document.getElementById("summary").innerHTML = `
   <h3 style="margin-top:0">${PKW.t("cart")}</h3>
+  ${demo.length ? demoNotice(demo.length) : ""}
   ${T.lines.map((l) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;font-size:13px;border-bottom:1px solid var(--line)">
    <span>${PKW.esc(PKW.nm(l.p, "name"))} × ${l.qty}</span><b>${PKW.money(l.line)}</b></div>`).join("")}
   <div style="display:flex;justify-content:space-between;padding:8px 0"><span>${PKW.t("subtotal")}</span><b>${PKW.money(T.sub)}</b></div>
@@ -109,6 +121,11 @@ document.getElementById("submit").onclick = async () => {
  const T = PKW.cartTotals(coupon);
  if (coupon && coupon.type === "shipping") { T.ship = 0; T.total = Math.max(0, T.sub - T.disc); }
  if (!T.lines.length) return PKW.toast("السلة فاضية");
+ const demoInCart = demoLines(T.lines);
+ if (demoInCart.length) {
+  render();
+  return PKW.toast(PKW.S.lang === "ar" ? "في منتجات تجريبية في السلة — مش متاحة للطلب لسه" : "Preview items in the cart can't be ordered yet");
+ }
  if (coupon && coupon.id) {
   // الكوبون لازم يكون لسه موجود ومش مستخدم وقت التأكيد
   const fresh = await PKW.getCoupon(coupon.id);
