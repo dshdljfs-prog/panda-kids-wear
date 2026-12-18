@@ -15,7 +15,8 @@ const PKW = (() => {
 
   const S = {
     products: [], cats: [], settings: {}, cart: [], favs: [], user: null,
-    lang: window.PKW_FORCE_LANG || localStorage.getItem("pkw_lang") || "ar", ready: false
+    lang: window.PKW_FORCE_LANG || localStorage.getItem("pkw_lang") || "ar", ready: false,
+    wheel: null
   };
 
   const T = {
@@ -416,9 +417,19 @@ const PKW = (() => {
   }
   window.addEventListener("resize", fitAnnounce);
 
+  // لينك العجلة في الهيدر بيتبع إعدادات العجلة نفسها: مخفية أو مقفولة = مفيش لينك
+  const wheelOn = () => !!(S.wheel && S.wheel.enabled !== false && S.wheel.hidden !== true);
+  function loadWheelState() {
+    return db.collection("pkw_wheel_config").doc("main").get()
+      .then((d) => { S.wheel = d.exists ? d.data() : null; })
+      .catch(() => { S.wheel = null; })
+      .then(() => { paint(); });
+  }
   function header(active) {
     const el = document.getElementById("app-header"); if (!el) return;
-    const items = [["index.html", t("home")], ["shop.html", t("shop")], ["wardrobe.html", S.lang === "ar" ? "دولاب باندا الذكي" : "Smart Wardrobe"], ["wheel.html", S.lang === "ar" ? "عجلة الحظ" : "Lucky Wheel"], ["shop.html#cats", t("cats")], ["about.html", t("about")], ["contact.html", t("contact")]];
+    const items = [["index.html", t("home")], ["shop.html", t("shop")], ["wardrobe.html", S.lang === "ar" ? "دولاب باندا الذكي" : "Smart Wardrobe"]];
+    if (wheelOn()) items.push(["wheel.html", S.lang === "ar" ? "عجلة الحظ" : "Lucky Wheel"]);
+    items.push(["shop.html#cats", t("cats")], ["about.html", t("about")], ["contact.html", t("contact")]);
     el.innerHTML = `
     ${announceBar()}
     <header class="site"><div class="wrap hd">
@@ -581,6 +592,7 @@ const PKW = (() => {
   async function bootShell(page) {
     googleRedirectResult();
     loadCart(); loadFavs(); header(page); footer(); paint();
+    loadWheelState();
     return S;
   }
 
@@ -604,12 +616,13 @@ const PKW = (() => {
     googleRedirectResult();
     loadCart(); loadFavs(); header(page); footer(); paint();
     await loadCatalog();
+    await loadWheelState();
     maintenanceGate(page);
     return S;
   }
 
   return { S, t, nm, money, esc, stars, boot, bootShell, loadCatalog, header, footer, paint, setLang, toast,
-    productUrl, altText, card, bindCards, product, addToCart, setQty, removeLine, cartLines, cartTotals, cartCount, saveCart,
+    productUrl, altText, card, bindCards, product, addToCart, setQty, removeLine, cartLines, cartTotals, cartCount, saveCart, loadWheelState, wheelOn,
     favs: () => S.favs, toggleFav, createOrder, trackOrder, myOrders, getCoupon, getReviews, addReview,
     onAuth, signIn, signUp, signInGoogle, googleRedirectResult, signOut, saveProfile, getProfile, getShip, saveShip, clearShip, isAdmin, waLink, waGeneral, waProduct, waOrder, waNum, isStaff, govs, catName, db, auth };
 })();
