@@ -276,6 +276,7 @@ const PKW = (() => {
       <a class="brand" href="index.html">${logo()}<span>PANDA KIDS<small>KIDS WEAR</small></span></a>
       <nav class="main" id="nav">${items.map(([h, l]) => `<a href="${h}" class="${active === h ? "active" : ""}">${l}</a>`).join("")}
         <a href="account.html">${t("myAccount")}</a></nav>
+      <form class="hd-search" id="hdSearch" role="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="hdQ" type="search" placeholder="${t("search")}" aria-label="${t("search")}" autocomplete="off"></form>
       <div class="hd-actions">
         <button class="lang-toggle" id="langBtn">${S.lang === "ar" ? "EN" : "ع"}</button>
         <a class="icon-btn" href="shop.html" aria-label="${t("search")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></a>
@@ -283,7 +284,21 @@ const PKW = (() => {
         <a class="icon-btn" href="cart.html" aria-label="${t("cart")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 7h12l-1.2 12H7.2z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg><span class="badge hide" id="cartBadge">0</span></a>
         <button class="icon-btn menu-btn" id="menuBtn" aria-label="menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       </div>
-    </div></header>`;
+    </div>
+      <div class="hd-search-m"><form id="hdSearchM" role="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="hdQM" type="search" placeholder="${t("search")}" aria-label="${t("search")}" autocomplete="off"></form></div>
+    </header>`;
+    const hdForm = document.getElementById("hdSearch");
+    if (hdForm) hdForm.onsubmit = (e) => {
+      e.preventDefault();
+      const v = (document.getElementById("hdQ").value || "").trim();
+      location.href = "shop.html" + (v ? "?q=" + encodeURIComponent(v) : "");
+    };
+    const mForm = document.getElementById("hdSearchM");
+    if (mForm) mForm.onsubmit = (e) => {
+      e.preventDefault();
+      const v = (document.getElementById("hdQM").value || "").trim();
+      location.href = "shop.html" + (v ? "?q=" + encodeURIComponent(v) : "");
+    };
     document.getElementById("menuBtn").onclick = () => document.getElementById("nav").classList.toggle("open");
     document.getElementById("langBtn").onclick = () => setLang(S.lang === "ar" ? "en" : "ar");
   }

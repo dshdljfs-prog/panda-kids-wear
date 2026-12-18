@@ -282,7 +282,7 @@ async function ordersPane(pane) {
   const inp = document.getElementById("oq");
   inp.oninput = () => { pane.dataset.q = inp.value; clearTimeout(inp._t); inp._t = setTimeout(() => ordersPane(pane), 350); };
   pane.querySelectorAll("[data-status]").forEach((s) => s.onchange = async () => {
-    await DB.collection("pkw_orders").doc(s.dataset.status).update({ status: s.value, updatedAt: Date.now() });
+    await DB.collection("pkw_orders").doc(s.dataset.status).update({ status: s.value, updatedAt: Date.now(), history: firebase.firestore.FieldValue.arrayUnion({ status: s.value, at: Date.now(), by: ME.email }) });
     await log("تغيير حالة طلب", s.dataset.status + " → " + s.value);
     PKW.toast("تم تحديث حالة الطلب"); ordersPane(pane);
   });

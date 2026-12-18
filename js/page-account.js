@@ -50,6 +50,19 @@ async function doTrack() {
     box.innerHTML = orderCard(o, true);
   } catch (e) { box.innerHTML = `<span class="muted">${PKW.S.lang === "ar" ? "حصلت مشكلة في البحث" : "Lookup failed"}</span>`; }
 }
+const TL = [["new", "تم استلام الطلب"], ["preparing", "قيد التجهيز"], ["shipped", "تم الشحن"], ["delivered", "تم التسليم"]];
+function orderTimeline(o) {
+  if (o.status === "cancelled") {
+    return `<div class="tl"><div class="step on"><span class="dot"></span><div><b>الطلب ملغي</b><small>${o.updatedAt ? new Date(o.updatedAt).toLocaleString("ar-EG") : ""}</small></div></div></div>`;
+  }
+  const hist = Array.isArray(o.history) ? o.history : [];
+  const idx = Math.max(0, TL.findIndex(([k]) => k === o.status));
+  return `<div class="tl">${TL.map(([k, label], i) => {
+    const h = hist.filter((x) => x && x.status === k).pop();
+    const at = h ? new Date(h.at).toLocaleString("ar-EG") : (i === 0 && o.createdAt ? new Date(o.createdAt).toLocaleString("ar-EG") : "");
+    return `<div class="step ${i <= idx ? "on" : ""}"><span class="dot"></span><div><b>${label}</b><small>${i <= idx ? (at || "") : ""}</small></div></div>`;
+  }).join("")}</div>`;
+}
 function orderCard(o, compact) {
   const st = PKW.t("orderStatus")[o.status] || o.status;
   const cls = o.status === "new" ? "new" : o.status === "shipped" ? "ship" : o.status === "delivered" ? "done" : o.status === "cancelled" ? "cancel" : "";
@@ -60,6 +73,7 @@ function orderCard(o, compact) {
       <div style="text-align:end"><span class="status ${cls}">${st}</span><div style="font-weight:900;margin-top:4px">${PKW.money(o.total)}</div></div>
     </div>
     ${compact ? "" : `<div style="margin-top:10px;font-size:13px" class="muted">${(o.items || []).map((i) => PKW.esc(i.name) + " × " + i.qty).join(" · ")}</div>`}
+    ${compact ? "" : orderTimeline(o)}
     <a href="${PKW.waOrder(o.code)}" target="_blank" rel="noopener" class="muted" style="display:inline-block;margin-top:8px;font-size:12.5px;font-weight:700;color:var(--gold3)">اسأل عن الطلب على واتساب</a>
   </div>`;
 }
