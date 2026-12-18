@@ -152,7 +152,7 @@
     const chosen = outfit();
     const sum = total();
 
-    const pieces = chosen.map((p) => cardHTML(p, state.picks.base === p.id ? "base" : slotOf(p), state.picks.base === p.id ? "base" : "")).join("");
+    const pieces = chosen.map((p) => cardHTML(p, slotOf(p), state.picks.base === p.id ? "base" : "")).join("");
 
     // اقتراحات إضافية للقطع اللي مش موجودة
     const missing = [];
