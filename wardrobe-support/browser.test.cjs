@@ -24,6 +24,36 @@ const mockInit = `(()=>{
     const u=window.testIdentity;
     const opt=u?{mockUserToken:{sub:u.uid,email:u.email,email_verified:!!u.emailVerified}}:undefined;
     real.useEmulator('127.0.0.1', ${Number(emulator.split(':')[1])}, opt);
+    const listeners=[];
+    const native=real.collection.bind(real);
+    real.collection=(path)=>{
+      const ref=native(path);
+      function watch(q){
+        const on=q.onSnapshot.bind(q);
+        q.onSnapshot=(options,success,fail)=>{
+          const stop=on(options,success,fail);
+          const grip={success,fail,stopped:false}; listeners.push(grip);
+          return ()=>{grip.stopped=true;stop();};
+        };
+        return q;
+      }
+      if (path==='pkw_wardrobe_saves') {
+        const where=ref.where.bind(ref); ref.where=(...a)=>watch(where(...a));
+      }
+      if (path==='pkw_wardrobes') {
+        const doc=ref.doc.bind(ref);
+        ref.doc=(...a)=>{const r=doc(...a);const collection=r.collection.bind(r);r.collection=(...a)=>watch(collection(...a));return r;};
+      }
+      return ref;
+    };
+    window.fixtureExpireWardrobeSession=()=>{
+      const active=listeners.filter(x=>!x.stopped);
+      if(active.length!==2)throw Error('Expected two active private subscriptions');
+      active[0].fail({code:'firestore/unauthenticated'});
+      const guest=document.querySelector('.wd-account');
+      active[1].success({metadata:{fromCache:false,hasPendingWrites:false},docs:[]});
+      return {bothStopped:active.every(x=>x.stopped),guestStable:guest===document.querySelector('.wd-account'),coreUser:PKW.S.user};
+    };
     return real;
   }
   Object.assign(testFirestore,originalDb);
@@ -39,11 +69,11 @@ const server = createServer((req,res) => {
   try {
     const ext=extname(file); let data=readFileSync(file);
     if (ext === '.html') data=data.toString().replace('connect-src \'self\'','connect-src \'self\' http://' + emulator).replace(/(<script src="(?:\.\.\/)?js\/core\.js\?)/,'<script src="/fixture-init.js"></script>\n$1');
-    if (url.pathname === '/js/page-admin.js') {
+    if (url.pathname === '/js/page-admin.js' && !data.toString().includes('window.PKWWardrobeAdmin.render(pane)')) {
       const src=data.toString();
       data=src.replace('const TABS = [[','const TABS = [["wardrobe", "دولاب باندا الذكي", "tag"],[').replace('  if (tab === "dashboard") return dashPane(pane);','  if (tab === "wardrobe" && ME.owner) return window.PKWWardrobeAdmin.render(pane);\n  if (tab === "dashboard") return dashPane(pane);');
     }
-    if (url.pathname === '/js/core.js') {
+    if (url.pathname === '/js/core.js' && !data.toString().includes('["wardrobe.html"')) {
       data=data.toString().replace('["contact.html", t("contact")]]','["contact.html", t("contact")], ["wardrobe.html", S.lang === "ar" ? "دولاب باندا الذكي" : "Smart Wardrobe"]]');
     }
     res.writeHead(200,{'Content-Type':mime[ext]||'application/octet-stream'});res.end(data);
@@ -149,6 +179,22 @@ const server = createServer((req,res) => {
       assert.equal(current.data().seenPrice,290);
     });
     try { await p.locator('section[aria-labelledby="wd-saves"]').scrollIntoViewIfNeeded(); await p.screenshot({path:join(shots,'wardrobe-saved-360.png')}); } catch (_) {}
+    // Simulate Firebase losing its session before its Auth observer updates, while the tab
+    // has a share link, a private draft, and server feedback from previous actions.
+    await p.evaluate((hash)=>{location.hash=hash;}, new URL(url).hash);
+    await patient(p,'طقم اتشارك معاك');
+    await action('draft','fixture-tee',saved()).click();
+    await p.locator('#wd-title').fill('Draft before expiry');
+    await p.locator('[data-wd-act="share"]').click();
+    await p.locator('#wd-share').waitFor();
+    assert.deepEqual(await p.evaluate(()=>window.fixtureExpireWardrobeSession()), {bothStopped:true,guestStable:true,coreUser:null});
+    await patient(p,'دولابك يبدأ من هنا');
+    await patient(p,'طقم اتشارك معاك');
+    assert.equal(await p.locator('#wd-share, #wd-title, section[aria-labelledby="wd-saves"]').count(),0);
+    assert.equal(await p.locator('#wd-status').textContent(),'');
+    assert.equal(await p.locator('#wd-content .wd-alert').count(),0);
+    // Existing public catalogue entries remain visible in the read-only share.
+    await patient(p,'تيشيرت باندا قطن');
     const withoutWardrobe = readFileSync(join(root,'firestore.rules'),'utf8').replace(/^[ \t]*\/\/ -+ PANDA Smart Wardrobe: start[^\n]*\n[\s\S]*?^[ \t]*\/\/ -+ PANDA Smart Wardrobe: end[^\n]*\n/m, '');
     const old=await initializeTestEnvironment({projectId:project,firestore:{rules:withoutWardrobe}});
     try {
@@ -159,6 +205,6 @@ const server = createServer((req,res) => {
       await before.ctx.close();
     } finally {await old.cleanup();}
     assert.deepEqual(errors,[]);
-    console.log('Browser verified: mobile guest and two accounts, server-backed save and sync, size and outfit creation, public share with private title omitted, live price drop and persisted acknowledgement, owner rankings, 320/360 layout, English desktop, and explicit old-rules fallback.');
+    console.log('Browser verified: mobile guest and two accounts, server-backed save and sync, size and outfit creation, public share with private title omitted, live price drop and persisted acknowledgement, owner rankings, 320/360 layout, English desktop, session expiry cleanup preserving a public outfit, and explicit old-rules fallback.');
   } finally { await browser?.close(); await env.cleanup(); server.close(); }
 })().catch((e)=>{console.error(e);process.exitCode=1;});

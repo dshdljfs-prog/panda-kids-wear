@@ -117,8 +117,17 @@
   const failPrivate = (error, token) => {
     if (s.session !== token) return;
     s.saves = s.outfits = null;
-    // جلسة انتهت أو حساب اخرج: نرجّعه لدعوة تسجيل الدخول مش لرسالة عطل
-    if (unauth(error)) { s.user = null; s.privateError = ''; render(); return; }
+    if (unauth(error)) {
+      ++s.session;
+      stopSaves?.(); stopOutfits?.(); stopSaves = stopOutfits = undefined;
+      s.user = null; P.S.user = null; s.privateError = '';
+      resetDraft(); s.share = ''; s.busy = false; s.filter = ''; s.show = 12; msg();
+      if (!location.hash.startsWith('#look=')) {
+        stopCatalog?.(); stopCatalog = undefined;
+        s.catalog = null; s.catalogOnline = false; s.catalogError = false;
+      }
+      render(); return;
+    }
     s.privateError = denied(error) ? 'rules' : 'other';
     render();
   };
