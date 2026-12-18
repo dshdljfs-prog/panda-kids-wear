@@ -295,22 +295,78 @@ const PKW = (() => {
     + nm(p, "name") + "\n" + new URL(productUrl(p), location.href).href);
   const waOrder = (code) => waLink((S.lang === "ar" ? "أهلاً باندا كيدز وير، عايز أستفسر عن طلبي رقم " : "Hi Panda Kids Wear, I have a question about my order ")
     + code);
+  function newsItems() {
+    const st = S.settings || {};
+    const list = Array.isArray(st.news) ? st.news : [];
+    const now = Date.now();
+    return list.filter((n) => n && n.on !== false && String(n.text || "").trim())
+      .filter((n) => {
+        const from = n.from ? Date.parse(n.from) : 0;
+        const to = n.to ? Date.parse(n.to) + 86399000 : 0;
+        return (!from || now >= from) && (!to || now <= to);
+      });
+  }
+
   function announceBar() {
     if (/\/(admin|maintenance)\.html$/.test(location.pathname)) return "";
     const st = S.settings || {};
-    const text = nm(st, "announce") || (Number(st.freeOver || 0) > 0 ? t("freeShip") + " " + money(Number(st.freeOver)) : "");
-    if (!text) return "";
-    // الشريط مش بيظهر غير لما صاحب المتجر يشغّله بنفسه من اللوحة (announceOn === true)
-    if (st.announceOn !== true) return "";
-    const link = String(st.announceLink || "").trim();
-    const safe = /^https?:\/\//i.test(link) || /^[a-z0-9-]+\.html/i.test(link) ? link : "";
-    const inner = `<span class="ann-track">${esc(text)}</span>`;
-    const html = safe
-      ? `<a class="announce" href="${esc(safe)}"${/^https?:/i.test(safe) ? ' target="_blank" rel="noopener"' : ""}>${inner}</a>`
-      : `<div class="announce">${inner}</div>`;
-    setTimeout(fitAnnounce, 0);
-    return html;
+    if (st.newsOn === false) return "";
+    const items = newsItems();
+    if (!items.length) return "";
+    const safeLink = (l) => {
+      const link = String(l || "").trim();
+      return /^https?:\/\//i.test(link) || /^[a-z0-9-]+\.html/i.test(link) ? link : "";
+    };
+    const one = (n) => {
+      const link = safeLink(n.link);
+      const inner = `<span class="ann-track">${esc(String(n.text || "").trim())}</span>`;
+      return link
+        ? `<a class="announce" data-news="${esc(String(n.id || ""))}" href="${esc(link)}"${/^https?:/i.test(link) ? ' target="_blank" rel="noopener"' : ""}>${inner}</a>`
+        : `<div class="announce" data-news="${esc(String(n.id || ""))}">${inner}</div>`;
+    };
+    setTimeout(() => { fitAnnounce(); startNews(items); }, 0);
+    return one(items[0]);
   }
+
+  /* الشريط بيلف على الأخبار النشطة، وبيقف على اللمس/الماوس، ويثبت لو الحركة متوقفة */
+  let newsTimer = null;
+  function startNews(items) {
+    if (newsTimer) { clearInterval(newsTimer); newsTimer = null; }
+    if (items.length < 2) return;
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let i = 0;
+    const bar = () => document.querySelector(".announce");
+    const paused = () => document.body.dataset.newsPaused === "1";
+    const swap = () => {
+      const el = bar();
+      if (!el || paused()) return;
+      i = (i + 1) % items.length;
+      const n = items[i];
+      el.classList.add("ann-fade");
+      setTimeout(() => {
+        const track = el.querySelector(".ann-track");
+        if (!track) return;
+        track.textContent = String(n.text || "").trim();
+        const link = String(n.link || "").trim();
+        const safe = /^https?:\/\//i.test(link) || /^[a-z0-9-]+\.html/i.test(link) ? link : "";
+        if (safe) { el.setAttribute("href", safe); if (/^https?:/i.test(safe)) el.setAttribute("target", "_blank"); else el.removeAttribute("target"); }
+        else { el.removeAttribute("href"); el.removeAttribute("target"); }
+        fitAnnounce();
+        el.classList.remove("ann-fade");
+      }, 260);
+    };
+    newsTimer = setInterval(swap, 5200);
+    const el = bar();
+    if (el) {
+      const hold = () => { document.body.dataset.newsPaused = "1"; };
+      const go = () => { document.body.dataset.newsPaused = "0"; };
+      el.addEventListener("mouseenter", hold);
+      el.addEventListener("mouseleave", go);
+      el.addEventListener("touchstart", hold, { passive: true });
+      el.addEventListener("touchend", go);
+    }
+  }
+
   function fitAnnounce() {
     document.querySelectorAll(".announce").forEach((bar) => {
       const track = bar.querySelector(".ann-track");

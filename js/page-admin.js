@@ -2,7 +2,7 @@
    الحماية الحقيقية في قواعد Firestore: المالك (allowlist) أو موظف مسجّل في pkw_staff بصلاحيات محددة. */
 const DB = PKW.db;
 const ALL = ["dashboard", "products", "orders", "customers", "coupons", "banners", "settings", "staff", "logs"];
-const BUILD = "2026-12-18 12:31";
+const BUILD = "2026-12-18 12:30";
 let tab = ((location.hash || "").slice(1)) || sessionStorage.getItem("pkw_tab") || "dashboard";
 let unlocked = false;
 let ME = { owner: false, staff: false, perms: [], email: "" };
@@ -26,7 +26,7 @@ function gateView(msg) {
     <div class="field"><input id="p" type="password" placeholder="كلمة السر" autocomplete="current-password"></div>
     <button class="btn btn-dark" id="go" style="width:100%">دخول</button>
     <div id="err" class="muted" style="font-size:12.5px;margin-top:10px;text-align:center">${PKW.esc(msg || "")}</div>
-    <div class="build-mark" style="text-align:center;margin-top:12px">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v32</span></div>
+    <div class="build-mark" style="text-align:center;margin-top:12px">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v33</span></div>
   </div></div>`;
   document.getElementById("g").onclick = () => {
     document.getElementById("err").textContent = "جاري فتح تسجيل الدخول…";
@@ -143,7 +143,7 @@ function shell() {
       <button id="out" style="color:#b03a2e">تسجيل الخروج</button></aside>
     <div id="pane"><div class="panel">جاري تحميل بيانات المتجر…</div></div>
   </div>
-  <div class="build-mark">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v32</span></div>`;
+  <div class="build-mark">نسخة اللوحة: ${BUILD} · <span dir="ltr">admin.js v33</span></div>`;
   document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { setTab(b.dataset.tab); });
   document.getElementById("out").onclick = () => { sessionStorage.removeItem("pkw_panel"); PKW.signOut(); };
   const rp = document.getElementById("reopen");
@@ -695,10 +695,11 @@ function settingsPane(pane) {
     <div class="row2"><div class="field"><label>قيمة الشحن (اتركها فاضية لحد ما تتأكد — المتجر هيقول للعميل "يتأكد قبل التسليم")</label><input id="s_ship" type="number" inputmode="decimal" value="${s.shipping != null && s.shipping !== "" ? Number(s.shipping) : ""}" placeholder="—"></div>
       <div class="field"><label>شحن مجاني فوق (فاضي أو 0 = مفيش)</label><input id="s_free" type="number" inputmode="decimal" value="${Number(s.freeOver || 0) || ""}" placeholder="—"></div></div>
     <div class="field"><label>أقل قيمة للطلب (فاضي أو 0 = بدون)</label><input id="s_min" type="number" inputmode="decimal" value="${Number(s.minOrder || 0) || ""}" placeholder="—"></div>
-    <div class="field"><label>شريط الإعلان في أعلى الموقع</label>
-      <label class="pay-opt"><input type="checkbox" id="s_ann_on" ${s.announceOn === false ? "" : "checked"}><span>الشريط شغّال <i class="pay-note">لو النص فاضي أو الشريط مقفول، مش هيظهر أي شريط خالص</i></span></label>
-      <div class="field" style="margin-top:8px"><label>نص الإعلان</label><input id="s_ann" value="${PKW.esc(s.announce || "")}" placeholder="مثال: خصم 10% على أول طلب"></div>
-      <div class="field"><label>لينك الإعلان (اختياري — صفحة داخلية أو رابط كامل)</label><input id="s_ann_link" value="${PKW.esc(s.announceLink || "")}" placeholder="shop.html" inputmode="url"></div>
+    <div class="field"><label>شريط الأخبار في أعلى الموقع</label>
+      <label class="pay-opt"><input type="checkbox" id="s_news_on" ${s.newsOn === false ? "" : "checked"}><span>الشريط شغّال <i class="pay-note">لو مفيش أخبار نشطة أو الشريط مقفول، مش هيظهر أي شريط خالص</i></span></label>
+      <div id="newsList" class="news-list"></div>
+      <button class="btn btn-line btn-sm" id="newsAdd" style="margin-top:8px">+ خبر جديد</button>
+      <div id="newsState" class="muted" style="font-size:12px;margin-top:6px"></div>
     </div>
     <div class="field"><label>طرق الدفع المتاحة</label>
       <label class="pay-opt"><input type="checkbox" id="s_cod" ${s.payments && s.payments.cod === false ? "" : "checked"}><span>الدفع عند الاستلام</span></label>
@@ -756,6 +757,48 @@ function settingsPane(pane) {
     <div class="field"><label>نص صفحة "من نحن"</label><textarea id="s_about" rows="4">${PKW.esc(s.aboutText || "")}</textarea></div>
     <div class="field"><label>نص صفحة "الاستبدال والاسترجاع"</label><textarea id="s_ret" rows="4">${PKW.esc(s.returnsText || "")}</textarea></div>
     <button class="btn btn-dark btn-sm" id="ptsave">حفظ النصوص</button></div>`;
+
+  /* ---------- محرر شريط الأخبار ---------- */
+  (function newsEditor() {
+    const box = document.getElementById("newsList");
+    const st = document.getElementById("newsState");
+    if (!box) return;
+    let items = Array.isArray((PKW.S.settings || {}).news) ? JSON.parse(JSON.stringify(PKW.S.settings.news)) : [];
+    const paint = () => {
+      box.innerHTML = items.length ? items.map((n, i) => `
+        <div class="news-item" data-ni="${i}">
+          <div class="news-row">
+            <label class="pay-opt"><input type="checkbox" data-non="${i}" ${n.on === false ? "" : "checked"}><span>ظاهر</span></label>
+            <div class="news-move">
+              <button class="btn btn-ghost btn-sm" data-nup="${i}" ${i === 0 ? "disabled" : ""}>▲</button>
+              <button class="btn btn-ghost btn-sm" data-ndown="${i}" ${i === items.length - 1 ? "disabled" : ""}>▼</button>
+              <button class="btn btn-ghost btn-sm" data-ndel="${i}" style="color:#b03a2e">حذف</button>
+            </div>
+          </div>
+          <div class="field"><label>النص</label><input data-ntext="${i}" value="${PKW.esc(n.text || "")}" placeholder="مثال: وصلنا مقاسات جديدة"></div>
+          <div class="row2">
+            <div class="field"><label>لينك (اختياري)</label><input data-nlink="${i}" value="${PKW.esc(n.link || "")}" placeholder="shop.html" dir="ltr"></div>
+            <div class="field"><label>من تاريخ</label><input type="date" data-nfrom="${i}" value="${PKW.esc(n.from || "")}"></div>
+          </div>
+          <div class="field"><label>لحد تاريخ</label><input type="date" data-nto="${i}" value="${PKW.esc(n.to || "")}"></div>
+        </div>`).join("") : `<div class="muted" style="font-size:12.5px">مفيش أخبار. الشريط مش هيظهر خالص.</div>`;
+      box.querySelectorAll("[data-ntext]").forEach((el) => el.oninput = () => { items[Number(el.dataset.ntext)].text = el.value; });
+      box.querySelectorAll("[data-nlink]").forEach((el) => el.oninput = () => { items[Number(el.dataset.nlink)].link = el.value; });
+      box.querySelectorAll("[data-nfrom]").forEach((el) => el.onchange = () => { items[Number(el.dataset.nfrom)].from = el.value; });
+      box.querySelectorAll("[data-nto]").forEach((el) => el.onchange = () => { items[Number(el.dataset.nto)].to = el.value; });
+      box.querySelectorAll("[data-non]").forEach((el) => el.onchange = () => { items[Number(el.dataset.non)].on = el.checked; });
+      box.querySelectorAll("[data-ndel]").forEach((el) => el.onclick = () => { items.splice(Number(el.dataset.ndel), 1); paint(); });
+      box.querySelectorAll("[data-nup]").forEach((el) => el.onclick = () => { const i = Number(el.dataset.nup); if (i > 0) { [items[i - 1], items[i]] = [items[i], items[i - 1]]; paint(); } });
+      box.querySelectorAll("[data-ndown]").forEach((el) => el.onclick = () => { const i = Number(el.dataset.ndown); if (i < items.length - 1) { [items[i + 1], items[i]] = [items[i], items[i + 1]]; paint(); } });
+    };
+    paint();
+    document.getElementById("newsAdd").onclick = () => {
+      items.push({ id: "n" + Date.now().toString(36), text: "", link: "", from: "", to: "", on: true });
+      paint();
+    };
+    // الحفظ بيتم مع زرار حفظ الإعدادات: بنخزن القائمة في مكانها
+    window.__newsItems = () => items;
+  })();
 
   /* ---------- تنسيق الأطقم: اختيار شريك لكل منتج ---------- */
   (function pairEditor() {
@@ -849,9 +892,8 @@ function settingsPane(pane) {
       logo: document.getElementById("s_logo").value.trim(),
       bannerUrl: document.getElementById("s_banner").value.trim(),
       shipping: document.getElementById("s_ship").value === "" ? null : Number(document.getElementById("s_ship").value),
-      announce: document.getElementById("s_ann").value.trim(),
-      announceLink: document.getElementById("s_ann_link").value.trim(),
-      announceOn: document.getElementById("s_ann_on").checked,
+      newsOn: document.getElementById("s_news_on").checked,
+      news: (typeof window.__newsItems === "function" ? window.__newsItems() : []).filter((n) => String(n.text || "").trim()),
       outfitOn: document.getElementById("s_of_on").checked,
       outfitDiscount: Number(document.getElementById("s_of_disc").value || 0),
       outfitCoupon: document.getElementById("s_of_code").value.trim().toUpperCase(),
