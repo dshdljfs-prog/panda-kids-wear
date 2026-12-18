@@ -54,6 +54,7 @@ function render() {
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
       <button class="btn btn-gold" id="add" style="flex:1" ${Number(p.stock) === 0 ? "disabled" : ""}>${PKW.t("add")}</button>
+      <button class="btn btn-ghost" id="waAsk">${PKW.S.lang === "ar" ? "اسأل على واتساب" : "Ask on WhatsApp"}</button>
       <button class="btn btn-ghost" id="fav">${PKW.favs().includes(p.id) ? "♥" : "♡"} ${PKW.t("favorites")}</button>
     </div>
     <div class="panel" style="margin-top:18px;background:var(--cream)">
@@ -67,6 +68,7 @@ function render() {
   document.getElementById("inc").onclick = () => { sel.qty++; render(); };
   document.getElementById("dec").onclick = () => { sel.qty = Math.max(1, sel.qty - 1); render(); };
   document.getElementById("add").onclick = () => { PKW.addToCart(p.id, sel.size, sel.color, sel.qty); PKW.toast(PKW.t("added") + " ✓"); };
+  document.getElementById("waAsk").onclick = () => window.open(PKW.waProduct(p), "_blank");
   document.getElementById("fav").onclick = () => { PKW.toggleFav(p.id); render(); };
   const rel = PKW.S.products.filter((x) => x.cat === p.cat && x.id !== p.id).slice(0, 4);
   const relList = rel.length ? rel : PKW.S.products.filter((x) => x.id !== p.id).slice(0, 4);

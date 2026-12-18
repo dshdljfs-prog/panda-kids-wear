@@ -100,6 +100,8 @@ document.getElementById("submit").onclick = async () => {
   document.getElementById("wrap").classList.add("hide");
   document.getElementById("done").classList.remove("hide");
   document.getElementById("code").textContent = order.code;
+  const wob = document.getElementById("waOrderBtn");
+  if (wob) wob.href = PKW.waOrder(order.code);
   window.scrollTo({ top: 0, behavior: "smooth" });
  } catch (e) {
   console.error(e);

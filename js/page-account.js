@@ -60,6 +60,7 @@ function orderCard(o, compact) {
       <div style="text-align:end"><span class="status ${cls}">${st}</span><div style="font-weight:900;margin-top:4px">${PKW.money(o.total)}</div></div>
     </div>
     ${compact ? "" : `<div style="margin-top:10px;font-size:13px" class="muted">${(o.items || []).map((i) => PKW.esc(i.name) + " × " + i.qty).join(" · ")}</div>`}
+    <a href="${PKW.waOrder(o.code)}" target="_blank" rel="noopener" class="muted" style="display:inline-block;margin-top:8px;font-size:12.5px;font-weight:700;color:var(--gold3)">اسأل عن الطلب على واتساب</a>
   </div>`;
 }
 async function userView() {

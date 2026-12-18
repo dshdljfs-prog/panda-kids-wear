@@ -1,3 +1,6 @@
+const waCard = document.getElementById("waCard");
+if (waCard) waCard.href = PKW.waGeneral();
+
 
 document.getElementById("c_btn").onclick = () => {
   const name = document.getElementById("c_name").value.trim();
