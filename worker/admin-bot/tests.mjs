@@ -218,10 +218,32 @@ await post(cb("cu:u1"));
 assert.match(lastEdit().body.text, /منة/);
 ok("customers");
 
+/* إلغاء الطلب بيرجّع المخزون + الحالة الجديدة */
+put("pkw_products/pk-1", { name_ar: "بيجامة", price: 250, stock: 2, cat: "c" });
+await post(cb("o:PKW-A1"));
+await post(cb("os:PKW-A1:confirmed"));
+assert.equal(plain(store.get("pkw_orders/PKW-A1")).status, "confirmed");
+await post(cb("oc:PKW-A1"));
+await post(cb("ocy:PKW-A1"));
+assert.equal(plain(store.get("pkw_orders/PKW-A1")).status, "cancelled");
+assert.equal(plain(store.get("pkw_products/pk-1")).stock, 3);
+assert.equal(plain(store.get("pkw_orders/PKW-A1")).stockReturned, true);
+ok("cancel restores stock");
+
+/* ملخص اليوم */
+await post(cb("st:sum"));
+assert.match(lastEdit().body.text, /ملخص اليوم/);
+ok("daily summary screen");
+
 /* التقييمات */
 await post(cb("rv:l"));
 await post(cb("rv:r1"));
 assert.match(lastEdit().body.text, /مقاس صغير/);
+await post(cb("rva:r1"));
+assert.equal(plain(store.get("pkw_reviews/r1")).approved, true);
+await post(cb("rvr:r1"));
+assert.equal(plain(store.get("pkw_reviews/r1")).approved, false);
+ok("reviews approve/reject");
 await post(cb("rvdx:r1"));
 assert.ok(!store.get("pkw_reviews/r1"));
 ok("reviews delete");
@@ -233,8 +255,12 @@ await post(cb("c:t:percent"));
 await post(msg("150"));
 assert.match(lastSend().body.text, /النسبة لازم/);
 await post(msg("15"));
+await post(msg("5"));
+await post(msg("7"));
 await post(cb("c:ok"));
 assert.equal(plain(store.get("pkw_coupons/PANDA15")).value, 15);
+assert.equal(plain(store.get("pkw_coupons/PANDA15")).maxUses, 5);
+assert.ok(plain(store.get("pkw_coupons/PANDA15")).endsAt > Date.now());
 await post(cb("c:tg:PANDA15"));
 assert.equal(plain(store.get("pkw_coupons/PANDA15")).active, false);
 await post(cb("c:delx:OLD10"));
@@ -621,6 +647,36 @@ ok("grant revoked");
   assert.match(n.body.text, /PKW-C4/);
   ok("order after the seeded marker is announced");
 }
+
+/* أوامر السلاش */
+await post(msg("/help"));
+assert.match(lastSend().body.text, /الأوامر/);
+await post(msg("/orders"));
+assert.match(lastSend().body.text, /الطلبات/);
+await post(msg("/stats"));
+assert.match(lastSend().body.text, /النهاردة/);
+await post(msg("/summary"));
+assert.match(lastSend().body.text, /ملخص اليوم/);
+await post(msg("/lowstock"));
+assert.match(lastSend().body.text, /المنتجات/);
+await post(msg("/coupon ZZ9 10% 2 3"));
+assert.equal(plain(store.get("pkw_coupons/ZZ9")).maxUses, 2);
+assert.equal(plain(store.get("pkw_coupons/ZZ9")).type, "percent");
+await post(msg("/stock pk-1 7"));
+assert.equal(plain(store.get("pkw_products/pk-1")).stock, 7);
+await post(msg("/price pk-1 260"));
+assert.equal(plain(store.get("pkw_products/pk-1")).price, 260);
+await post(msg("/hide pk-1"));
+assert.equal(plain(store.get("pkw_products/pk-1")).hidden, true);
+await post(msg("/show pk-1"));
+assert.equal(plain(store.get("pkw_products/pk-1")).hidden, false);
+await post(msg("/ban 01011112222"));
+assert.ok(store.get("pkw_bans/01011112222"));
+await post(msg("/unban 01011112222"));
+assert.ok(!store.get("pkw_bans/01011112222"));
+await post(msg("/order PKW-A1"));
+assert.match(lastSend().body.text, /PKW-A1/);
+ok("slash commands");
 
 console.log("\nALL TESTS PASSED");
 await realFetch;

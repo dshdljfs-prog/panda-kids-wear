@@ -12,8 +12,8 @@
    KV (اختياري لكن مستحسن): STATE — حالة الخطوات الجارية، تنتهي بعد ١٥ دقيقة.
    ========================================================================== */
 
-const STATUS = { new: "جديد", preparing: "قيد التجهيز", shipped: "تم الشحن", delivered: "تم التسليم", cancelled: "ملغي" };
-const NEXT = { new: ["preparing", "shipped", "cancelled"], preparing: ["shipped", "cancelled"], shipped: ["delivered", "cancelled"], delivered: [], cancelled: [] };
+const STATUS = { new: "جديد", confirmed: "تم التأكيد", preparing: "قيد التجهيز", shipped: "تم الشحن", delivered: "تم التسليم", cancelled: "ملغي" };
+const NEXT = { new: ["confirmed", "shipped", "cancelled"], confirmed: ["shipped", "cancelled"], preparing: ["confirmed", "shipped", "cancelled"], shipped: ["delivered", "cancelled"], delivered: [], cancelled: [] };
 const PERM = 8; // عدد الصفوف في الصفحة
 
 /* ---------- أدوات ---------- */
@@ -36,7 +36,9 @@ async function tg(env, method, payload) {
   return d;
 }
 const send = (env, chatId, text, keyboard) => tg(env, "sendMessage", { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true, ...(keyboard ? { reply_markup: keyboard } : {}) });
-const edit = (env, chatId, messageId, text, keyboard) => tg(env, "editMessageText", { chat_id: chatId, message_id: messageId, text, parse_mode: "HTML", disable_web_page_preview: true, ...(keyboard ? { reply_markup: keyboard } : {}) });
+const edit = (env, chatId, messageId, text, keyboard) => messageId
+  ? tg(env, "editMessageText", { chat_id: chatId, message_id: messageId, text, parse_mode: "HTML", disable_web_page_preview: true, ...(keyboard ? { reply_markup: keyboard } : {}) })
+  : tg(env, "sendMessage", { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true, ...(keyboard ? { reply_markup: keyboard } : {}) });
 const answer = (env, id, text) => tg(env, "answerCallbackQuery", { callback_query_id: id, ...(text ? { text } : {}) });
 const kb = (rows) => ({ inline_keyboard: rows });
 const ask = (env, chatId, text, placeholder) => tg(env, "sendMessage", { chat_id: chatId, text, parse_mode: "HTML", reply_markup: { force_reply: true, selective: true, input_field_placeholder: placeholder || "" } });
@@ -294,7 +296,7 @@ async function ordersScreen(env, chatId, messageId, status, page) {
     const c = o.customer || {};
     return [{ text: clip(`${o.id} · ${c.name || ""} · ${Number(o.total || 0)}ج · ${STATUS[o.status] || o.status || "جديد"}`, 60), callback_data: "o:" + o.id }];
   });
-  const filters = [["", "الكل"], ["new", "جديد"], ["preparing", "تجهيز"], ["shipped", "شحن"], ["delivered", "تسليم"], ["cancelled", "ملغي"]];
+  const filters = [["", "الكل"], ["new", "جديد"], ["confirmed", "تأكيد"], ["shipped", "شحن"], ["delivered", "تسليم"], ["cancelled", "ملغي"]];
   const frow = filters.map(([k, l]) => ({ text: (k === status ? "• " : "") + l, callback_data: `o:l:${k}:0` }));
   rows.push(frow.slice(0, 3));
   rows.push(frow.slice(3));
@@ -319,7 +321,7 @@ async function orderDetail(env, chatId, messageId, code) {
     (Number(o.discount || 0) ? ` − خصم ${money(o.discount)}` : "") + `\n<b>الإجمالي: ${money(o.total)}</b>` +
     (o.coupon ? `\nكوبون: ${esc(o.coupon)}` : "") + `\nالدفع: ${o.payment === "wallet" ? "محفظة" : "عند الاستلام"}`;
   const row = (NEXT[o.status] || []).map((s) => ({
-    text: s === "cancelled" ? "❌ إلغاء" : s === "preparing" ? "👨‍🍳 تجهيز" : s === "shipped" ? "🚚 شحن" : "✅ تسليم",
+    text: s === "cancelled" ? "❌ إلغاء" : s === "confirmed" ? "✅ تأكيد" : s === "preparing" ? "👨‍🍳 تجهيز" : s === "shipped" ? "🚚 شحن" : "✅ تسليم",
     callback_data: s === "cancelled" ? `oc:${o.id}` : `os:${o.id}:${s}`,
   }));
   const rows = [];
@@ -334,10 +336,27 @@ async function setOrderStatus(env, fromId, chatId, messageId, code, status) {
   if (!o) return edit(env, chatId, messageId, "الطلب مش موجود.", kb([[back("o:l::0")]]));
   const from = o.status || "new";
   if (from === status) return answer(env, null, "الطلب كده بالفعل");
+  /* الإلغاء بيرجّع الكميات للمخزون — مرة واحدة بس للطلب الواحد */
+  let restored = "";
+  if (status === "cancelled" && o.stockReturned !== true) {
+    const parts = [];
+    for (const it of (o.items || [])) {
+      const pid = String(it.id || "");
+      if (!pid) continue;
+      const p = await fsGet(env, "pkw_products/" + pid);
+      if (!p) continue;
+      const qty = Math.max(1, Number(it.qty) || 1);
+      await fsPatch(env, "pkw_products/" + pid, { stock: Number(p.stock || 0) + qty });
+      parts.push(`${it.name || pid} +${qty}`);
+    }
+    restored = parts.join(" · ");
+  }
   const history = Array.isArray(o.history) ? o.history.slice(-20) : [];
   history.push({ status, at: Date.now(), by: "bot:" + fromId });
-  await fsPatch(env, "pkw_orders/" + code, { status, updatedAt: Date.now(), history });
-  await audit(env, fromId, "تغيير حالة طلب", `${code}: ${from} → ${status}`);
+  const patch = { status, updatedAt: Date.now(), history };
+  if (status === "cancelled") patch.stockReturned = true;
+  await fsPatch(env, "pkw_orders/" + code, patch);
+  await audit(env, fromId, "تغيير حالة طلب", `${code}: ${from} → ${status}` + (restored ? ` · رجّع مخزون (${restored})` : ""));
   return orderDetail(env, chatId, messageId, code);
 }
 
@@ -578,20 +597,34 @@ async function customerOrders(env, chatId, messageId, uid) {
 /* ============================ التقييمات ============================ */
 async function reviewsScreen(env, chatId, messageId) {
   const revs = await fsQuery(env, "pkw_reviews", { limit: 40, orderBy: "createdAt", dir: "DESCENDING" });
-  const rows = revs.slice(0, PERM).map((r) => [{ text: clip(`${"★".repeat(Math.max(0, Math.min(5, Number(r.rating) || 0)))} ${r.name || ""} — ${r.text || ""}`, 58), callback_data: "rv:" + r.id }]);
+  /* اللي مستني مراجعة الأول */
+  const rank = (r) => (r.approved === true ? 2 : r.approved === false ? 1 : 0);
+  const sorted = revs.slice().sort((a, b) => rank(a) - rank(b) || (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+  const mark = (r) => (r.approved === true ? "✅" : r.approved === false ? "🚫" : "⏳");
+  const rows = sorted.slice(0, PERM).map((r) => [{ text: clip(`${mark(r)} ${"★".repeat(Math.max(0, Math.min(5, Number(r.rating) || 0)))} ${r.name || ""} — ${r.text || ""}`, 58), callback_data: "rv:" + r.id }]);
+  const waiting = revs.filter((r) => r.approved !== true && r.approved !== false).length;
   rows.push([back("m:home", "🏠 القائمة")]);
-  return edit(env, chatId, messageId, `⭐ <b>آخر التقييمات</b> (${revs.length})`, kb(rows));
+  return edit(env, chatId, messageId, `⭐ <b>التقييمات</b> (${revs.length}) · مستني مراجعة: ${waiting}\n✅ معتمد · 🚫 مرفوض · ⏳ جديد`, kb(rows));
 }
 async function reviewDetail(env, chatId, messageId, id) {
   const r = await fsGet(env, "pkw_reviews/" + id);
   if (!r) return edit(env, chatId, messageId, "التقييم مش موجود.", kb([[back("rv:l")]]));
   const p = r.productId ? await fsGet(env, "pkw_products/" + r.productId) : null;
-  const text = `${"★".repeat(Math.max(0, Math.min(5, Number(r.rating) || 0)))}\n<b>${esc(r.name || "")}</b>${r.verified ? " · شراء موثق" : ""}\n` +
+  const state = r.approved === true ? "✅ معتمد" : r.approved === false ? "🚫 مرفوض" : "⏳ مستني مراجعة";
+  const text = `${state}\n${"★".repeat(Math.max(0, Math.min(5, Number(r.rating) || 0)))}\n<b>${esc(r.name || "")}</b>${r.verified ? " · شراء موثق" : ""}\n` +
     (p ? `المنتج: ${esc(p.name_ar || p.id)}\n` : "") + `\n${esc(r.text || "")}`;
   return edit(env, chatId, messageId, text, kb([
+    [{ text: "✅ اعتماد", callback_data: "rva:" + id }, { text: "🚫 رفض", callback_data: "rvr:" + id }],
     [{ text: "🗑️ حذف التقييم", callback_data: "rvd:" + id }],
     [back("rv:l", "⬅️ التقييمات")],
   ]));
+}
+async function reviewSetApproved(env, fromId, chatId, messageId, id, approved) {
+  const r = await fsGet(env, "pkw_reviews/" + id);
+  if (!r) return edit(env, chatId, messageId, "التقييم مش موجود.", kb([[back("rv:l")]]));
+  await fsPatch(env, "pkw_reviews/" + id, { approved, approvedAt: Date.now(), approvedBy: "bot:" + fromId });
+  await audit(env, fromId, approved ? "اعتماد تقييم" : "رفض تقييم", `${id} · ${r.name || ""}`);
+  return reviewDetail(env, chatId, messageId, id);
 }
 async function reviewDelete(env, fromId, chatId, messageId, id) {
   const r = await fsGet(env, "pkw_reviews/" + id);
@@ -615,6 +648,8 @@ async function couponDetail(env, chatId, messageId, code) {
   if (!c) return edit(env, chatId, messageId, "الكوبون مش موجود.", kb([[back("c:l")]]));
   const text = `<b>${esc(c.id)}</b> — ${c.type === "percent" ? Number(c.value) + "%" : money(c.value)}\n` +
     `${c.active === false ? "موقوف" : "شغال"}${Number(c.minOrder) ? ` · أقل طلب ${money(c.minOrder)}` : ""}` +
+    (Number(c.maxUses) ? `\nالاستخدام: ${Number(c.uses || 0)}/${Number(c.maxUses)}` : "") +
+    (Number(c.endsAt) ? `\nينتهي: ${clock(Number(c.endsAt))}` : "") +
     (c.used ? "\nمتستخدم" : "") + (c.source === "wheel" ? "\nمن عجلة الحظ" : "");
   return edit(env, chatId, messageId, text, kb([
     [{ text: c.active === false ? "▶️ تشغيل" : "⏸️ إيقاف", callback_data: "c:tg:" + code }, { text: "🗑️ حذف", callback_data: "c:del:" + code }],
@@ -725,6 +760,28 @@ async function saveSetting(env, fromId, chatId, field, value) {
 }
 
 /* ============================ الأرقام ============================ */
+async function dailySummary(env, chatId, messageId) {
+  const orders = await fsQuery(env, "pkw_orders", { limit: 300, orderBy: "createdAt", dir: "DESCENDING" });
+  const prods = await allProducts(env);
+  const d0 = dayStart(Date.now());
+  const today = orders.filter((o) => (Number(o.createdAt) || 0) >= d0 && o.status !== "cancelled");
+  const revenue = today.reduce((n, o) => n + Number(o.total || 0), 0);
+  const live = prods.filter((p) => p.demo !== true);
+  const low = live.filter((p) => Number(p.stock) > 0 && Number(p.stock) <= 3);
+  const out = live.filter((p) => Number(p.stock || 0) === 0);
+  const revs = await fsQuery(env, "pkw_reviews", { limit: 40, orderBy: "createdAt", dir: "DESCENDING" });
+  const waiting = revs.filter((r) => r.approved !== true && r.approved !== false).length;
+  const rows = (arr) => arr.slice(0, 5).map((p) => `• ${esc(p.name_ar || p.id)} (${Number(p.stock || 0)})`).join("\n");
+  const text = `🌙 <b>ملخص اليوم</b>\n` +
+    `طلبات النهاردة: <b>${today.length}</b> · الإيراد: <b>${money(revenue)}</b>\n` +
+    `مستنية تأكيد: <b>${orders.filter((o) => (o.status || "new") === "new").length}</b>\n\n` +
+    `مخزون ٣ أو أقل: <b>${low.length}</b>${low.length ? "\n" + rows(low) : ""}\n` +
+    `خلص من المخزون: <b>${out.length}</b>${out.length ? "\n" + rows(out) : ""}\n\n` +
+    `تقييمات مستنية مراجعة: <b>${waiting}</b>`;
+  const opts = kb([[{ text: "📊 الإحصائيات", callback_data: "st:h" }]]);
+  return messageId ? edit(env, chatId, messageId, text, opts) : send(env, chatId, text, opts);
+}
+
 async function statsScreen(env, chatId, messageId) {
   const orders = await fsQuery(env, "pkw_orders", { limit: 300, orderBy: "createdAt", dir: "DESCENDING" });
   const prods = await allProducts(env);
@@ -742,10 +799,22 @@ async function statsScreen(env, chatId, messageId) {
     const inDay = orders.filter((o) => (Number(o.createdAt) || 0) >= s.getTime() && (Number(o.createdAt) || 0) < e && o.status !== "cancelled");
     days.push(`${s.getDate()}/${s.getMonth() + 1}: ${inDay.length} طلب · ${sum(inDay)}ج`);
   }
+  /* أكتر منتج بيتباع وأعداد الطلبات لكل حالة */
+  const month = orders.filter((o) => (Number(o.createdAt) || 0) >= Date.now() - 30 * 864e5 && o.status !== "cancelled");
+  const byItem = {};
+  month.forEach((o) => (o.items || []).forEach((i) => { const k = String(i.id || ""); if (k) byItem[k] = (byItem[k] || 0) + Math.max(1, Number(i.qty) || 1); }));
+  const top = Object.entries(byItem).sort((a, b) => b[1] - a[1])[0];
+  const topName = top ? `${(prods.find((p) => p.id === top[0]) || {}).name_ar || top[0]} — ${top[1]} قطعة` : "—";
+  const stCounts = ["new", "confirmed", "shipped", "delivered", "cancelled"].map((k) => `${STATUS[k]} ${orders.filter((o) => (o.status || "new") === k).length}`).join(" · ");
   const text = `📊 <b>النهاردة</b>\nطلبات: <b>${today.length}</b> · مبيعات: <b>${money(sum(today))}</b>\n` +
     `مستنية متابعة: <b>${pending}</b>\n\n<b>آخر ٧ أيام</b>: ${week.length} طلب · ${money(sum(week))}\n` +
-    days.join("\n") + `\n\nمخزون قارب يخلص: <b>${low.length}</b> · خلص: <b>${out.length}</b>`;
-  return edit(env, chatId, messageId, text, kb([[{ text: "🔄 تحديث", callback_data: "st:h" }], [back("m:home", "🏠 القائمة")]]));
+    days.join("\n") + `\n\nأكتر منتج مبيعًا (٣٠ يوم): <b>${esc(topName)}</b>\n` +
+    `حالات الطلبات: ${stCounts}\n` +
+    `مخزون قارب يخلص: <b>${low.length}</b> · خلص: <b>${out.length}</b>`;
+  return edit(env, chatId, messageId, text, kb([
+    [{ text: "📨 ملخص النهاردة", callback_data: "st:sum" }, { text: "🔄 تحديث", callback_data: "st:h" }],
+    [back("m:home", "🏠 القائمة")],
+  ]));
 }
 
 /* ============================ الحظر ============================ */
@@ -1022,6 +1091,101 @@ async function pushSend(env, fromId, chatId, messageId, d) {
 }
 
 /* ============================ الرسائل ============================ */
+/* ============================ أوامر السلاش ============================ */
+const COMMANDS = [
+  ["start", "القائمة الرئيسية"],
+  ["orders", "آخر الطلبات"],
+  ["order", "تفاصيل طلب: /order PKW-XXXX"],
+  ["stats", "إحصائيات النهاردة"],
+  ["summary", "ملخص اليوم"],
+  ["products", "المنتجات"],
+  ["lowstock", "مخزون ٣ أو أقل"],
+  ["stock", "تعديل المخزون: /stock كود الكمية"],
+  ["price", "تعديل السعر: /price كود السعر"],
+  ["hide", "إخفاء منتج: /hide كود"],
+  ["show", "إظهار منتج: /show كود"],
+  ["coupon", "كوبون جديد: /coupon كود 10% [حد] [أيام]"],
+  ["reviews", "التقييمات المستنية"],
+  ["approve", "اعتماد تقييم: /approve id"],
+  ["reject", "رفض تقييم: /reject id"],
+  ["wheel", "عجلة الحظ"],
+  ["users", "العملاء"],
+  ["ban", "حظر رقم: /ban 01xxxxxxxxx"],
+  ["unban", "فك الحظر: /unban 01xxxxxxxxx"],
+  ["settings", "إعدادات المتجر"],
+  ["help", "قائمة الأوامر"],
+];
+const CMD_PERM = { orders: "orders", order: "orders", stats: "orders", summary: "orders", users: "orders", products: "products", lowstock: "products", stock: "products", price: "products", hide: "products", show: "products", coupon: "coupons", reviews: "reviews", approve: "reviews", reject: "reviews", wheel: "wheel", settings: "settings", ban: "owner", unban: "owner" };
+function helpText() {
+  return "⌨️ <b>الأوامر</b>\n" + COMMANDS.map(([c, d]) => `/${c} — ${esc(d)}`).join("\n");
+}
+async function cmdCoupon(env, fromId, chatId, a) {
+  const code = String(a[0] || "").toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+  const raw = String(a[1] || "");
+  if (code.length < 2 || !raw) return send(env, chatId, "الصيغة: <code>/coupon كود القيمة [حد الاستخدام] [أيام]</code>\nمثال: <code>/coupon PANDA10 10% 20 7</code>");
+  const isPct = raw.includes("%");
+  const val = num(raw.replace("%", ""), 1, isPct ? 100 : 100000);
+  if (val == null) return send(env, chatId, isPct ? "النسبة لازم من 1 لـ 100." : "المبلغ لازم رقم أكبر من صفر.");
+  const maxUses = num(a[2], 0, 100000) || 0;
+  const days = num(a[3], 0, 365) || 0;
+  if (await fsGet(env, "pkw_coupons/" + code)) return send(env, chatId, "الكود ده موجود بالفعل.");
+  await fsCreate(env, "pkw_coupons/" + code, {
+    code, type: isPct ? "percent" : "fixed", value: val, minOrder: 0, active: true, startsAt: null,
+    endsAt: days ? Date.now() + days * 864e5 : null, maxUses, uses: 0, createdAt: Date.now(),
+  });
+  await audit(env, fromId, "إضافة كوبون", `${code} ${isPct ? val + "%" : val + "ج"}` + (maxUses ? ` · ${maxUses} استخدام` : "") + (days ? ` · ${days} يوم` : ""));
+  return couponDetail(env, chatId, null, code);
+}
+async function runCommand(env, fromId, chatId, cmd, args) {
+  const name = cmd.replace(/^\//, "");
+  const need = CMD_PERM[name];
+  if (need && need !== "owner" && !(await allowed(env, fromId, need))) return send(env, chatId, "مش مسموح لك بالأمر ده.");
+  if (need === "owner" && !(await permsOf(env, fromId)).owner) return send(env, chatId, "ده للمالك بس.");
+  const needArg = (t) => send(env, chatId, `الصيغة: <code>${t}</code>`);
+  switch (name) {
+    case "help": return send(env, chatId, helpText(), kb([[back("m:home", "🏠 القائمة")]]));
+    case "orders": return ordersScreen(env, chatId, null, "", 0);
+    case "order": if (!args[0]) return needArg("/order PKW-XXXX"); return orderDetail(env, chatId, null, args[0].toUpperCase());
+    case "stats": return statsScreen(env, chatId, null);
+    case "summary": return dailySummary(env, chatId, null);
+    case "products": return productsScreen(env, chatId, null, "all", 0);
+    case "lowstock": return productsScreen(env, chatId, null, "low", 0);
+    case "stock": if (!args[0] || !args[1]) return needArg("/stock كود المنتج الكمية"); return saveProductField(env, fromId, chatId, args[0], "stock", args[1]);
+    case "price": if (!args[0] || !args[1]) return needArg("/price كود المنتج السعر"); return saveProductField(env, fromId, chatId, args[0], "price", args[1]);
+    case "hide": case "show": {
+      if (!args[0]) return needArg(`/${name} كود المنتج`);
+      const p = await fsGet(env, "pkw_products/" + args[0]);
+      if (!p) return send(env, chatId, "المنتج مش موجود.");
+      await fsPatch(env, "pkw_products/" + args[0], { hidden: name === "hide" });
+      await audit(env, fromId, name === "hide" ? "إخفاء منتج" : "إظهار منتج", p.name_ar || args[0]);
+      return productDetail(env, chatId, null, args[0]);
+    }
+    case "coupon": return cmdCoupon(env, fromId, chatId, args);
+    case "reviews": return reviewsScreen(env, chatId, null);
+    case "approve": case "reject":
+      if (!args[0]) return needArg(`/${name} id`);
+      return reviewSetApproved(env, fromId, chatId, null, args[0], name === "approve");
+    case "wheel": return wheelScreen(env, chatId, null);
+    case "users": return customersScreen(env, chatId, null, 0);
+    case "ban": case "unban": {
+      const phone = String(args[0] || "").replace(/\D/g, "");
+      if (!/^01\d{9}$/.test(phone)) return needArg(`/${name} 01xxxxxxxxx`);
+      const key = "pkw_bans/" + encodeURIComponent(phone);
+      if (name === "ban") {
+        await fsCreate(env, key, { type: "phone", value: phone, reason: args.slice(1).join(" ") || "من البوت", by: "bot:" + fromId, at: Date.now() });
+        await audit(env, fromId, "حظر رقم", phone);
+        return send(env, chatId, `اتحظر: <b>${esc(phone)}</b>`, kb([[back("m:home", "🏠 القائمة")]]));
+      }
+      if (!(await fsGet(env, key))) return send(env, chatId, "الرقم مش محظور أصلاً.");
+      await fsDelete(env, key);
+      await audit(env, fromId, "فك حظر رقم", phone);
+      return send(env, chatId, `اتفك الحظر: <b>${esc(phone)}</b>`, kb([[back("m:home", "🏠 القائمة")]]));
+    }
+    case "settings": return settingsScreen(env, chatId, null);
+    default: return null;
+  }
+}
+
 async function onMessage(env, msg, fromId) {
   const chatId = msg.chat.id;
   const text = String(msg.text || "").trim();
@@ -1043,7 +1207,12 @@ async function onMessage(env, msg, fromId) {
   const cmd = text.split(/\s+/)[0].toLowerCase().replace(/@.*$/, "");
   if (cmd === "/start" || cmd === "/menu") { await flowClear(env, chatId); return showMenu(env, chatId, null, fromId); }
   if (cmd === "/id") return send(env, chatId, `رقم تليجرام بتاعك: <code>${esc(fromId)}</code>`);
-  if (cmd === "/help") return send(env, chatId, "/start القائمة\n/id رقمك\n/help المساعدة");
+  if (cmd === "/help") return send(env, chatId, helpText(), kb([[back("m:home", "🏠 القائمة")]]));
+  if (cmd.startsWith("/")) {
+    const args = text.split(/\s+/).slice(1);
+    const r = await runCommand(env, fromId, chatId, cmd, args);
+    if (r !== null && r !== undefined) return r;
+  }
 
   if (Array.isArray(msg.photo) && msg.photo.length) return handlePhoto(env, msg, chatId);
 
@@ -1089,9 +1258,24 @@ async function onMessage(env, msg, fromId) {
           const max = f.data.type === "percent" ? 100 : 100000;
           const n = num(msg.text, 1, max);
           if (n == null) return send(env, chatId, f.data.type === "percent" ? "النسبة لازم من 1 لـ 100." : "المبلغ لازم رقم أكبر من صفر.");
-          await flowSet(env, chatId, { kind: "coupon_new", step: "confirm", data: { ...f.data, value: n } });
-          const d = f.data.type === "percent" ? `${n}%` : money(n);
-          return send(env, chatId, `كوبون <b>${esc(f.data.code)}</b> — ${d}\nمتأكد؟`, kb([[{ text: "✅ إنشاء", callback_data: "c:ok" }, { text: "إلغاء", callback_data: "c:no" }]]));
+          await flowSet(env, chatId, { kind: "coupon_new", step: "limit", data: { ...f.data, value: n } });
+          return ask(env, chatId, "حد الاستخدام كام مرة؟ (اكتب 0 لمن غير حد)", "5");
+        }
+        if (f.step === "limit") {
+          const n = num(msg.text, 0, 100000);
+          if (n == null) return send(env, chatId, "اكتب عدد المرات (0 = من غير حد).");
+          await flowSet(env, chatId, { kind: "coupon_new", step: "days", data: { ...f.data, maxUses: Math.floor(n) } });
+          return ask(env, chatId, "ينتهي بعد كام يوم؟ (0 = من غير تاريخ انتهاء)", "7");
+        }
+        if (f.step === "days") {
+          const n = num(msg.text, 0, 365);
+          if (n == null) return send(env, chatId, "اكتب عدد الأيام (0 = من غير تاريخ).");
+          const data = { ...f.data, days: Math.floor(n) };
+          await flowSet(env, chatId, { kind: "coupon_new", step: "confirm", data });
+          const d = data.type === "percent" ? `${data.value}%` : money(data.value);
+          const lim = data.maxUses ? `${data.maxUses} استخدام` : "من غير حد";
+          const exp = data.days ? `بعد ${data.days} يوم` : "من غير تاريخ";
+          return send(env, chatId, `كوبون <b>${esc(data.code)}</b> — ${d}\n${lim} · ${exp}\nمتأكد؟`, kb([[{ text: "✅ إنشاء", callback_data: "c:ok" }, { text: "إلغاء", callback_data: "c:no" }]]));
         }
       }
       if (f.kind === "wheel_prize") {
@@ -1281,6 +1465,7 @@ async function onCallback(env, cq, fromId) {
     if (d === "lg:l") return logScreen(env, chatId, messageId);
     if (d === "lg:x") return;
     if (d === "st:h") return statsScreen(env, chatId, messageId);
+    if (d === "st:sum") return dailySummary(env, chatId, messageId);
 
     /* الزوار */
     if (d === "v:h") return visitsScreen(env, chatId, messageId);
@@ -1548,6 +1733,8 @@ async function onCallback(env, cq, fromId) {
 
     /* التقييمات */
     if (d === "rv:l") return reviewsScreen(env, chatId, messageId);
+    if (d.startsWith("rva:")) return reviewSetApproved(env, fromId, chatId, messageId, d.slice(4), true);
+    if (d.startsWith("rvr:")) return reviewSetApproved(env, fromId, chatId, messageId, d.slice(4), false);
     if (d.startsWith("rvdx:")) return reviewDelete(env, fromId, chatId, messageId, d.slice(5));
     if (d.startsWith("rvd:")) {
       const id = d.slice(4);
@@ -1568,9 +1755,14 @@ async function onCallback(env, cq, fromId) {
     if (d === "c:ok") {
       const f = await flowTake(env, chatId, "coupon_new");
       if (!f || f.step !== "confirm") return send(env, chatId, "الخطوة انتهت — ابدأ من الأول.");
-      const { code, type, value } = f.data;
-      await fsCreate(env, "pkw_coupons/" + code, { code, type, value: Number(value), minOrder: 0, active: true, startsAt: null, endsAt: null, createdAt: Date.now() });
-      await audit(env, fromId, "إضافة كوبون", `${code} ${type === "percent" ? value + "%" : value + "ج"}`);
+      const { code, type, value, maxUses, days } = f.data;
+      const nowMs = Date.now();
+      await fsCreate(env, "pkw_coupons/" + code, {
+        code, type, value: Number(value), minOrder: 0, active: true, startsAt: null,
+        endsAt: days ? nowMs + days * 864e5 : null,
+        maxUses: Number(maxUses || 0), uses: 0, createdAt: nowMs,
+      });
+      await audit(env, fromId, "إضافة كوبون", `${code} ${type === "percent" ? value + "%" : value + "ج"}` + (maxUses ? ` · ${maxUses} استخدام` : "") + (days ? ` · ${days} يوم` : ""));
       await flowClear(env, chatId);
       return couponsScreen(env, chatId, messageId);
     }
@@ -1761,6 +1953,22 @@ async function pollVisits(env, owner) {
   if (count != null) await kvPut(env, "cnt:visits", count);
 }
 
+/* تنبيه المخزون الواطي: مرة لكل منتج عند كل مستوى يوصل له (‎٣ أو أقل) */
+async function pollLowStock(env, owner) {
+  const prods = await allProducts(env);
+  for (const p of prods) {
+    if (p.demo === true) continue;
+    const s = Number(p.stock || 0);
+    const key = "mark:stock:" + p.id;
+    if (s > 3) { await kvPut(env, key, "ok"); continue; }
+    const last = await kvGet(env, key);
+    if (last === String(s)) continue;
+    await kvPut(env, key, String(s));
+    console.log("stock_alert", p.id, s);
+    await send(env, owner, `⚠️ <b>المخزون قرّب يخلص</b>\n${esc(p.name_ar || p.id)}\nالمتبقي: <b>${s}</b>`, kb([[{ text: "📦 المنتج", callback_data: "p:" + p.id }]]));
+  }
+}
+
 async function tick(env, scheduledTime) {
   if (!env.BOT_TOKEN) return;
   const at = Number(scheduledTime) || Date.now();
@@ -1770,9 +1978,27 @@ async function tick(env, scheduledTime) {
     const r = await tg(env, "setWebhook", { url: env.WORKER_URL, secret_token: env.WEBHOOK_SECRET, allowed_updates: ["message", "callback_query"] });
     if (r.ok) await patchState(env, { webhookAt: Date.now() });
   }
+  if (!(await kvGet(env, "cmds:v1"))) {
+    const r = await tg(env, "setMyCommands", { commands: COMMANDS.map(([command, description]) => ({ command, description })) });
+    if (r.ok) await kvPut(env, "cmds:v1", "1");
+  }
   const owner = await ownerId(env, st);
   if (!owner) return;
   try { await pollOrders(env, owner, st); } catch (e) { console.log("orders_poll_fail", e.message); }
+  try { await pollLowStock(env, owner); } catch (e) { console.log("stock_poll_fail", e.message); }
+  /* ملخص الساعة ٩ بالليل بتوقيت القاهرة — مرة واحدة في اليوم */
+  try {
+    const local = new Date(at + cairoOffset(at));
+    const hh = local.getUTCHours();
+    if (hh === 21) {
+      const day = local.toISOString().slice(0, 10);
+      if ((await kvGet(env, "daily:" + day)) !== "1") {
+        await kvPut(env, "daily:" + day, "1");
+        console.log("daily_summary", day);
+        await dailySummary(env, owner, null);
+      }
+    }
+  } catch (e) { console.log("daily_summary_fail", e.message); }
   if (minute % 5 === 0) { try { await pollUsers(env, owner); } catch (e) { console.log("users_poll_fail", e.message); } }
   if (minute % 2 === 0) { try { await pollVisits(env, owner); } catch (e) { console.log("visits_poll_fail", e.message); } }
 }

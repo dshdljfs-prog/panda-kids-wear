@@ -286,7 +286,9 @@ const PKW = (() => {
   async function getReviews(pid) {
     try {
       const q = await db.collection("pkw_reviews").where("productId", "==", pid).get();
-      return q.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 20);
+      return q.docs.map((d) => ({ id: d.id, ...d.data() }))
+        .filter((r) => r.approved !== false)
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 20);
     } catch (e) { return []; }
   }
   async function addReview(pid, name, rating, text) {

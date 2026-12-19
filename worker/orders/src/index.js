@@ -234,6 +234,7 @@ export default {
       const starts = Number(cp.startsAt || 0);
       if (starts && starts > now) return refuse("الكود ده لسه مبدأش");
       if (cp.minOrder && subtotal < Number(cp.minOrder)) return refuse("الكود محتاج طلب بقيمة " + Number(cp.minOrder) + " ج.م على الأقل");
+      if (Number(cp.maxUses) > 0 && Number(cp.uses || 0) >= Number(cp.maxUses)) return refuse("الكود ده استنفد عدد استخداماته");
       if (cp.ownerUid && cp.ownerUid !== (body.uid || null)) return refuse("الكود ده مش بتاع الحساب اللي بيطلب");
       if (cp.type === "percent") discount = Math.round((subtotal * Number(cp.value || 0)) / 100);
       else if (cp.type === "shipping") { discount = 0; shipping = 0; }
@@ -242,6 +243,7 @@ export default {
       couponCode = rawCoupon;
       /* كوبون العجلة (ownerUid موجود) بيتحسب مرة واحدة بس؛ كوبونات اللوحة برومو بيتكرر */
       wheelCoupon = !!cp.ownerUid;
+      var couponLimited = Number(cp.maxUses) > 0;
       /* منع الاستخدام المزدوج: بنقفل على نسخة الكوبون اللي قريتها */
       var couponGuard = cdoc.updateTime;
       var couponPath = cdoc.name;
@@ -292,15 +294,15 @@ export default {
         currentDocument: { updateTime: raw.updateTime }
       });
     });
-    if (couponCode && couponGuard && wheelCoupon) {
+    if (couponCode && couponGuard && (wheelCoupon || couponLimited)) {
       const cdoc = await fsGet(env, "pkw_coupons/" + encodeURIComponent(couponCode));
       writes.push({
         update: {
           name: cdoc.name,
-          fields: Object.assign({}, cdoc.fields, {
-            used: V.b(true),
+          fields: Object.assign({}, cdoc.fields, wheelCoupon ? { used: V.b(true) } : {}, {
             usedAt: V.i(nowMs),
-            usedOrder: V.s(code)
+            usedOrder: V.s(code),
+            uses: V.i(Number(cdoc.fields && cdoc.fields.uses ? Number(cdoc.fields.uses.integerValue || 0) : 0) + 1)
           })
         },
         currentDocument: { updateTime: couponGuard }
