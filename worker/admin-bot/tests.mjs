@@ -770,6 +770,29 @@ await post(msg("شكراً لتواصلك — بنتابع طلبك"));
 assert.ok([...store.keys()].some((k) => k.startsWith("pkw_replies/")));
 ok("assistant: sales, top problems, order lookup, summary, canned replies");
 
+/* المرحلة ٣: شخصية الباندا */
+put("pkw_public/config", { store_ar: "Panda Kids Wear", panda: {} });
+await post(cb("pnd:h"));
+assert.match(lastOut().body.text, /شخصية الباندا/);
+await post(cb("pnd:on"));
+assert.equal(plain(store.get("pkw_public/config")).panda.on, true);
+await post(cb("pnd:pos"));
+assert.equal(plain(store.get("pkw_public/config")).panda.position, "left");
+await post(cb("pnd:size"));
+assert.equal(plain(store.get("pkw_public/config")).panda.size, "small");
+await post(cb("pnd:anim"));
+assert.equal(plain(store.get("pkw_public/config")).panda.animate, false);
+await post(cb("pnd:snd"));
+assert.equal(plain(store.get("pkw_public/config")).panda.sound, true);
+await post(cb("pnd:snew"));
+await post(msg("2026-12-20"));
+await post(msg("2026-12-31"));
+await post(msg("كل سنة وانتم طيبين 🎉"));
+const seas = plain(store.get("pkw_public/config")).panda.seasonal || [];
+assert.equal(seas.length, 1);
+assert.equal(seas[0].from, "2026-12-20");
+ok("panda character: on/off, position, size, motion, sound, seasonal message");
+
 /* أوامر السلاش */
 await post(msg("/help"));
 assert.match(lastSend().body.text, /الأوامر/);

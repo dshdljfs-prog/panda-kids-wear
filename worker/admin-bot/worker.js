@@ -311,6 +311,35 @@ async function addPoints(env, fromId, u, delta) {
   return next;
 }
 
+/* ---------- شخصية الباندا ---------- */
+async function pandaScreen(env, chatId, messageId) {
+  const cfg = (await fsGet(env, "pkw_public/config")) || {};
+  const p = cfg.panda || {};
+  const seas = Array.isArray(p.seasonal) ? p.seasonal : [];
+  const text = `🐼 <b>شخصية الباندا</b>\n` +
+    `الحالة: ${p.on === true ? "ظاهرة ✅" : "مقفولة ⏸️"}\n` +
+    `المكان: ${p.position === "left" ? "شمال" : "يمين"} · الحجم: ${p.size === "small" ? "صغير" : p.size === "large" ? "كبير" : "عادي"}\n` +
+    `حركة: ${p.animate === false ? "مقفولة" : "شغالة"} · صوت: ${p.sound === true ? "شغال" : "مقفول"}\n` +
+    `الكلام: ${esc(clip(p.greeting || "أهلاً بيك في باندا 🐼", 60))}\n` +
+    `رسائل موسمية: ${seas.length}`;
+  const rows = [
+    [{ text: p.on === true ? "⏸️ وقّفها" : "▶️ شغّلها", callback_data: "pnd:on" }, { text: "↔️ المكان", callback_data: "pnd:pos" }],
+    [{ text: "🔠 الحجم", callback_data: "pnd:size" }, { text: p.animate === false ? "🎞️ شغّل الحركة" : "⏹️ وقّف الحركة", callback_data: "pnd:anim" }],
+    [{ text: p.sound === true ? "🔇 وقّف الصوت" : "🔊 شغّل الصوت", callback_data: "pnd:snd" }, { text: "💬 الكلام", callback_data: "pnd:g" }],
+    [{ text: `🎉 رسائل المناسبات (${seas.length})`, callback_data: "pnd:seas" }],
+    [back("s:h", "⚙️ الإعدادات")],
+  ];
+  return edit(env, chatId, messageId, text, kb(rows));
+}
+async function pandaSeasonal(env, chatId, messageId) {
+  const cfg = (await fsGet(env, "pkw_public/config")) || {};
+  const seas = Array.isArray((cfg.panda || {}).seasonal) ? cfg.panda.seasonal : [];
+  const rows = seas.slice(0, 10).map((it, i) => [{ text: clip(`${it.from || "?"} → ${it.to || "?"} · ${it.text}`, 55), callback_data: "pnd:sdel:" + i }]);
+  rows.push([{ text: "➕ رسالة موسمية", callback_data: "pnd:snew" }]);
+  rows.push([back("pnd:h", "🐼 الباندا")]);
+  return edit(env, chatId, messageId, seas.length ? `🎉 <b>رسائل المناسبات</b>\nدوس على رسالة تمسحها.` : "🎉 مفيش رسائل موسمية — ضيف واحدة (مثلاً رمضان أو العيد).", kb(rows));
+}
+
 /* ---------- المساعد الذكي (من بيانات المتجر نفسها، من غير أي API خارجي) ---------- */
 const PROBLEM_TAGS = [
   { k: "تأخير", re: /متأخر|تأخير|لسه مجاش|مش وصل|بطء|شحن/, fix: "اتأكد من حالة الشحنة وبلّغ العميل بميعاد جديد، ولو التأخير من شركة الشحن اعمله متابعة." },
@@ -1056,7 +1085,7 @@ async function settingsScreen(env, chatId, messageId) {
     [{ text: (s.newsOn !== false ? "⏸️ وقّف الشريط" : "▶️ شغّل الشريط"), callback_data: "s:news" }, { text: "✏️ نص الشريط", callback_data: "s:e:newsText" }],
     [{ text: s.maintenance === true ? "🔓 افتح المتجر" : "🔒 وضع الصيانة", callback_data: "s:maint" }],
     [{ text: "✏️ رسالة الصيانة", callback_data: "s:emaint" }, { text: s.ordersClosed === true ? "🛒 افتح الطلبات" : "🛒 اقفل الطلبات", callback_data: "s:orders" }],
-    [{ text: (s.panda || {}).on === true ? "🐼 وقّف الباندا" : "🐼 شغّل الباندا", callback_data: "s:panda" }, { text: "💬 كلام الباندا", callback_data: "s:pmsg" }],
+    [{ text: "🐼 شخصية الباندا", callback_data: "pnd:h" }, { text: "💬 كلام الباندا", callback_data: "s:pmsg" }],
     [back("m:home", "🏠 القائمة")],
   ]));
 }
@@ -1793,6 +1822,29 @@ async function onMessage(env, msg, fromId) {
         await audit(env, fromId, "رد جاهز اتبعت", `${u.name || u.id} · ${String(f.text || "").slice(0, 30)}`);
         return send(env, chatId, sent ? `✅ الرد اتبعت لـ ${sent} جهاز` : "العميل مش مفعّل إشعارات.", kb([[back("ai:h", "🤖 المساعد")]]));
       }
+      if (f.kind === "pnd_seasonal") {
+        const raw = String(msg.text || "").trim();
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+        if (f.step === "from" || f.step === "to") {
+          if (!m) return send(env, chatId, "الصيغة: <code>2026-12-20</code>");
+          const key = f.step === "from" ? "from" : "to";
+          await flowSet(env, chatId, { kind: "pnd_seasonal", step: f.step === "from" ? "to" : "text", data: { ...(f.data || {}), [key]: raw } });
+          return ask(env, chatId, f.step === "from" ? "لحد تاريخ؟ <code>2026-12-31</code>" : "نص الرسالة اللي الباندا تقولها في الفترة دي:", "كل سنة وانتم طيبين! 🎉");
+        }
+        if (f.step === "text") {
+          await flowClear(env, chatId);
+          const t = text1(msg.text, 160);
+          if (!t) return send(env, chatId, "النص لازم من 1 لـ 160 حرف.");
+          const cfg = (await fsGet(env, "pkw_public/config")) || {};
+          const p = { ...(cfg.panda || {}) };
+          const list = Array.isArray(p.seasonal) ? p.seasonal.slice(0, 19) : [];
+          list.push({ from: (f.data || {}).from || "", to: (f.data || {}).to || "", text: t });
+          p.seasonal = list;
+          await fsPatch(env, "pkw_public/config", { panda: p });
+          await audit(env, fromId, "رسالة موسمية", `${(f.data || {}).from} → ${(f.data || {}).to} · ${t.slice(0, 30)}`);
+          return pandaSeasonal(env, chatId, null);
+        }
+      }
       if (f.kind === "expense" && f.step === "amount") {
         await flowClear(env, chatId);
         const n = num(msg.text, 1, 1000000);
@@ -2278,6 +2330,39 @@ async function onCallback(env, cq, fromId) {
 
     /* المنتجات */
     if (d === "dash") return dashboardScreen(env, chatId, messageId, fromId);
+    if (d === "pnd:h") return pandaScreen(env, chatId, messageId);
+    if (d === "pnd:on" || d === "pnd:pos" || d === "pnd:size" || d === "pnd:anim" || d === "pnd:snd") {
+      const cfg = (await fsGet(env, "pkw_public/config")) || {};
+      const p = { ...(cfg.panda || {}) };
+      if (d === "pnd:on") p.on = !(p.on === true);
+      if (d === "pnd:pos") p.position = p.position === "left" ? "right" : "left";
+      if (d === "pnd:size") p.size = p.size === "small" ? "large" : p.size === "large" ? "" : "small";
+      if (d === "pnd:anim") p.animate = p.animate === false;
+      if (d === "pnd:snd") p.sound = !(p.sound === true);
+      await fsPatch(env, "pkw_public/config", { panda: p });
+      await audit(env, fromId, "إعداد الباندا", d.slice(4) + " → " + JSON.stringify({ on: p.on, pos: p.position, size: p.size, anim: p.animate, snd: p.sound }));
+      return pandaScreen(env, chatId, messageId);
+    }
+    if (d === "pnd:g") {
+      await flowSet(env, chatId, { kind: "setting", step: "panda_greeting", field: "panda_greeting" });
+      return ask(env, chatId, "الباندا تقول إيه للزائر أول ما يدخل؟", "أهلاً بيك في باندا 🐼 عندنا أحلى ملابس أطفال");
+    }
+    if (d === "pnd:seas") return pandaSeasonal(env, chatId, messageId);
+    if (d === "pnd:snew") {
+      await flowSet(env, chatId, { kind: "pnd_seasonal", step: "from" });
+      return ask(env, chatId, "الرسالة الموسمية تبدأ من تاريخ؟ <code>2026-12-20</code>", "2026-12-20");
+    }
+    if (d.startsWith("pnd:sdel:")) {
+      const i = Number(d.slice(9));
+      const cfg = (await fsGet(env, "pkw_public/config")) || {};
+      const p = { ...(cfg.panda || {}) };
+      const list = Array.isArray(p.seasonal) ? p.seasonal.slice() : [];
+      list.splice(i, 1);
+      p.seasonal = list;
+      await fsPatch(env, "pkw_public/config", { panda: p });
+      await audit(env, fromId, "حذف رسالة موسمية", String(i));
+      return pandaSeasonal(env, chatId, messageId);
+    }
     if (d === "ai:h") return assistantScreen(env, chatId, messageId);
     if (d === "ai:top") return aiTopProblems(env, chatId);
     if (d === "ai:sum") return aiSummary(env, chatId);

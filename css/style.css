@@ -714,3 +714,18 @@ button.add[disabled]{opacity:.85;background:#efe9dc;color:#7a1f1f;border-color:#
 .sticky-add .sa-price span{display:block;font-size:11.5px;color:#6d6a63;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sticky-add .btn{flex:none;padding:11px 16px;font-size:13px}
 @media(min-width:821px){.sticky-add{display:none!important}}
+
+/* ===== شخصية الباندا العائمة (تتحكم فيها من البوت) ===== */
+.pkw-panda{position:fixed;bottom:96px;z-index:60;display:flex;align-items:flex-end;gap:10px;max-width:min(86vw,340px);pointer-events:none}
+.pkw-panda.left{left:14px;flex-direction:row}
+.pkw-panda.right{right:14px;flex-direction:row-reverse}
+.pkw-panda .pp-img{width:64px;height:64px;border-radius:50%;background:#fff;border:2px solid var(--gold3,#c9a227);box-shadow:0 8px 24px rgba(0,0,0,.18);cursor:pointer;pointer-events:auto}
+.pkw-panda.small .pp-img{width:48px;height:48px}
+.pkw-panda.large .pp-img{width:84px;height:84px}
+.pkw-panda .pp-bub{background:#fff;border:1px solid var(--line,#e8e0cf);border-radius:16px;padding:10px 13px;font-size:14px;font-weight:700;line-height:1.5;box-shadow:0 10px 30px rgba(0,0,0,.12);pointer-events:auto}
+.pkw-panda .pp-x{background:none;border:0;font-size:16px;line-height:1;color:#999;cursor:pointer;padding:0 0 0 6px}
+.pkw-panda.anim .pp-img{animation:pkw-bob 3s ease-in-out infinite}
+@keyframes pkw-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+@media (prefers-reduced-motion: reduce){.pkw-panda.anim .pp-img{animation:none}}
+@media (max-width:760px){.pkw-panda{bottom:158px}}
+@media (max-width:520px){.pkw-panda .pp-bub{font-size:13px;padding:9px 11px}}

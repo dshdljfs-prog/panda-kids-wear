@@ -814,3 +814,48 @@ const PKW = (() => {
 })();
 try { window.PKW = PKW; } catch (e) {}
 
+
+
+/* ===== شخصية الباندا العائمة — الإعدادات من pkw_public/config.panda (البوت بيكتبها) ===== */
+(function () {
+  function seasonText(p) {
+    const list = Array.isArray(p.seasonal) ? p.seasonal : [];
+    const now = new Date();
+    const md = String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
+    for (const it of list) {
+      const from = String(it.from || "").slice(5) || "01-01";
+      const to = String(it.to || "").slice(5) || "12-31";
+      const inside = from <= to ? (md >= from && md <= to) : (md >= from || md <= to);
+      if (inside && it.text) return it.text;
+    }
+    return "";
+  }
+  function mount() {
+    const cfg = (window.PKW && PKW.S && PKW.S.settings) || {};
+    const p = cfg.panda || {};
+    if (p.on !== true) return;
+    if (document.querySelector(".pkw-panda")) return;
+    let hidden = false;
+    try { hidden = sessionStorage.getItem("pkw_panda_x") === "1"; } catch (e) {}
+    if (hidden) return;
+    const lang = (PKW.S && PKW.S.lang) || "ar";
+    const msg = seasonText(p) || p.greeting || (lang === "ar" ? "أهلاً بيك في باندا 🐼" : "Welcome to Panda 🐼");
+    const el = document.createElement("div");
+    el.className = "pkw-panda " + (p.position === "left" ? "left" : "right") + (p.size === "small" ? " small" : p.size === "large" ? " large" : "") + (p.animate === false ? "" : " anim");
+    el.innerHTML = '<img class="pp-img" src="assets/logo-panda.png" alt="Panda">' +
+      '<div class="pp-bub"><span class="pp-tx"></span><button class="pp-x" aria-label="إغلاق">✕</button></div>';
+    el.querySelector(".pp-tx").textContent = msg;
+    el.querySelector(".pp-x").onclick = function () { el.remove(); try { sessionStorage.setItem("pkw_panda_x", "1"); } catch (e) {} };
+    const img = el.querySelector(".pp-img");
+    img.onclick = function () {
+      if (p.sound !== true) return;
+      try {
+        const a = new Audio("assets/audio/" + (lang === "ar" ? "welcome-ar.mp3" : "welcome-en.mp3"));
+        a.play().catch(function () {});
+      } catch (e) {}
+    };
+    document.body.appendChild(el);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { setTimeout(mount, 800); });
+  else setTimeout(mount, 800);
+})();
