@@ -243,8 +243,9 @@
     if (!canAsk()) return;
     let shown = false;
     const go = () => { if (!shown && canAsk()) { shown = true; showAsk(); } };
-    setTimeout(go, 6000);
-    window.addEventListener("scroll", () => { if (window.scrollY > 240) go(); }, { passive: true });
+    // مش بنقاطع أول شاشة: بنسأل بعد ما الزائر يتفاعل (ينزل في الصفحة)، أو بعد نص دقيقة لو قعد يقرأ
+    window.addEventListener("scroll", () => { if (window.scrollY > 160) go(); }, { passive: true });
+    setTimeout(go, 30000);
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", scheduleAsk);
