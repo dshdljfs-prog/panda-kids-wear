@@ -1,0 +1,39 @@
+# Panda orders Worker — كاتب الطلبات على السيرفر
+
+الغرض: المتجر مايقبلش أي طلب بأسعار أو خصم من عند العميل. الـWorker بيقرا `pkw_products` و`pkw_coupons` و`pkw_public/config` بنفسه، يحسب المجموع والشحن والخصم، ويرفض أي فرق برسالة واضحة.
+
+## الملفات
+- `src/index.js` — نقطة واحدة: `POST /order`.
+- `wrangler.toml` — اسم الـWorker والمتغيرات.
+
+## اللي محتاجه قبل النشر
+1. Service Account: `panda-orders@boda-store-44a77.iam.gserviceaccount.com` بدور **Cloud Datastore User**.
+2. مفتاح JSON للـService Account — يتولد في Cloud Shell ويتحط كسر في الـWorker على طول، ومايتكتبش في الريبو ولا في رسالة.
+3. توكن Cloudflare (`Cloudflare API token (boda-worker-deploy)` في الڤولت) للنشر.
+
+## خطوات النشر (تتنفذ مرة واحدة)
+```bash
+# في Cloud Shell بعد إنشاء الـService Account
+gcloud iam service-accounts keys create /tmp/sa.json --iam-account=panda-orders@boda-store-44a77.iam.gserviceaccount.com
+# رفع السر على الـWorker (بعد ما الـWorker يتعمل)
+curl -X PUT "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/scripts/panda-orders/secrets" \
+  -H "Authorization: Bearer $CF_TOKEN" -H "Content-Type: application/json" \
+  --data "$(jq -n --arg v "$(cat /tmp/sa.json)" '{name:"FIREBASE_SA_JSON", text:$v, type:"secret_text"}')"
+rm -f /tmp/sa.json
+```
+
+## الاختبارات التسعة (كلها عبر المسار الجديد، والطلب بيتفتح بعده ويتشال)
+1. طلب عادي (منتج حقيقي، بدون كوبون).
+2. كوبون عجلة (ownerUid = نفس الحساب).
+3. كوبون لوحة (PANDA10T).
+4. كوبون مستخدم قبل كده.
+5. كوبون منتهي.
+6. كوبون بتاع حساب تاني.
+7. سعر متلاعب فيه من العميل (السعر جوه السلة مختلف عن المستند).
+8. منتج خلص من المخزون.
+9. عميل محظور (pkw_bans).
+
+بعد نجاح التسعة: قفل `allow create` من العميل على `pkw_orders` في القواعد ونشرها، وإعادة محاولة السعر المتلاعب للتأكد إنها مرفوضة.
+
+## فلاج التحويل في الكاشير
+`js/page-checkout.js` بيبعت للـWorker لو `PKW_ORDERS_WORKER` متعرّف في `js/core.js`؛ غير كده بيكتب مباشرة زي دلوقتي. يعني رجوع للمسار القديم = فاضي المتغير.

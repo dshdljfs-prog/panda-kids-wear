@@ -1,0 +1,6 @@
+name = "panda-orders"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+PROJECT_ID = "boda-store-44a77"
