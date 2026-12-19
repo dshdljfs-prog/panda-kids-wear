@@ -11,6 +11,15 @@
 2. مفتاح JSON للـService Account — يتولد في Cloud Shell ويتحط كسر في الـWorker على طول، ومايتكتبش في الريبو ولا في رسالة.
 3. توكن Cloudflare (`Cloudflare API token (boda-worker-deploy)` في الڤولت) للنشر.
 
+## حالة النشر (19 ديسمبر، 2:35 صباحًا)
+- Service Account موجود: `panda-orders@boda-store-44a77.iam.gserviceaccount.com` بدور Cloud Datastore User. **مفيش أي مفتاح متبقّي** (اتولد واتمسح في نفس الجلسة).
+- الـWorker لسه مش منشور. الفلاج في `js/core.js` فاضي، يعني الكاشير بيكتب مباشرة زي قبل كده.
+- التوكن المخزّن في الڤولت `Cloudflare API token (boda-worker-deploy)` **مبقى صالح** (كلاودفلير بترفضه: 9109). لازم توكن جديد.
+- إنشاء توكن من الداشبورد: API tokens → Create token → **تجاهل قوالب** → Start from scratch → سياسة حساب → في بحث الصلاحيات اكتب `Workers Scripts` وعلّم **Workers Scripts, Account, Edit** → الاسم `panda-orders-deploy` → انتهاء 7 أيام → Continue to summary → Create.
+- الـaccount id: `6c9c089f81b3a2211f8d03d228fb05f9`.
+- النشر: `CLOUDFLARE_API_TOKEN=$(cat /tmp/cf.token) CLOUDFLARE_ACCOUNT_ID=6c9c089f81b3a2211f8d03d228fb05f9 npx wrangler deploy` من داخل `worker/orders` (التوكن يتقرا من ملف، مايتكتبش في سطر أمر).
+- بعد النشر: `npx wrangler secret put FIREBASE_SA_JSON < /tmp/sa.json` ثم `bash cleanup.sh`، وبعدها امسح التوكن من الداشبورد واتأكد إن `/user/tokens/verify` بيرجع 401.
+
 ## خطوات النشر (تتنفذ مرة واحدة)
 ```bash
 # في Cloud Shell بعد إنشاء الـService Account
