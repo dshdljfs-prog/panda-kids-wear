@@ -1960,8 +1960,10 @@ async function pollLowStock(env, owner) {
     if (p.demo === true) continue;
     const s = Number(p.stock || 0);
     const key = "mark:stock:" + p.id;
-    if (s > 3) { await kvPut(env, key, "ok"); continue; }
     const last = await kvGet(env, key);
+    /* بنكتب "ok" مرة واحدة بس لما الحالة تتغير — قبل كده كان بيحصل كتابة كل دقيقة لكل منتج
+       فوق الحد، وده اللي كان بياكل حد الـKV المجاني */
+    if (s > 3) { if (last !== "ok") await kvPut(env, key, "ok"); continue; }
     if (last === String(s)) continue;
     await kvPut(env, key, String(s));
     console.log("stock_alert", p.id, s);
