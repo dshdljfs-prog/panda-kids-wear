@@ -235,6 +235,14 @@ async function audit(env, fromId, action, target) {
 const done = async (env, fromId, chatId, text, keyboard) => send(env, chatId, "✅ " + text, keyboard);
 
 /* ---------- تحقق ---------- */
+function snum(v, min, max) {
+  const raw = String(v == null ? "" : v).trim().replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+  const m = /^([+-]?)(\d{1,9})$/.exec(raw.replace(/[\s,]/g, ""));
+  if (!m) return null;
+  const n = (m[1] === "-" ? -1 : 1) * Number(m[2]);
+  if (n < min || n > max) return null;
+  return n;
+}
 function num(v, min, max) {
   const raw = String(v == null ? "" : v).trim();
   if (/^-/.test(raw) || /[٠-٩]*-/.test(raw)) return null;
@@ -283,6 +291,23 @@ async function showMenu(env, chatId, messageId, fromId) {
   const text = "لوحة تحكم <b>Panda Kids Wear</b> 🐼\nاختار القسم:" + (p.owner ? "" : "\n" + esc(p.perms.map((k) => PERMS[k]).join(" · ") || "بدون صلاحيات"));
   if (messageId) { await edit(env, chatId, messageId, text, menuKb(p)); return; }
   await send(env, chatId, text, menuKb(p));
+}
+
+/* ---------- رسالة لعميل واحد + نقاط ---------- */
+async function pushToUser(env, uid, title, body, url) {
+  const subs = (await pushSubs(env)).filter((x) => x.uid === uid);
+  if (!subs.length) return 0;
+  const payload = { title, body, url: url || "/account.html", tag: "msg-" + Date.now() };
+  let ok = 0;
+  for (const sub of subs.slice(0, 20)) { try { await sendPush(env, sub, payload); ok++; } catch (e) { console.log("push_user_fail", e.message); } }
+  return ok;
+}
+async function addPoints(env, fromId, u, delta) {
+  const now = Number(u.points || 0);
+  const next = Math.max(0, now + delta);
+  await fsPatch(env, "pkw_users/" + u.id, { points: next, pointsUpdatedAt: Date.now() });
+  await audit(env, fromId, delta >= 0 ? "إضافة نقاط" : "خصم نقاط", `${u.name || u.id} · ${now} → ${next}`);
+  return next;
 }
 
 /* ============================ لوحة التحكم ============================ */
@@ -686,7 +711,8 @@ async function customerDetail(env, chatId, messageId, uid) {
   const last = orders[0];
   const text = `<b>${esc(u.name || "بدون اسم")}</b>${u.blocked ? " · 🚫 محظور" : ""}\n` +
     (u.phone ? `📱 ${esc(u.phone)}\n` : "") + (u.email ? `✉️ ${esc(u.email)}\n` : "") +
-    `طلبات: <b>${orders.length}</b> · مدفوع: <b>${money(spent)}</b>` + (last ? `\nآخر طلب: ${esc(last.id)} · ${STATUS[last.status] || last.status}` : "");
+    `طلبات: <b>${orders.length}</b> · مدفوع: <b>${money(spent)}</b>\n` +
+    `🎁 نقاط المكافآت: <b>${Number(u.points || 0)}</b>` + (last ? `\nآخر طلب: ${esc(last.id)} · ${STATUS[last.status] || last.status}` : "");
   return edit(env, chatId, messageId, text, kb([
     [{ text: "📦 طلباته", callback_data: "cuo:" + uid }],
     [{ text: "🚫 حظر", callback_data: "bu:" + uid }],
@@ -759,6 +785,7 @@ async function couponDetail(env, chatId, messageId, code) {
     (c.used ? "\nمتستخدم" : "") + (c.source === "wheel" ? "\nمن عجلة الحظ" : "");
   return edit(env, chatId, messageId, text, kb([
     [{ text: c.active === false ? "▶️ تشغيل" : "⏸️ إيقاف", callback_data: "c:tg:" + code }, { text: "🗑️ حذف", callback_data: "c:del:" + code }],
+    [{ text: "📣 أرسل العرض للعملاء", callback_data: "c:send:" + code }],
     [back("c:l", "⬅️ الكوبونات")],
   ]));
 }
@@ -774,6 +801,7 @@ async function wheelScreen(env, chatId, messageId) {
   ];
   for (const p of prizes.slice(0, 8)) rows.push([{ text: clip(`${p.active !== false ? "✅" : "⬜"} ${p.label_ar || p.id} · ${p.type} · وزن ${Number(p.weight) || 0}`, 55), callback_data: "w:p:" + p.id }]);
   rows.push([{ text: "➕ جائزة", callback_data: "w:new" }, { text: "⏰ وقت العجلة", callback_data: "w:win" }]);
+  rows.push([{ text: "🗓️ مدة المسابقة", callback_data: "w:dates" }, { text: "🏆 الفائزون", callback_data: "w:winners" }]);
   rows.push([{ text: "🎁 منح محاولات", callback_data: "wg:l" }]);
   rows.push([back("m:home", "🏠 القائمة")]);
   return edit(env, chatId, messageId, `🎡 <b>عجلة الحظ</b> — ${st}\n${prizes.length} جائزة`, kb(rows));
@@ -787,6 +815,7 @@ async function wheelPrize(env, chatId, messageId, id) {
     `\n${p.active !== false ? "مفعّلة ✅" : "موقوفة ⬜"}`;
   return edit(env, chatId, messageId, text, kb([
     [{ text: p.active !== false ? "⏸️ إيقاف" : "▶️ تفعيل", callback_data: "w:pt:" + id }],
+    [{ text: "✏️ الاسم", callback_data: "w:pn:" + id }, { text: "🖼️ الصورة", callback_data: "w:pi:" + id }],
     [{ text: "✏️ النسبة", callback_data: "w:pp:" + id }, { text: "⚖️ الوزن", callback_data: "w:pw:" + id }],
     [{ text: "🗑️ حذف", callback_data: "w:pd:" + id }, back("w:h", "⬅️ العجلة")],
   ]));
@@ -1006,6 +1035,7 @@ async function userCard(env, chatId, messageId, raw) {
     banned
       ? [{ text: "✅ فك الحظر", callback_data: "ub:" + u.id }]
       : [{ text: "🚫 حظر الحساب", callback_data: "bu:" + u.id }],
+    [{ text: "✉️ رسالة", callback_data: "umsg:" + u.id }, { text: "🎁 نقاط", callback_data: "pnt:" + u.id }],
     [back("cu:l:0", "⬅️ الحسابات")],
   ]));
 }
@@ -1294,6 +1324,7 @@ const COMMANDS = [
   ["wheel", "عجلة الحظ"],
   ["users", "الحسابات المسجلة: /users [بحث بالاسم]"],
   ["user", "بيانات حساب: /user إيميل أو رقم"],
+  ["points", "نقاط حساب: /points إيميل أو رقم +10"],
   ["ban", "حظر حساب: /ban إيميل أو رقم [السبب]"],
   ["unban", "فك الحظر: /unban إيميل أو رقم"],
   ["settings", "إعدادات المتجر"],
@@ -1351,6 +1382,15 @@ async function runCommand(env, fromId, chatId, cmd, args) {
       return reviewSetApproved(env, fromId, chatId, null, args[0], name === "approve");
     case "wheel": return wheelScreen(env, chatId, null);
     case "dashboard": case "dash": return dashboardScreen(env, chatId, null, fromId);
+    case "points": {
+      if (!args[0] || !args[1]) return needArg("/points إيميل أو رقم +10");
+      const u = await resolveAccount(env, args[0]);
+      if (!u) return send(env, chatId, `مش موجود: <b>${esc(args[0])}</b>`, kb([[back("m:home", "🏠 القائمة")]]));
+      const d = snum(args[1], -100000, 100000);
+      if (d == null || !d) return needArg("/points إيميل أو رقم +10");
+      const next = await addPoints(env, fromId, u, Math.trunc(d));
+      return send(env, chatId, `🎁 <b>${esc(u.name || u.id)}</b>\nالنقاط: <b>${next}</b>`, kb([[{ text: "👤 الحساب", callback_data: "cu:" + u.id }], [back("m:home", "🏠 القائمة")]]));
+    }
     case "users": return customersScreen(env, chatId, null, 0, args.join(" "));
     case "user": {
       if (!args[0]) return needArg("/user إيميل أو رقم أو uid");
@@ -1413,6 +1453,63 @@ async function onMessage(env, msg, fromId) {
     try {
       if (f.kind === "product_new") return productNewStep(env, msg, chatId, f);
       if (f.kind === "product_field") { await flowClear(env, chatId); return saveProductField(env, fromId, chatId, f.id, f.step, msg.text); }
+      if (f.kind === "points") {
+        await flowClear(env, chatId);
+        const u = await fsGet(env, "pkw_users/" + f.uid);
+        if (!u) return send(env, chatId, "الحساب مش موجود.");
+        const d = snum(msg.text, -100000, 100000);
+        if (d == null || !d) return send(env, chatId, "اكتب رقم، مثال +10 أو -5.");
+        const next = await addPoints(env, fromId, u, Math.trunc(d));
+        return userCard(env, chatId, null, u.id);
+      }
+      if (f.kind === "umsg") {
+        await flowClear(env, chatId);
+        const u = await fsGet(env, "pkw_users/" + f.uid);
+        if (!u) return send(env, chatId, "الحساب مش موجود.");
+        const t = text1(msg.text, 400);
+        if (!t) return send(env, chatId, "الرسالة لازم من 1 لـ 400 حرف.");
+        const sent = await pushToUser(env, u.id, "🐼 Panda Kids Wear", t, "/account.html");
+        await audit(env, fromId, "رسالة لعميل", `${u.name || u.id} · ${t.slice(0, 40)}`);
+        return send(env, chatId, sent ? `✅ اتبعتت لـ ${sent} جهاز` : "العميل مش مفعّل إشعارات، فمفيش جهاز يوصله عليه.", kb([[{ text: "👤 الحساب", callback_data: "cu:" + u.id }]]));
+      }
+      if (f.kind === "wheel_name") {
+        await flowClear(env, chatId);
+        const t = text1(msg.text, 60);
+        if (!t) return send(env, chatId, "الاسم لازم من 1 لـ 60 حرف.");
+        await fsPatch(env, "pkw_wheel_prizes/" + f.id, { label_ar: t });
+        await audit(env, fromId, "تعديل اسم جائزة", `${f.id} → ${t}`);
+        return wheelPrize(env, chatId, null, f.id);
+      }
+      if (f.kind === "wheel_img") {
+        await flowClear(env, chatId);
+        const raw = String(msg.text || "").trim();
+        const url = raw === "-" ? "" : raw;
+        if (url && !/^https?:\/\//i.test(url)) return send(env, chatId, "لازم رابط يبدأ بـ http أو https، أو «-» لمسحه.");
+        await fsPatch(env, "pkw_wheel_prizes/" + f.id, { image: url });
+        await audit(env, fromId, "تعديل صورة جائزة", f.id);
+        return wheelPrize(env, chatId, null, f.id);
+      }
+      if (f.kind === "wheel_dates") {
+        const raw = String(msg.text || "").trim();
+        const cfg = (await fsGet(env, "pkw_wheel_config/main")) || {};
+        const w = { ...(cfg.window || {}) };
+        if (raw !== "-") {
+          const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2}))?$/.exec(raw);
+          if (!m) return send(env, chatId, "الصيغة: <code>2026-12-25 21:00</code> أو «-».");
+          const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4] || 21), Number(m[5] || 0), 0);
+          const ms = dt.getTime();
+          if (!Number.isFinite(ms)) return send(env, chatId, "التاريخ مش صحيح.");
+          if (f.step === "from") w.fromAt = ms; else w.toAt = ms;
+        } else {
+          if (f.step === "from") delete w.fromAt; else delete w.toAt;
+        }
+        if (Number(w.fromAt) && Number(w.toAt) && Number(w.toAt) <= Number(w.fromAt)) { await flowClear(env, chatId); return send(env, chatId, "النهاية لازم تكون بعد البداية."); }
+        w.on = true;
+        await fsPatch(env, "pkw_wheel_config/main", { window: w });
+        await flowClear(env, chatId);
+        await audit(env, fromId, "مدة المسابقة", f.step === "from" ? `من ${w.fromAt || "مفتوح"}` : `لحد ${w.toAt || "مفتوح"}`);
+        return wheelScreen(env, chatId, null);
+      }
       if (f.kind === "cancel_reason") {
         await flowClear(env, chatId);
         const reason = String(msg.text || "").trim() === "-" ? "" : String(msg.text || "").trim().slice(0, 200);
@@ -1861,6 +1958,63 @@ async function onCallback(env, cq, fromId) {
 
     /* المنتجات */
     if (d === "dash") return dashboardScreen(env, chatId, messageId, fromId);
+    if (d === "w:winners") {
+      const spins = await fsQuery(env, "pkw_wheel_spins", { limit: 40, orderBy: "at", dir: "DESCENDING" });
+      const won = spins.filter((x) => x && x.prizeId && x.prizeId !== "none" && Number(x.points || 0) >= 0);
+      const rows = won.slice(0, 12).map((x) => [{ text: clip(`${clock(Number(x.at) || 0)} · ${x.prizeLabel || x.prizeId} · ${x.uid || ""}`, 58), callback_data: "w:winners" }]);
+      rows.push([back("w:h", "⬅️ العجلة")]);
+      return edit(env, chatId, messageId, won.length ? `🏆 <b>آخر الفائزين</b> (${won.length})` : "🏆 لسه مفيش فائزين.", kb(rows));
+    }
+    if (d === "w:dates") {
+      const cfg = (await fsGet(env, "pkw_wheel_config/main")) || {};
+      const w = cfg.window || {};
+      const fmt = (ms) => (Number(ms) ? clock(Number(ms)) : "مفتوح");
+      return edit(env, chatId, messageId,
+        `🗓️ <b>مدة المسابقة</b>\nمن: ${fmt(w.fromAt)}\nلحد: ${fmt(w.toAt)}`,
+        kb([[{ text: "🗓️ تحديد البداية", callback_data: "w:wfrom2" }], [{ text: "🏁 تحديد النهاية", callback_data: "w:wto2" }],
+            [{ text: "♾️ إلغاء المدة (مفتوح)", callback_data: "w:wclear" }], [back("w:h", "⬅️ العجلة")]]));
+    }
+    if (d === "w:wfrom2" || d === "w:wto2") {
+      await flowSet(env, chatId, { kind: "wheel_dates", step: d === "w:wfrom2" ? "from" : "to" });
+      return ask(env, chatId, `اكتب التاريخ والوقت بصيغة <code>2026-12-25 21:00</code> (أو «-» للمسح):`, "2026-12-25 21:00");
+    }
+    if (d === "w:wclear") {
+      const cfg = (await fsGet(env, "pkw_wheel_config/main")) || {};
+      const w = { ...(cfg.window || {}) };
+      delete w.fromAt; delete w.toAt;
+      await fsPatch(env, "pkw_wheel_config/main", { window: w });
+      await audit(env, fromId, "إلغاء مدة المسابقة", "مفتوح");
+      return wheelScreen(env, chatId, messageId);
+    }
+    if (d.startsWith("w:pn:")) {
+      await flowSet(env, chatId, { kind: "wheel_name", step: "name", id: d.slice(5) });
+      return ask(env, chatId, "الاسم الجديد للجائزة:", "خصم 10%");
+    }
+    if (d.startsWith("w:pi:")) {
+      await flowSet(env, chatId, { kind: "wheel_img", step: "img", id: d.slice(5) });
+      return ask(env, chatId, "رابط صورة الجائزة (أو «-» لمسحها):", "https://…");
+    }
+    if (d.startsWith("pnt:")) {
+      const u = await fsGet(env, "pkw_users/" + d.slice(4));
+      if (!u) return send(env, chatId, "الحساب مش موجود.");
+      await flowSet(env, chatId, { kind: "points", step: "amount", uid: u.id });
+      return ask(env, chatId, `كام نقطة لـ <b>${esc(u.name || u.id)}</b>؟ (مثال: +10 أو -5)`, "+10");
+    }
+    if (d.startsWith("umsg:")) {
+      const u = await fsGet(env, "pkw_users/" + d.slice(5));
+      if (!u) return send(env, chatId, "الحساب مش موجود.");
+      await flowSet(env, chatId, { kind: "umsg", step: "text", uid: u.id });
+      return ask(env, chatId, `اكتب الرسالة اللي تتبعت لـ <b>${esc(u.name || u.id)}</b> على موبايله:`, "عرض خاص ليك النهاردة 🐼");
+    }
+    if (d.startsWith("c:send:")) {
+      const code = d.slice(7);
+      const subs = await pushSubs(env);
+      if (!subs.length) return send(env, chatId, NO_SUBS, kb([[back("c:l")]]));
+      let ok = 0;
+      for (const sub of subs.slice(0, 200)) { try { await sendPush(env, sub, { title: "🐼 عرض من Panda Kids Wear", body: `استخدم كود ${code} واستفيد بالخصم`, url: "/shop.html", tag: "offer-" + code }); ok++; } catch (e) {} }
+      await audit(env, fromId, "بث عرض", `${code} · ${ok} جهاز`);
+      return send(env, chatId, `📣 العرض ${esc(code)} اتبعت لـ ${ok} جهاز`, kb([[{ text: "🎟️ الكوبون", callback_data: "c:" + code }], [back("m:home", "🏠 القائمة")]]));
+    }
     if (d.startsWith("pfeat:")) {
       const pid = d.slice(6);
       const pr = await fsGet(env, "pkw_products/" + pid);

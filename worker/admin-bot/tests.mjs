@@ -701,6 +701,35 @@ await post(msg("-"));
 assert.equal(plain(store.get("pkw_products/pk-1")).oldPrice, 0);
 ok("product desc, featured, discount");
 
+/* المرحلة ٢: نقاط + رسالة لعميل + بث عرض + عجلة (اسم/مدة) */
+await post(msg("/points m@x.com +10"));
+assert.equal(plain(store.get("pkw_users/u1")).points, 10);
+await post(msg("/points 01012345678 -5"));
+assert.equal(plain(store.get("pkw_users/u1")).points, 5);
+await post(cb("umsg:u1"));
+await post(msg("عرض خاص ليك النهاردة"));
+assert.match(lastOut().body.text, /مش مفعّل إشعارات|اتبعتت/);
+put("pkw_coupons/ZZP", { code: "ZZP", type: "percent", value: 10, active: true, uses: 0, maxUses: 0 });
+await post(cb("c:send:ZZP"));
+assert.match(lastOut().body.text, /محدش فعّل|اتبعت|العرض/);
+put("pkw_wheel_prizes/pr1", { label_ar: "قديمة", type: "discount", percent: 5, weight: 10, active: true, order: 1 });
+await post(cb("w:pn:pr1"));
+await post(msg("خصم 20%"));
+assert.equal(plain(store.get("pkw_wheel_prizes/pr1")).label_ar, "خصم 20%");
+await post(cb("w:pi:pr1"));
+await post(msg("https://example.com/p.png"));
+assert.equal(plain(store.get("pkw_wheel_prizes/pr1")).image, "https://example.com/p.png");
+await post(cb("w:wfrom2"));
+await post(msg("2026-12-25 21:00"));
+const wcfg = plain(store.get("pkw_wheel_config/main")).window || {};
+assert.ok(Number(wcfg.fromAt) > 0);
+await post(cb("w:wto2"));
+await post(msg("2026-12-31 23:00"));
+assert.ok(Number((plain(store.get("pkw_wheel_config/main")).window || {}).toAt) > Number(wcfg.fromAt));
+await post(cb("w:wclear"));
+assert.ok(!plain(store.get("pkw_wheel_config/main")).window.fromAt);
+ok("phase 2: points, direct message, offer blast, wheel name/image/dates");
+
 /* أوامر السلاش */
 await post(msg("/help"));
 assert.match(lastSend().body.text, /الأوامر/);
