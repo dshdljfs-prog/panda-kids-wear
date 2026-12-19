@@ -174,12 +174,15 @@ export default {
     /* المنتجات من المستندات نفسها */
     const ids = Array.from(new Set(lines.map((l) => clean(l.id, 40)).filter(Boolean)));
     const products = {};
+    const rawProducts = {};
     await Promise.all(ids.map(async (id) => {
       const doc = await fsGet(env, "pkw_products/" + encodeURIComponent(id));
       products[id] = doc ? docData(doc) : null;
+      rawProducts[id] = doc;
     }));
 
     const items = [];
+    const qtyById = {};
     let subtotal = 0;
     for (const line of lines) {
       const id = clean(line.id, 40);
@@ -190,7 +193,10 @@ export default {
       const qty = Math.max(1, Math.min(50, Math.round(Number(line.qty) || 1)));
       const stock = Number(p.stock || 0);
       if (stock <= 0) return refuse("«" + (p.name_ar || p.name_en || id) + "» خلص من المخزون");
-      if (qty > stock) return refuse("المتاح من «" + (p.name_ar || p.name_en || id) + "» " + stock + " بس");
+      /* بنجمع الكمية على نفس المنتج: السلة ممكن يكون فيها نفس القطعة في أكتر من سطر */
+      const already = qtyById[id] || 0;
+      if (already + qty > stock) return refuse("المتاح من «" + (p.name_ar || p.name_en || id) + "» " + stock + " بس");
+      qtyById[id] = already + qty;
       const size = clean(line.size, 30);
       const color = clean(line.color, 40);
       if (Array.isArray(p.sizes) && p.sizes.length && size && !p.sizes.includes(size)) return refuse("المقاس «" + size + "» مش متاح للمنتج ده");
@@ -272,6 +278,20 @@ export default {
     const writes = [{
       update: { name: `${DOCS}/pkw_orders/${code}`, fields: orderFields }
     }];
+    /* خصم المخزون في نفس الـcommit: لو حد سبقنا وعدّل المنتج، الـcommit كله بيفشل ومفيش طلب بيتكتب */
+    Object.keys(qtyById).forEach((id) => {
+      const raw = rawProducts[id];
+      const p = products[id];
+      if (!raw || !p) return;
+      const left = Math.max(0, Number(p.stock || 0) - qtyById[id]);
+      writes.push({
+        update: {
+          name: raw.name,
+          fields: Object.assign({}, raw.fields, { stock: V.i(left), stockUpdatedAt: V.i(nowMs) })
+        },
+        currentDocument: { updateTime: raw.updateTime }
+      });
+    });
     if (couponCode && couponGuard && wheelCoupon) {
       const cdoc = await fsGet(env, "pkw_coupons/" + encodeURIComponent(couponCode));
       writes.push({
@@ -291,10 +311,12 @@ export default {
       await fsCommit(env, writes);
     } catch (e) {
       const msg = String(e.message || "");
-      if (msg.includes("FAILED_PRECONDITION")) return refuse("الكود ده استخدم للتو — جرّب من غيره", 409);
-      /* مؤقت للتشخيص: بنطبع الخطأ في لوجز الـ Worker ونرجّعه في diag. يتشال قبل الإطلاق. */
+      if (msg.includes("FAILED_PRECONDITION")) {
+        if (msg.includes("pkw_products")) return refuse("الكمية اللي في السلة اتغيرت — راجع السلة وجرب تاني", 409);
+        return refuse("الكود ده استخدم للتو — جرّب من غيره", 409);
+      }
       console.log("pkw commit failed:", msg.slice(0, 400));
-      return json({ ok: false, reason: "مش قادر أسجل الطلب دلوقتي، جرّب تاني", diag: msg.slice(0, 300) }, 502, origin);
+      return json({ ok: false, reason: "مش قادر أسجل الطلب دلوقتي، جرّب تاني" }, 502, origin);
     }
 
     return json({
