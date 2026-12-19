@@ -14,6 +14,25 @@ document.getElementById("c_btn").onclick = () => {
   if (!link) { document.getElementById("c_note").textContent = "رقم واتساب المتجر هيتضاف قريب — تقدر تراسلنا من صفحة المنتج."; return; }
   window.open(link, "_blank");
 };
+document.getElementById("c_send").onclick = async () => {
+  const name = document.getElementById("c_name").value.trim();
+  const text = document.getElementById("c_msg").value.trim();
+  const phone = (document.getElementById("c_phone").value || "").trim();
+  const note = document.getElementById("c_note");
+  if (text.length < 5) { note.textContent = "اكتب شكوتك بتفصيل أكتر."; return; }
+  if (!name) { note.textContent = "اكتب اسمك الأول."; return; }
+  note.textContent = "بنبعت...";
+  try {
+    const res = await fetch("https://panda-orders.bod01276461885.workers.dev/complaint", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ uid: (PKW.S.user && PKW.S.user.uid) || null, name, phone, text }),
+    });
+    const out = await res.json().catch(() => ({}));
+    if (res.ok && out.ok) { note.textContent = "وصلتنا شكوتك — هنرد عليك في أقرب وقت. رقم الشكوى: " + out.id; document.getElementById("c_msg").value = ""; }
+    else note.textContent = out.reason || "مقدرناش نبعت، جرب تاني.";
+  } catch (e) { note.textContent = "مفيش اتصال — جرب تاني."; }
+};
 PKW.boot("contact.html");
 
 /* فيسبوك المتجر */

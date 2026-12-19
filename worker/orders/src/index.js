@@ -142,6 +142,30 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
     if (request.method !== "POST") return json({ ok: false, error: "method" }, 405, origin);
     const url = new URL(request.url);
+    if (url.pathname.endsWith("/complaint")) {
+      let cb;
+      try { cb = await request.json(); } catch (e) { return json({ ok: false, reason: "الشكوى مش مفهومة" }, 400, origin); }
+      const name = clean(cb.name, 60);
+      const phone = clean(cb.phone, 20);
+      const text = clean(cb.text, 1000);
+      const uid = clean(cb.uid, 60) || null;
+      if (text.length < 5) return json({ ok: false, reason: "اكتب شكوتك بتفصيل أكتر" }, 400, origin);
+      if (!name) return json({ ok: false, reason: "اكتب اسمك" }, 400, origin);
+      if (phone && !/^01[0-9]{9}$/.test(phone)) return json({ ok: false, reason: "رقم الموبايل مش صحيح" }, 400, origin);
+      const at = Date.now();
+      const cid = "CMP" + at.toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
+      const w = await fetch(`${FS}/pkw_complaints/${cid}`, {
+        method: "PATCH",
+        headers: { Authorization: "Bearer " + (await accessToken(env)), "content-type": "application/json" },
+        body: JSON.stringify({ fields: {
+          name: { stringValue: name }, phone: { stringValue: phone || "" }, text: { stringValue: text },
+          uid: uid ? { stringValue: uid } : { nullValue: null }, status: { stringValue: "new" },
+          at: { integerValue: String(at) },
+        } }),
+      });
+      if (!w.ok) return json({ ok: false, reason: "مقدرناش نسجل الشكوى، جرب تاني" }, 502, origin);
+      return json({ ok: true, id: cid }, 200, origin);
+    }
     if (!url.pathname.endsWith("/order")) return json({ ok: false, error: "not found" }, 404, origin);
 
     let body;
@@ -238,6 +262,13 @@ export default {
       if (cp.minOrder && subtotal < Number(cp.minOrder)) return refuse("الكود محتاج طلب بقيمة " + Number(cp.minOrder) + " ج.م على الأقل");
       if (Number(cp.maxUses) > 0 && Number(cp.uses || 0) >= Number(cp.maxUses)) return refuse("الكود ده استنفد عدد استخداماته");
       if (cp.ownerUid && cp.ownerUid !== (body.uid || null)) return refuse("الكود ده مش بتاع الحساب اللي بيطلب");
+      const forUids = Array.isArray(cp.forUids) ? cp.forUids.map(String) : [];
+      const forPhones = Array.isArray(cp.forPhones) ? cp.forPhones.map(String) : [];
+      if (forUids.length || forPhones.length) {
+        const uidOk = body.uid && forUids.includes(String(body.uid));
+        const phoneOk = forPhones.includes(String(customer.phone || ""));
+        if (!uidOk && !phoneOk) return refuse("الكود ده مخصوص لعملاء معينين");
+      }
       if (cp.type === "percent") discount = Math.round((subtotal * Number(cp.value || 0)) / 100);
       else if (cp.type === "shipping") { discount = 0; shipping = 0; }
       else if (cp.type === "fixed") discount = Math.min(Number(cp.value || 0), subtotal);

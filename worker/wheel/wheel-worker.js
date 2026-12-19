@@ -502,7 +502,18 @@ async function spinRoute(req, env) {
  pool = capped;
  if (!pool.length) return json({ error: "no_prizes", guest: guestOut }, 503);
 
- const pick = pickWeighted(pool.map((p) => ({ p, w: Number(p.weight) || 0 })));
+ /* جائزة مضمونة لحملة: cfg.guaranteed = { prizeId, uid?, until? }
+    لو الشرط مطابق (ومفيش uid يبقى للكل)، بتتاخد مرة واحدة لكل عميل وبتحترم مخزونها */
+ const g = cfg.guaranteed || {};
+ let guaranteed = null;
+ if (g && g.prizeId && (!g.until || Number(g.until) > t) && (!g.uid || String(g.uid) === String(id.key))) {
+ const gp = all.find((p) => p.id === String(g.prizeId));
+ if (gp && prizeEligible(gp)) {
+ const mineG = await fsGet(env, col.state, docId(id.key + "~" + gp.id));
+ if (!(mineG && Number(mineG.data.wins) >= 1)) guaranteed = gp;
+ }
+ }
+ const pick = guaranteed ? { p: guaranteed } : pickWeighted(pool.map((p) => ({ p, w: Number(p.weight) || 0 })));
  if (!pick) return json({ error: "no_prizes", guest: guestOut }, 503);
  const prize = pick.p;
 
