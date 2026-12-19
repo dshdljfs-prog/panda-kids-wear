@@ -225,7 +225,7 @@ const PKW = (() => {
   /* ---------- كاتب الطلبات على السيرفر (فلاج) ----------
      لما ORDERS_WORKER يتحدد، الطلب بيروح للـWorker اللي بيحسب الأسعار والخصم من المستندات.
      لو الـWorker وقع أو رجّع خطأ سيرفر، بنكمل بالمسار القديم عشان المتجر مايقفش. */
-  const ORDERS_WORKER = "";
+  const ORDERS_WORKER = "https://panda-orders.bod01276461885.workers.dev";
   async function submitOrder(data) {
     if (ORDERS_WORKER) {
       const payload = {
@@ -243,7 +243,7 @@ const PKW = (() => {
         const out = await res.json().catch(() => ({}));
         if (res.ok && out && out.ok) return { id: out.code, code: out.code, server: true, subtotal: out.subtotal, shipping: out.shipping, discount: out.discount, total: out.total };
         // رفض مقصود من السيرفر (سعر/كوبون/مخزون): بنوصّله للعميل زي ما هو
-        if (res.status === 400 || res.status === 409) {
+        if (res.status === 400 || res.status === 403 || res.status === 409) {
           const e = new Error(out && out.reason ? out.reason : "الطلب مرفوض");
           e.reason = e.message;
           throw e;
