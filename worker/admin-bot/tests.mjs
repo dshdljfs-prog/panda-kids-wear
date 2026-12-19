@@ -793,6 +793,51 @@ assert.equal(seas.length, 1);
 assert.equal(seas[0].from, "2026-12-20");
 ok("panda character: on/off, position, size, motion, sound, seasonal message");
 
+/* المرحلة ٣: إدارة الموقع الكاملة */
+await post(cb("site:h"));
+assert.match(lastOut().body.text, /إدارة الموقع/);
+await post(cb("s:e:site_name_ar"));
+await post(msg("باندا كيدز وير"));
+assert.equal(plain(store.get("pkw_public/site")).brand.name_ar, "باندا كيدز وير");
+await post(cb("s:e:site_hero_title"));
+await post(msg("أحلى ملابس أطفال"));
+assert.equal(plain(store.get("pkw_public/site")).hero.title, "أحلى ملابس أطفال");
+await post(cb("site:theme"));
+await post(cb("site:th:green"));
+assert.equal(plain(store.get("pkw_public/site")).theme.key, "green");
+await post(cb("site:rad"));
+assert.equal(plain(store.get("pkw_public/site")).theme.radius, "soft");
+await post(cb("site:pages"));
+await post(cb("site:pg:about"));
+assert.deepEqual(plain(store.get("pkw_public/site")).nav.hide, ["about"]);
+await post(cb("site:sections"));
+await post(cb("site:sec:offerStrip"));
+assert.deepEqual(plain(store.get("pkw_public/site")).home.hide, ["offerStrip"]);
+await post(cb("site:news"));
+await post(cb("site:nwnew"));
+await post(msg("شحن مجاني فوق 1500"));
+await post(msg("shop.html"));
+await post(msg("-"));
+await post(msg("-"));
+const nw = plain(store.get("pkw_public/config")).news || [];
+assert.ok(nw.length >= 1 && nw.some((x) => /1500/.test(x.text)));
+await post(cb("site:bnnew"));
+await post({ message: { message_id: ++msgId, from: { id: 555 }, chat: { id: 555 }, photo: [{ file_id: "f1", width: 200 }, { file_id: "f2", width: 800 }] } });
+await post(msg("shop.html"));
+assert.ok([...store.keys()].some((k) => k.startsWith("pkw_banners/")));
+ok("site management: brand, theme, nav, sections, news, image banner");
+
+/* إدارة الموقع: أوامر سريعة + نسخة احتياطية */
+await post(msg("/site"));
+assert.match(lastSend().body.text, /إدارة الموقع/);
+await post(msg("/maintenance"));
+assert.match(lastSend().body.text, /وضع الصيانة/);
+await post(msg("/admins"));
+assert.ok(lastOut().body.text.length > 0);
+await post(msg("/backup"));
+assert.ok(tgCalls.some((c) => c.method === "sendDocument"));
+ok("site commands: /site /maintenance /admins /backup");
+
 /* أوامر السلاش */
 await post(msg("/help"));
 assert.match(lastSend().body.text, /الأوامر/);

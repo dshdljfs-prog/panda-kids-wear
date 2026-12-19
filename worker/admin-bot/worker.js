@@ -218,6 +218,7 @@ function permFor(data) {
   if (data.startsWith("rv:")) return "reviews";
   if (data.startsWith("c:")) return "coupons";
   if (data.startsWith("w:") || data.startsWith("wg:")) return "wheel";
+  if (data.startsWith("site:")) return "settings";
   if (data.startsWith("s:")) return "settings";
   return null;
 }
@@ -273,6 +274,7 @@ function menuKb(p) {
   const line4 = [];
   if (has("wheel")) line4.push({ text: "🎡 عجلة الحظ", callback_data: "w:h" });
   if (has("settings")) line4.push({ text: "⚙️ الإعدادات", callback_data: "s:h" });
+  if (has("settings")) line4.push({ text: "🌐 إدارة الموقع", callback_data: "site:h" });
   if (line4.length) rows.push(line4);
   const line5 = [];
   if (has("orders")) line5.push({ text: "📊 الأرقام", callback_data: "st:h" });
@@ -309,6 +311,154 @@ async function addPoints(env, fromId, u, delta) {
   await fsPatch(env, "pkw_users/" + u.id, { points: next, pointsUpdatedAt: Date.now() });
   await audit(env, fromId, delta >= 0 ? "إضافة نقاط" : "خصم نقاط", `${u.name || u.id} · ${now} → ${next}`);
   return next;
+}
+
+/* ============================ إدارة الموقع ============================ */
+const SITE_PATH = "pkw_public/site";
+const THEME_LIST = [
+  ["gold", "ذهبي كلاسيك", "🥇"], ["black", "أسود وأبيض", "⚫"], ["green", "أخضر باندا", "🟢"],
+  ["blue", "أزرق", "🔵"], ["rose", "وردي", "🌸"], ["brown", "بني دافئ", "🟤"],
+];
+const SECTIONS = [
+  ["bannerStrip", "بنرات الصور"], ["cats", "الأقسام"], ["offerStrip", "العروض"],
+  ["new", "وصل حديثًا"], ["best", "الأكثر مبيعًا"], ["styleCta", "نسّقلي لبس طفلي"],
+  ["mascotBand", "شريط اسم المتجر"], ["feats", "المميزات"],
+];
+const PAGES = [
+  ["home", "الرئيسية"], ["shop", "المتجر"], ["wardrobe", "دولاب باندا"], ["wheel", "عجلة الحظ"],
+  ["cats", "الأقسام"], ["about", "من نحن"], ["contact", "تواصل معنا"],
+];
+async function siteDoc(env) { try { return (await fsGet(env, SITE_PATH)) || {}; } catch (e) { return {}; } }
+async function siteMapPatch(env, key, obj) {
+  const cur = await siteDoc(env);
+  await fsPatch(env, SITE_PATH, { [key]: { ...(cur[key] || {}), ...obj } });
+}
+async function siteHome(env, chatId, messageId) {
+  const st = await siteDoc(env);
+  const b = st.brand || {}, th = st.theme || {}, hero = st.hero || {};
+  const cfg = (await fsGet(env, "pkw_public/config")) || {};
+  const news = Array.isArray(cfg.news) ? cfg.news : [];
+  let bns = [];
+  try { bns = await fsQuery(env, "pkw_banners", { limit: 30 }); } catch (e) {}
+  const hideNav = (st.nav || {}).hide || [];
+  const hideSec = (st.home || {}).hide || [];
+  const thName = (THEME_LIST.find((t) => t[0] === th.key) || THEME_LIST[0])[1];
+  const text = `🌐 <b>إدارة الموقع</b>\n` +
+    `الاسم: ${esc(b.name_ar || cfg.store_ar || "—")}${b.name_en ? " · " + esc(b.name_en) : ""}\n` +
+    `الشعار: ${b.logo ? "مخصص ✅" : "الافتراضي"}\n` +
+    `الألوان: ${esc(thName)}${th.radius ? " · " + (th.radius === "sharp" ? "زوايا حادة" : "زوايا مدورة") : ""}\n` +
+    `شريط الأخبار: ${cfg.newsOn === false ? "⏸️ مقفول" : "✅ شغال"} (${news.length})\n` +
+    `بنرات صور: ${bns.length}\n` +
+    `عنوان الرئيسية: ${esc(clip(hero.title || "—", 40))}\n` +
+    `صفحات مخفية: ${hideNav.length} · أقسام مخفية: ${hideSec.length}`;
+  return edit(env, chatId, messageId, text, kb([
+    [{ text: "🏷️ الاسم والشعار", callback_data: "site:brand" }, { text: "🎨 الألوان والتصميم", callback_data: "site:theme" }],
+    [{ text: `📢 شريط الأخبار (${news.length})`, callback_data: "site:news" }, { text: `🖼️ بنرات الصور (${bns.length})`, callback_data: "site:bn" }],
+    [{ text: "🏠 الصفحة الرئيسية", callback_data: "site:home" }, { text: "🗂️ الأقسام والصفحات", callback_data: "site:pages" }],
+    [back("s:h", "⚙️ الإعدادات")],
+  ]));
+}
+async function siteBrand(env, chatId, messageId) {
+  const st = await siteDoc(env); const b = st.brand || {};
+  const cfg = (await fsGet(env, "pkw_public/config")) || {};
+  const text = `🏷️ <b>اسم المتجر والشعار</b>\n` +
+    `عربي: ${esc(b.name_ar || cfg.store_ar || "—")}\n` +
+    `إنجليزي: ${esc(b.name_en || cfg.store_en || "—")}\n` +
+    `وصف قصير: ${esc(b.tagline || cfg.desc_ar || "—")}\n` +
+    `الشعار: ${b.logo ? "صورة مخصصة ✅" : "الافتراضي (باندا)"}`;
+  return edit(env, chatId, messageId, text, kb([
+    [{ text: "✏️ الاسم بالعربي", callback_data: "s:e:site_name_ar" }, { text: "✏️ الاسم بالإنجليزي", callback_data: "s:e:site_name_en" }],
+    [{ text: "📝 وصف قصير", callback_data: "s:e:site_tagline" }],
+    [{ text: "🖼️ ارفع الشعار", callback_data: "site:logo" }, { text: "♻️ الشعار الافتراضي", callback_data: "site:logox" }],
+    [back("site:h", "🌐 إدارة الموقع")],
+  ]));
+}
+async function siteTheme(env, chatId, messageId) {
+  const st = await siteDoc(env); const th = st.theme || {};
+  const rows = THEME_LIST.map(([k, label, ico]) => [{ text: (th.key === k || (!th.key && k === "gold") ? "• " : "") + ico + " " + label, callback_data: "site:th:" + k }]);
+  rows.push([{ text: "زوايا: " + (th.radius === "sharp" ? "حادة" : th.radius === "soft" ? "مدورة" : "عادية") + " ↔️", callback_data: "site:rad" }]);
+  rows.push([{ text: "♻️ رجّع الألوان الافتراضية", callback_data: "site:thx" }]);
+  rows.push([back("site:h", "🌐 إدارة الموقع")]);
+  return edit(env, chatId, messageId, "🎨 <b>الألوان والتصميم</b>\nاختار شكل المتجر. التغيير بيظهر على الموقع كله فورًا (الأزرار، العناوين، الخلفية).", kb(rows));
+}
+async function siteNews(env, chatId, messageId) {
+  const cfg = (await fsGet(env, "pkw_public/config")) || {};
+  const news = Array.isArray(cfg.news) ? cfg.news : [];
+  const rows = news.slice(0, 10).map((n, i) => [{ text: (n.on === false ? "⏸️ " : "✅ ") + clip(n.text || "", 45), callback_data: "site:nw:" + i }]);
+  rows.push([{ text: "➕ خبر جديد", callback_data: "site:nwnew" }]);
+  rows.push([{ text: cfg.newsOn === false ? "▶️ شغّل الشريط" : "⏸️ وقّف الشريط", callback_data: "site:nwon" }]);
+  rows.push([back("site:h", "🌐 إدارة الموقع")]);
+  return edit(env, chatId, messageId,
+    `📢 <b>شريط الأخبار (البنرات النصية)</b>\n${news.length ? "دوس على خبر تعدله أو توقفّه." : "مفيش أخبار. ضيف أول خبر يظهر أعلى الموقع."}` +
+    (cfg.newsOn === false ? "\n⚠️ الشريط مقفول — مش هيظهر أي خبر." : ""), kb(rows));
+}
+async function siteNewsItem(env, chatId, messageId, i) {
+  const cfg = (await fsGet(env, "pkw_public/config")) || {};
+  const news = Array.isArray(cfg.news) ? cfg.news : [];
+  const n = news[i];
+  if (!n) return siteNews(env, chatId, messageId);
+  const text = `📢 <b>خبر</b>\n${esc(n.text || "")}\n` +
+    `لينك: ${n.link ? esc(n.link) : "—"}\n` +
+    `من: ${n.from || "—"} · لحد: ${n.to || "—"}\nالحالة: ${n.on === false ? "⏸️ مقفول" : "✅ شغال"}`;
+  return edit(env, chatId, messageId, text, kb([
+    [{ text: "✏️ عدّل النص", callback_data: "site:nwe:" + i }, { text: n.on === false ? "▶️ شغّله" : "⏸️ وقّفه", callback_data: "site:nwt:" + i }],
+    [{ text: "🗑️ امسحه", callback_data: "site:nwd:" + i }],
+    [back("site:news", "📢 الأخبار")],
+  ]));
+}
+async function siteBanners(env, chatId, messageId) {
+  let list = [];
+  try { list = await fsQuery(env, "pkw_banners", { limit: 30 }); } catch (e) {}
+  list.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+  const rows = list.slice(0, 10).map((b) => [{ text: (b.active === false ? "⏸️ " : "✅ ") + clip(b.title || b.link || "بانر", 45), callback_data: "site:bd:" + b.id }]);
+  rows.push([{ text: "➕ بانر جديد", callback_data: "site:bnnew" }]);
+  rows.push([back("site:h", "🌐 إدارة الموقع")]);
+  return edit(env, chatId, messageId,
+    `🖼️ <b>بنرات الصور</b>\n${list.length ? "بتظهر في شريط تحت الهيرو في الرئيسية بالترتيب." : "مفيش بنرات. ارفع صورة بانر وأنا أحطها في الرئيسية."}`, kb(rows));
+}
+async function siteBannerItem(env, chatId, messageId, id) {
+  const b = await fsGet(env, "pkw_banners/" + id);
+  if (!b) return siteBanners(env, chatId, messageId);
+  const text = `🖼️ <b>${esc(b.title || "بانر")}</b>\nلينك: ${b.link ? esc(b.link) : "—"}\nالحالة: ${b.active === false ? "⏸️ مقفول" : "✅ شغال"}`;
+  return edit(env, chatId, messageId, text, kb([
+    [{ text: b.active === false ? "▶️ شغّله" : "⏸️ وقّفه", callback_data: "site:bdt:" + id }],
+    [{ text: "🗑️ امسحه", callback_data: "site:bdd:" + id }],
+    [back("site:bn", "🖼️ البنرات")],
+  ]));
+}
+async function siteHomeScreen(env, chatId, messageId) {
+  const st = await siteDoc(env); const h = st.hero || {};
+  const text = `🏠 <b>الصفحة الرئيسية</b>\n` +
+    `العنوان: ${esc(h.title || "—")}\n` +
+    `السطر تحته: ${esc(h.sub || "—")}\n` +
+    `الزرار: ${esc(h.btn || "تسوق الآن")}${h.link ? " → " + esc(h.link) : ""}\n` +
+    `صورة الواجهة: ${h.image ? "مخصصة ✅" : "الأصلية"}`;
+  return edit(env, chatId, messageId, text, kb([
+    [{ text: "✏️ العنوان", callback_data: "s:e:site_hero_title" }, { text: "✏️ السطر تحته", callback_data: "s:e:site_hero_sub" }],
+    [{ text: "🔘 نص الزرار", callback_data: "s:e:site_hero_btn" }, { text: "🔗 لينك الزرار", callback_data: "s:e:site_hero_link" }],
+    [{ text: "🖼️ صورة الواجهة", callback_data: "site:heroimg" }, { text: "♻️ الصورة الأصلية", callback_data: "site:heroimgx" }],
+    [back("site:h", "🌐 إدارة الموقع")],
+  ]));
+}
+async function siteSections(env, chatId, messageId) {
+  const st = await siteDoc(env);
+  const hide = (st.home || {}).hide || [];
+  const rows = SECTIONS.map(([k, label]) => [{ text: (hide.indexOf(k) >= 0 ? "🚫 " : "✅ ") + label, callback_data: "site:sec:" + k }]);
+  rows.push([back("site:pages", "🗂️ الأقسام والصفحات")]);
+  return edit(env, chatId, messageId, "👁️ <b>أقسام الصفحة الرئيسية</b>\nدوس على القسم تخفيه أو تظهره.", kb(rows));
+}
+async function sitePages(env, chatId, messageId) {
+  const st = await siteDoc(env);
+  const hide = (st.nav || {}).hide || [];
+  const rows = PAGES.map(([k, label]) => [{ text: (hide.indexOf(k) >= 0 ? "🚫 " : "✅ ") + label, callback_data: "site:pg:" + k }]);
+  rows.push([{ text: "👁️ أقسام الرئيسية", callback_data: "site:sections" }]);
+  rows.push([back("site:h", "🌐 إدارة الموقع")]);
+  return edit(env, chatId, messageId, "🗂️ <b>الأقسام والصفحات</b>\nدوس على أي صفحة تخفيها أو تظهرها في قائمة الموقع.", kb(rows));
+}
+async function siteImgAsk(env, chatId, target) {
+  await flowSet(env, chatId, { kind: "site_img", step: "photo", target });
+  const what = target === "logo" ? "شعار المتجر (يفضل مربع أو دائري)" : target === "hero" ? "صورة واجهة الصفحة الرئيسية" : "صورة البانر (عرضية)";
+  return ask(env, chatId, `ابعت ${what} كصورة دلوقتي.`, "صورة");
 }
 
 /* ---------- شخصية الباندا ---------- */
@@ -774,7 +924,47 @@ async function photoFlowStart(env, chatId) {
   return ask(env, chatId, "ابعت <b>صورة المنتج</b> دلوقتي (صورة واحدة، وأوضح صورة).", "صورة");
 }
 
+async function photoDataUrl(env, msg, maxKB) {
+  const sizes = msg.photo || [];
+  if (!sizes.length) return { err: "none" };
+  const pick = sizes.filter((x) => Number(x.width) >= 300).sort((a, b) => Number(a.width) - Number(b.width))[0] || sizes[sizes.length - 1];
+  const g = await tg(env, "getFile", { file_id: pick.file_id });
+  if (!g.ok) return { err: "file" };
+  const url = `https://api.telegram.org/file/bot${env.BOT_TOKEN}/${g.result.file_path}`;
+  const r = await fetch(url);
+  if (!r.ok) return { err: "download" };
+  const buf = new Uint8Array(await r.arrayBuffer());
+  if (buf.length > maxKB * 1024) return { err: "big" };
+  let bin = "";
+  for (let i = 0; i < buf.length; i += 8192) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 8192));
+  return { dataUrl: "data:image/jpeg;base64," + btoa(bin) };
+}
+
 async function handlePhoto(env, msg, chatId) {
+  /* صور إدارة الموقع: الشعار، صورة الواجهة، البانرات */
+  const sf = await flowTake(env, chatId, "site_img");
+  if (sf && sf.step === "photo") {
+    const res = await photoDataUrl(env, msg, sf.target === "hero" ? 500 : 220);
+    if (!res || res.err === "none" || res.err === "file" || res.err === "download") return send(env, chatId, "مش قادر أجيب الصورة، ابعت تاني.");
+    if (res.err === "big") return send(env, chatId, "الصورة كبيرة. ابعت صورة أصغر (مش ملف) وجرب تاني.");
+    await flowClear(env, chatId);
+    if (sf.target === "logo") {
+      await siteMapPatch(env, "brand", { logo: res.dataUrl });
+      await audit(env, (msg.from || {}).id, "شعار المتجر", "صورة جديدة");
+      return siteBrand(env, chatId, null);
+    }
+    await siteMapPatch(env, "hero", { image: res.dataUrl });
+    await audit(env, (msg.from || {}).id, "صورة الواجهة", "صورة جديدة");
+    return siteHomeScreen(env, chatId, null);
+  }
+  const bf = await flowTake(env, chatId, "site_banner");
+  if (bf && bf.step === "photo") {
+    const res = await photoDataUrl(env, msg, 700);
+    if (!res || res.err === "none" || res.err === "file" || res.err === "download") return send(env, chatId, "مش قادر أجيب الصورة، ابعت تاني.");
+    if (res.err === "big") return send(env, chatId, "الصورة كبيرة. ابعت صورة أصغر (مش ملف) وجرب تاني.");
+    await flowSet(env, chatId, { kind: "site_banner", step: "link", data: { image: res.dataUrl } });
+    return ask(env, chatId, "لينك البانر (يفتح لما العميل يدوس عليه)؟ اكتب «-» لو بدون لينك.", "shop.html");
+  }
   const f = await flowTake(env, chatId, "product_new");
   if (!f || f.step !== "photo") return;
   const sizes = msg.photo || [];
@@ -839,7 +1029,8 @@ async function createProduct(env, fromId, chatId, messageId, d) {
   await fsCreate(env, "pkw_products/" + id, doc);
   await audit(env, fromId, "إضافة منتج", `${d.name_ar} (${money(d.price)})`);
   await flowClear(env, chatId);
-  return edit(env, chatId, messageId, `✅ اتنشر <b>${esc(d.name_ar)}</b>\n${money(d.price)} · مخزون ${d.stock}`, kb([[{ text: "المنتج", callback_data: "p:" + id }], [back("p:l:all:0", "⬅️ المنتجات")]]));
+  return edit(env, chatId, messageId, `✅ اتنشر <b>${esc(d.name_ar)}</b>\n${money(d.price)} · مخزون ${d.stock}`,
+    kb([[{ text: "📣 بلّغ العملاء بالجديد", callback_data: "pa:bl:" + id }], [{ text: "المنتج", callback_data: "p:" + id }], [back("p:l:all:0", "⬅️ المنتجات")]]));
 }
 
 /* ============================ التصنيفات ============================ */
@@ -1064,6 +1255,13 @@ const SETTINGS = {
   minOrder: { label: "أقل قيمة للطلب (0 = بدون)", ph: "0" },
   newsText: { label: "نص شريط الأخبار", ph: "شحن مجاني فوق 1500" },
   returnsDays: { label: "مدة الاستبدال والاسترجاع بالأيام", ph: "14" },
+  site_name_ar: { label: "اسم المتجر بالعربي (يظهر في الهيدر)", ph: "باندا كيدز وير" },
+  site_name_en: { label: "اسم المتجر بالإنجليزي (تحت الاسم)", ph: "KIDS WEAR" },
+  site_tagline: { label: "وصف قصير للمتجر", ph: "ملابس أطفال مريحة وأنيقة" },
+  site_hero_title: { label: "عنوان الصفحة الرئيسية", ph: "ملابس أطفال بخامات مريحة وتصميم أنيق" },
+  site_hero_sub: { label: "سطر تحت العنوان (فاضي = يتشال)", ph: "توصيل لكل المحافظات" },
+  site_hero_btn: { label: "نص زرار الهيرو", ph: "تسوق الآن" },
+  site_hero_link: { label: "لينك زرار الهيرو", ph: "shop.html" },
 };
 async function settingsScreen(env, chatId, messageId) {
   const s = (await fsGet(env, "pkw_public/config")) || {};
@@ -1093,6 +1291,19 @@ async function saveSetting(env, fromId, chatId, field, value) {
   const cfgPath = "pkw_public/config";
   const cfg = (await fsGet(env, cfgPath)) || {};
   let patch = null, label = "";
+  if (field.indexOf("site_") === 0) {
+    const map = {
+      site_name_ar: ["brand", "name_ar", 60], site_name_en: ["brand", "name_en", 40], site_tagline: ["brand", "tagline", 200],
+      site_hero_title: ["hero", "title", 120], site_hero_sub: ["hero", "sub", 200], site_hero_btn: ["hero", "btn", 40], site_hero_link: ["hero", "link", 300],
+    };
+    const m = map[field];
+    if (!m) return settingsScreen(env, chatId, null);
+    const t = String(value == null ? "" : value).trim().slice(0, m[2]);
+    if (!t && field !== "site_hero_sub") return send(env, chatId, "النص مينفعش يكون فاضي.");
+    await siteMapPatch(env, m[0], { [m[1]]: t });
+    await audit(env, fromId, "تعديل الموقع", `${SETTINGS[field].label}: ${t.slice(0, 40)}`);
+    return m[0] === "brand" ? siteBrand(env, chatId, null) : siteHomeScreen(env, chatId, null);
+  }
   if (field === "panda_greeting") {
     const t = text1(value, 160);
     if (!t) return send(env, chatId, "النص لازم من 1 لـ 160 حرف.");
@@ -1573,9 +1784,49 @@ const COMMANDS = [
   ["ban", "حظر حساب: /ban إيميل أو رقم [السبب]"],
   ["unban", "فك الحظر: /unban إيميل أو رقم"],
   ["settings", "إعدادات المتجر"],
+  ["customers", "العملاء: /customers [بحث]"],
+  ["broadcast", "بث إشعار لكل العملاء"],
+  ["maintenance", "فتح/قفل المتجر للصيانة"],
+  ["admins", "المشرفين والصلاحيات"],
+  ["backup", "نسخة احتياطية من بيانات المتجر (ملف)"],
+  ["site", "إدارة الموقع: الاسم والألوان والبنرات والرئيسية"],
   ["help", "قائمة الأوامر"],
 ];
-const CMD_PERM = { orders: "orders", order: "orders", stats: "orders", summary: "orders", users: "orders", products: "products", lowstock: "products", stock: "products", price: "products", hide: "products", show: "products", coupon: "coupons", reviews: "reviews", approve: "reviews", reject: "reviews", wheel: "wheel", settings: "settings", ban: "owner", unban: "owner" };
+const CMD_PERM = { orders: "orders", order: "orders", stats: "orders", summary: "orders", users: "orders", products: "products", lowstock: "products", stock: "products", price: "products", hide: "products", show: "products", coupon: "coupons", reviews: "reviews", approve: "reviews", reject: "reviews", wheel: "wheel", settings: "settings", ban: "owner", unban: "owner", customers: "orders", site: "settings", admins: "owner", broadcast: "owner", maintenance: "settings", backup: "owner" };
+/* نسخة احتياطية: ملف JSON فيه كل بيانات المتجر، يتبعت في الشات للمالك */
+const BACKUP_COLLECTIONS = ["pkw_products", "pkw_categories", "pkw_orders", "pkw_users", "pkw_coupons", "pkw_reviews", "pkw_complaints", "pkw_expenses", "pkw_banners", "pkw_wheel_prizes", "pkw_replies"];
+async function backupNow(env, fromId, chatId, quiet) {
+  if (!(await permsOf(env, fromId)).owner) return send(env, chatId, "ده للمالك بس.");
+  if (!quiet) await send(env, chatId, "⏳ بجهّز النسخة الاحتياطية…");
+  const out = { at: Date.now(), collections: {} };
+  for (const c of BACKUP_COLLECTIONS) {
+    try { out.collections[c] = await fsQuery(env, c, { limit: 2000 }); } catch (e) { out.collections[c] = []; }
+  }
+  try {
+    out.collections.pkw_public = [
+      { id: "config", ...((await fsGet(env, "pkw_public/config")) || {}) },
+      { id: "site", ...((await fsGet(env, "pkw_public/site")) || {}) },
+    ];
+  } catch (e) { out.collections.pkw_public = []; }
+  const json = JSON.stringify(out);
+  const stamp = new Date().toISOString().slice(0, 10);
+  const r = await tgDocument(env, chatId, `panda-backup-${stamp}.json`, json, "🐼 نسخة احتياطية من بيانات المتجر");
+  if (!r.ok) return send(env, chatId, "مقدرتش أبعت الملف (ممكن يكون كبير). جرب تاني.", kb([[back("m:home", "🏠 القائمة")]]));
+  const counts = Object.entries(out.collections).map(([k, v]) => `${k.replace("pkw_", "")}: ${v.length}`).join(" · ");
+  await audit(env, fromId, "نسخة احتياطية", `${(json.length / 1024).toFixed(0)}KB`);
+  return send(env, chatId, `✅ <b>النسخة الاحتياطية جاهزة</b>\n${esc(counts)}\n\nالملف اللي فوق فيه بيانات المتجر كاملة — خزّنه في مكان آمن.`, kb([[back("m:home", "🏠 القائمة")]]));
+}
+
+/* نسخة احتياطية تلقائية كل أسبوع (الأحد ٣ الفجر بتوقيت القاهرة) */
+async function weeklyBackup(env, owner, at) {
+  const local = new Date(Number(at || Date.now()) + cairoOffset(Number(at || Date.now())));
+  if (local.getUTCDay() !== 0 || local.getUTCHours() !== 3) return;
+  const key = "bk:" + local.toISOString().slice(0, 10);
+  if (await kvGet(env, key)) return;
+  await kvPut(env, key, "1");
+  await backupNow(env, owner, owner, true);
+}
+
 function helpText() {
   return "⌨️ <b>الأوامر</b>\n" + COMMANDS.map(([c, d]) => `/${c} — ${esc(d)}`).join("\n");
 }
@@ -1673,6 +1924,17 @@ async function runCommand(env, fromId, chatId, cmd, args) {
       return send(env, chatId, `اتفك الحظر: <b>${esc(u.name || u.id)}</b>\nاتشال من ${keys.length} مفتاح`, kb([[{ text: "👤 الحساب", callback_data: "cu:" + u.id }], [back("m:home", "🏠 القائمة")]]));
     }
     case "settings": return settingsScreen(env, chatId, null);
+    case "site": return siteHome(env, chatId, null);
+    case "customers": return customersScreen(env, chatId, null, 0, args.join(" "));
+    case "broadcast": return notifyScreen(env, chatId, null);
+    case "admins": return adminsScreen(env, chatId, null);
+    case "maintenance": {
+      const cfg2 = (await fsGet(env, "pkw_public/config")) || {};
+      const on = cfg2.maintenance === true;
+      return send(env, chatId, `وضع الصيانة دلوقتي: <b>${on ? "مقفول 🔒" : "مفتوح ✅"}</b>\nمتأكد تغيّره؟`,
+        kb([[{ text: on ? "🔓 افتح المتجر" : "🔒 اقفل المتجر (صيانة)", callback_data: "s:maint" }], [back("s:h", "⚙️ الإعدادات")]]));
+    }
+    case "backup": return backupNow(env, fromId, chatId);
     default: return null;
   }
 }
@@ -1889,6 +2151,57 @@ async function onMessage(env, msg, fromId) {
       }
       if (f.kind === "order_search") { await flowClear(env, chatId); return orderSearch(env, chatId, msg.text); }
       if (f.kind === "setting") { await flowClear(env, chatId); return saveSetting(env, fromId, chatId, f.field, msg.text); }
+      if (f.kind === "site_news") {
+        const raw = String(msg.text || "").trim();
+        const cfg2 = (await fsGet(env, "pkw_public/config")) || {};
+        const list = Array.isArray(cfg2.news) ? cfg2.news.slice() : [];
+        if (f.step === "text") {
+          const t = text1(raw, 200);
+          if (!t) return send(env, chatId, "نص الخبر لازم من 1 لـ 200 حرف.");
+          if (f.idx != null && list[f.idx]) {
+            list[f.idx] = { ...list[f.idx], text: t };
+            await flowClear(env, chatId);
+            await fsPatch(env, "pkw_public/config", { news: list });
+            await audit(env, fromId, "تعديل خبر", t.slice(0, 40));
+            return siteNewsItem(env, chatId, null, Number(f.idx));
+          }
+          await flowSet(env, chatId, { kind: "site_news", step: "link", data: { text: t } });
+          return ask(env, chatId, "لينك الخبر (يفتح عند الضغط)؟ اكتب «-» لو بدون لينك.", "shop.html");
+        }
+        if (f.step === "link") {
+          const link = raw === "-" ? "" : raw.slice(0, 300);
+          await flowSet(env, chatId, { kind: "site_news", step: "from", data: { ...(f.data || {}), link } });
+          return ask(env, chatId, "يبدأ امتى؟ اكتب التاريخ <code>2026-12-20</code> أو «-» من غير تاريخ بداية.", "-");
+        }
+        if (f.step === "from" || f.step === "to") {
+          let v = "";
+          if (raw !== "-") {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return send(env, chatId, "الصيغة: <code>2026-12-20</code> أو «-»");
+            v = raw;
+          }
+          const d0 = { ...(f.data || {}) };
+          if (f.step === "from") {
+            await flowSet(env, chatId, { kind: "site_news", step: "to", data: { ...d0, from: v } });
+            return ask(env, chatId, "ينتهي امتى؟ <code>2026-12-31</code> أو «-» بدون نهاية.", "-");
+          }
+          await flowClear(env, chatId);
+          list.push({ id: "n" + Date.now().toString(36), text: d0.text || "", link: d0.link || "", from: d0.from || "", to: v, on: true });
+          await fsPatch(env, "pkw_public/config", { news: list.slice(0, 20), newsOn: true });
+          await audit(env, fromId, "خبر جديد", (d0.text || "").slice(0, 40));
+          return siteNews(env, chatId, null);
+        }
+      }
+      if (f.kind === "site_banner" && f.step === "link") {
+        await flowClear(env, chatId);
+        const raw = String(msg.text || "").trim();
+        const link = raw === "-" ? "" : raw.slice(0, 300);
+        let list = [];
+        try { list = await fsQuery(env, "pkw_banners", { limit: 30 }); } catch (e) {}
+        const id = "b" + Date.now().toString(36);
+        await fsCreate(env, "pkw_banners/" + id, { title: "", image: (f.data || {}).image, link, order: list.length, active: true, createdAt: Date.now(), by: "bot:" + fromId });
+        await audit(env, fromId, "بانر جديد", link || "بدون لينك");
+        return siteBanners(env, chatId, null);
+      }
       if (f.kind === "cat_new") {
         const t = text1(msg.text, 80);
         if (!t) return send(env, chatId, "اسم التصنيف لازم من 1 لـ 80 حرف.");
@@ -2575,6 +2888,14 @@ async function onCallback(env, cq, fromId) {
       if (!f || f.step !== "confirm") return send(env, chatId, "الخطوة انتهت — ابدأ من الأول.");
       return createProduct(env, fromId, chatId, messageId, f.data);
     }
+    if (d.startsWith("pa:bl:")) {
+      const pid = d.slice(6);
+      const pr = await fsGet(env, "pkw_products/" + pid);
+      if (!pr) return send(env, chatId, "المنتج مش موجود.");
+      const sent = await pushAll(env, "🐼 جديد في باندا", `${pr.name_ar} — ${money(pr.price)}`, "product.html?id=" + pid);
+      await audit(env, fromId, "إشعار منتج جديد", `${pr.name_ar} · ${sent} جهاز`);
+      return edit(env, chatId, messageId, sent ? `📣 اتبعت لـ <b>${sent}</b> جهاز` : "مفيش عملاء مفعّلين إشعارات.", kb([[{ text: "المنتج", callback_data: "p:" + pid }]]));
+    }
     if (d.startsWith("pac:")) {
       const catId = d.slice(4);
       const f = await flowTake(env, chatId, "product_new");
@@ -2753,6 +3074,115 @@ async function onCallback(env, cq, fromId) {
     }
     if (d.startsWith("w:p:")) return wheelPrize(env, chatId, messageId, d.slice(4));
 
+    /* إدارة الموقع */
+    if (d === "site:h") return siteHome(env, chatId, messageId);
+    if (d === "site:brand") return siteBrand(env, chatId, messageId);
+    if (d === "site:theme") return siteTheme(env, chatId, messageId);
+    if (d.startsWith("site:th:")) {
+      const k = d.slice(8);
+      if (!THEME_LIST.some((t) => t[0] === k)) return;
+      await siteMapPatch(env, "theme", { key: k });
+      await audit(env, fromId, "ألوان الموقع", k);
+      return siteTheme(env, chatId, messageId);
+    }
+    if (d === "site:thx") {
+      await fsPatch(env, SITE_PATH, { theme: {} });
+      await audit(env, fromId, "ألوان الموقع", "رجوع للافتراضي");
+      return siteTheme(env, chatId, messageId);
+    }
+    if (d === "site:rad") {
+      const st0 = await siteDoc(env);
+      const cur = (st0.theme || {}).radius || "";
+      const next = cur === "" ? "soft" : cur === "soft" ? "sharp" : "";
+      await siteMapPatch(env, "theme", { radius: next });
+      await audit(env, fromId, "شكل الزوايا", next || "عادي");
+      return siteTheme(env, chatId, messageId);
+    }
+    if (d === "site:logo") return siteImgAsk(env, chatId, "logo");
+    if (d === "site:logox") {
+      await siteMapPatch(env, "brand", { logo: "" });
+      await audit(env, fromId, "شعار المتجر", "رجوع للافتراضي");
+      return siteBrand(env, chatId, messageId);
+    }
+    if (d === "site:heroimg") return siteImgAsk(env, chatId, "hero");
+    if (d === "site:heroimgx") {
+      await siteMapPatch(env, "hero", { image: "" });
+      await audit(env, fromId, "صورة الواجهة", "رجوع للأصلية");
+      return siteHomeScreen(env, chatId, messageId);
+    }
+    if (d === "site:news") return siteNews(env, chatId, messageId);
+    if (d === "site:nwnew") {
+      await flowSet(env, chatId, { kind: "site_news", step: "text", data: {} });
+      return ask(env, chatId, "نص الخبر اللي يتحرك أعلى الموقع:", "شحن مجاني فوق 1500 جنيه");
+    }
+    if (d.startsWith("site:nwe:")) {
+      const i = Number(d.slice(9));
+      await flowSet(env, chatId, { kind: "site_news", step: "text", idx: i, data: {} });
+      return ask(env, chatId, "النص الجديد للخبر:", "شحن مجاني فوق 1500");
+    }
+    if (d.startsWith("site:nwt:")) {
+      const i = Number(d.slice(9));
+      const cfg2 = (await fsGet(env, "pkw_public/config")) || {};
+      const list = Array.isArray(cfg2.news) ? cfg2.news.slice() : [];
+      if (list[i]) { list[i] = { ...list[i], on: list[i].on === false }; await fsPatch(env, "pkw_public/config", { news: list }); }
+      return siteNewsItem(env, chatId, messageId, i);
+    }
+    if (d.startsWith("site:nwd:")) {
+      const i = Number(d.slice(9));
+      const cfg2 = (await fsGet(env, "pkw_public/config")) || {};
+      const list = Array.isArray(cfg2.news) ? cfg2.news.slice() : [];
+      list.splice(i, 1);
+      await fsPatch(env, "pkw_public/config", { news: list });
+      await audit(env, fromId, "مسح خبر", String(i));
+      return siteNews(env, chatId, messageId);
+    }
+    if (d.startsWith("site:nw:")) return siteNewsItem(env, chatId, messageId, Number(d.slice(8)));
+    if (d === "site:nwon") {
+      const cfg2 = (await fsGet(env, "pkw_public/config")) || {};
+      await fsPatch(env, "pkw_public/config", { newsOn: cfg2.newsOn === false });
+      await audit(env, fromId, "شريط الأخبار", cfg2.newsOn === false ? "تشغيل" : "إيقاف");
+      return siteNews(env, chatId, messageId);
+    }
+    if (d === "site:bn") return siteBanners(env, chatId, messageId);
+    if (d === "site:bnnew") {
+      await flowSet(env, chatId, { kind: "site_banner", step: "photo", data: {} });
+      return ask(env, chatId, "ابعت صورة البانر (صورة عرضية واضحة).", "صورة");
+    }
+    if (d.startsWith("site:bdt:")) {
+      const id = d.slice(9);
+      const b = await fsGet(env, "pkw_banners/" + id);
+      if (b) await fsPatch(env, "pkw_banners/" + id, { active: b.active === false });
+      return siteBannerItem(env, chatId, messageId, id);
+    }
+    if (d.startsWith("site:bdd:")) {
+      const id = d.slice(9);
+      await fsDelete(env, "pkw_banners/" + id);
+      await audit(env, fromId, "مسح بانر", id);
+      return siteBanners(env, chatId, messageId);
+    }
+    if (d.startsWith("site:bd:")) return siteBannerItem(env, chatId, messageId, d.slice(8));
+    if (d === "site:home") return siteHomeScreen(env, chatId, messageId);
+    if (d === "site:pages") return sitePages(env, chatId, messageId);
+    if (d === "site:sections") return siteSections(env, chatId, messageId);
+    if (d.startsWith("site:sec:")) {
+      const k = d.slice(9);
+      const st0 = await siteDoc(env);
+      const cur = ((st0.home || {}).hide || []).slice();
+      const next = cur.indexOf(k) >= 0 ? cur.filter((x) => x !== k) : cur.concat([k]);
+      await siteMapPatch(env, "home", { hide: next });
+      await audit(env, fromId, "إظهار قسم", k + (cur.indexOf(k) >= 0 ? " ← ظاهر" : " ← مخفي"));
+      return siteSections(env, chatId, messageId);
+    }
+    if (d.startsWith("site:pg:")) {
+      const k = d.slice(8);
+      const st0 = await siteDoc(env);
+      const cur = ((st0.nav || {}).hide || []).slice();
+      const next = cur.indexOf(k) >= 0 ? cur.filter((x) => x !== k) : cur.concat([k]);
+      await siteMapPatch(env, "nav", { hide: next });
+      await audit(env, fromId, "إظهار صفحة", k + (cur.indexOf(k) >= 0 ? " ← ظاهر" : " ← مخفي"));
+      return sitePages(env, chatId, messageId);
+    }
+
     /* الإعدادات */
     if (d === "s:h") return settingsScreen(env, chatId, messageId);
     if (d.startsWith("s:e:")) {
@@ -2903,6 +3333,7 @@ async function tick(env, scheduledTime) {
   if (!owner) return;
   try { await pollOrders(env, owner, st); } catch (e) { console.log("orders_poll_fail", e.message); }
   try { await pollLowStock(env, owner); } catch (e) { console.log("stock_poll_fail", e.message); }
+  try { await weeklyBackup(env, owner, at); } catch (e) { console.log("backup_weekly_fail", e.message); }
   try {
     const queue = await fsQuery(env, "pkw_push_queue", { limit: 50, orderBy: "at", dir: "ASCENDING" });
     for (const q of queue) {

@@ -14,7 +14,7 @@ const PKW = (() => {
   try { db.enablePersistence({ synchronizeTabs: true }).catch(() => {}); } catch (e) {}
 
   const S = {
-    products: [], cats: [], settings: {}, cart: [], favs: [], user: null,
+    products: [], cats: [], settings: {}, site: {}, cart: [], favs: [], user: null,
     lang: window.PKW_FORCE_LANG || localStorage.getItem("pkw_lang") || "ar", ready: false,
     wheel: null, wheelPrizes: 0
   };
@@ -76,23 +76,25 @@ const PKW = (() => {
         const c = JSON.parse(cached);
         S.allProducts = c.products || [];
         S.products = S.allProducts.filter((x) => !x.hidden);
-        S.cats = c.cats || []; S.settings = c.settings || {};
+        S.cats = c.cats || []; S.settings = c.settings || {}; S.site = c.site || {};
         S.ready = true; paint();
       } catch (e) {}
     }
     try {
-      const [p, c, s] = await Promise.all([
+      const [p, c, s, sg] = await Promise.all([
         db.collection("pkw_products").get(),
         db.collection("pkw_categories").get(),
-        db.collection("pkw_public").doc("config").get()
+        db.collection("pkw_public").doc("config").get(),
+        db.collection("pkw_public").doc("site").get().catch(() => null)
       ]);
       S.allProducts = p.docs.map((d) => ({ id: d.id, ...d.data() }))
         .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       S.products = S.allProducts.filter((x) => !x.hidden);
       S.cats = c.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order || 0) - (b.order || 0));
       if (s.exists) S.settings = { id: s.id, ...s.data() };
+      if (sg && sg.exists) S.site = { id: sg.id, ...sg.data() };
       S.ready = true;
-      localStorage.setItem("pkw_catalog_v2", JSON.stringify({ products: S.products, cats: S.cats, settings: S.settings, at: Date.now() }));
+      localStorage.setItem("pkw_catalog_v2", JSON.stringify({ products: S.products, cats: S.cats, settings: S.settings, site: S.site, at: Date.now() }));
     } catch (e) {
       console.warn("catalog", e);
     }
@@ -392,7 +394,13 @@ const PKW = (() => {
   const isAdmin = () => !!(S.user && S.user.emailVerified && ["dshdljfs@gmail.com", "bod01276461885@gmail.com"].includes(S.user.email));
 
   /* ---------- ui ---------- */
-  const logo = (cls) => '<img src="assets/logo-panda.png" alt="Panda Kids Wear" width="44" height="44">';
+  /* هوية المتجر: الاسم والشعار من إدارة الموقع (pkw_public/site) وبعدها إعدادات اللوحة، وأخيرًا الافتراضي */
+  const siteOf = () => (S.site || {});
+  const brandOf = () => (siteOf().brand || {});
+  const storeName = () => String(brandOf().name_ar || S.settings.store_ar || "PANDA KIDS").trim();
+  const storeNameEn = () => String(brandOf().name_en || S.settings.store_en || "KIDS WEAR").trim();
+  const logoUrl = () => String(brandOf().logo || S.settings.logo || "assets/logo-panda.png").trim();
+  const logo = (cls) => '<img src="' + esc(logoUrl()) + '" alt="' + esc(storeName()) + '" width="44" height="44">';
   const WA_NUMBER = "201207419368";
   const waNum = () => {
     let n = String((S.settings && S.settings.whatsapp) || WA_NUMBER).replace(/[^0-9]/g, "");
@@ -549,14 +557,16 @@ const PKW = (() => {
   }
   function header(active) {
     const el = document.getElementById("app-header"); if (!el) return;
-    const items = [["index.html", t("home")], ["shop.html", t("shop")], ["wardrobe.html", S.lang === "ar" ? "دولاب باندا الذكي" : "Smart Wardrobe"]];
-    if (wheelOn()) items.push([wheelHref(), S.lang === "ar" ? "عجلة الحظ" : "Lucky Wheel"]);
-    items.push(["shop.html#cats", t("cats")], ["about.html", t("about")], ["contact.html", t("contact")]);
+    let items = [["home", "index.html", t("home")], ["shop", "shop.html", t("shop")], ["wardrobe", "wardrobe.html", S.lang === "ar" ? "دولاب باندا الذكي" : "Smart Wardrobe"]];
+    if (wheelOn()) items.push(["wheel", wheelHref(), S.lang === "ar" ? "عجلة الحظ" : "Lucky Wheel"]);
+    items.push(["cats", "shop.html#cats", t("cats")], ["about", "about.html", t("about")], ["contact", "contact.html", t("contact")]);
+    const hiddenNav = (siteOf().nav && Array.isArray(siteOf().nav.hide)) ? siteOf().nav.hide : [];
+    items = items.filter((it) => hiddenNav.indexOf(it[0]) < 0);
     el.innerHTML = `
     ${announceBar()}
     <header class="site"><div class="wrap hd">
-      <a class="brand" href="index.html">${logo()}<span>PANDA KIDS<small>KIDS WEAR</small></span></a>
-      <nav class="main" id="nav">${items.map(([h, l]) => `<a href="${h}" class="${active === h ? "active" : ""}">${l}</a>`).join("")}
+      <a class="brand" href="index.html">${logo()}<span>${esc(storeName())}<small>${esc(storeNameEn())}</small></span></a>
+      <nav class="main" id="nav">${items.map(([, h, l]) => `<a href="${h}" class="${active === h ? "active" : ""}">${l}</a>`).join("")}
         <a href="account.html">${t("myAccount")}</a></nav>
       <form class="hd-search" id="hdSearch" role="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="hdQ" type="search" placeholder="${t("search")}" aria-label="${t("search")}" autocomplete="off"></form>
       <div class="hd-actions">
@@ -614,7 +624,7 @@ const PKW = (() => {
     <footer class="site"><div class="wrap">
       <div class="f-grid">
         <div>
-          <div class="f-brand">${logo()}<span class="f-mark">PANDA KIDS WEAR</span></div>
+          <div class="f-brand">${logo()}<span class="f-mark">${esc(storeNameEn() || storeName())}</span></div>
           <p class="f-note">${S.lang === "ar" ? "ملابس أطفال بتصميم فخم وخامات قطنية مريحة، من أول يوم لطفلك لحد أول يوم مدرسة." : "Premium kids clothing in soft cotton, from baby's first day to the first day of school."}</p>
         </div>
         <div><h4>${t("shop")}</h4>${S.cats.slice(0, 6).map((c) => `<a href="cat-${c.id}.html">${esc(nm(c, "name"))}</a>`).join("")}</div>
@@ -736,7 +746,52 @@ const PKW = (() => {
       const v = (T[S.lang] || T.ar)[n.dataset.t];
       if (v != null && typeof v === "string") n.textContent = v;
     });
+    applySite();
     if (typeof window.pagePaint === "function") window.pagePaint();
+  }
+
+  /* ---------- إدارة الموقع: ألوان، هوية، هيرو، إظهار/إخفاء أقسام ---------- */
+  const THEMES = {
+    gold:  { gold: "#C9A227", gold2: "#E7C873", gold3: "#8E6F16", ink: "#0B0B0B", cream: "#FBF7F0", cream2: "#F4EDE1", line: "#E7DECD" },
+    black: { gold: "#D4AF37", gold2: "#EFD9A0", gold3: "#A98420", ink: "#000000", cream: "#F6F6F6", cream2: "#EDEDED", line: "#E0E0E0" },
+    green: { gold: "#1F7A4D", gold2: "#4FB183", gold3: "#155C39", ink: "#0C1A13", cream: "#F5FBF7", cream2: "#E9F5EE", line: "#D8EADF" },
+    blue:  { gold: "#1F5FA8", gold2: "#4E8FD0", gold3: "#17457A", ink: "#0B1220", cream: "#F5F8FC", cream2: "#E9EFF7", line: "#D9E2EE" },
+    rose:  { gold: "#C2185B", gold2: "#E85C8E", gold3: "#93123F", ink: "#1A0B12", cream: "#FDF6F8", cream2: "#F8EAEF", line: "#F0D9E1" },
+    brown: { gold: "#8E6F16", gold2: "#B8923A", gold3: "#6B5310", ink: "#141109", cream: "#FAF6EC", cream2: "#F2EBDA", line: "#E6DCC5" }
+  };
+  function applySite() {
+    const st = siteOf();
+    const th = st.theme || {};
+    const preset = THEMES[th.key];
+    const root = document.documentElement.style;
+    if (preset) Object.keys(preset).forEach((k) => root.setProperty("--" + k, preset[k]));
+    if (th.radius === "sharp") { root.setProperty("--r", "8px"); root.setProperty("--r-sm", "6px"); }
+    else if (th.radius === "soft") { root.setProperty("--r", "26px"); root.setProperty("--r-sm", "16px"); }
+    else { root.removeProperty("--r"); root.removeProperty("--r-sm"); }
+    const hero = st.hero || {};
+    const line = document.querySelector(".hero-line");
+    if (line && String(hero.title || "").trim()) line.textContent = String(hero.title).trim();
+    const sub = document.getElementById("heroSub");
+    if (sub) {
+      const txt = String(hero.sub || "").trim();
+      sub.textContent = txt;
+      sub.classList.toggle("hide", !txt);
+    }
+    const cta = document.querySelector(".hero-cta a");
+    if (cta) {
+      if (String(hero.btn || "").trim()) cta.textContent = String(hero.btn).trim();
+      if (String(hero.link || "").trim()) cta.href = String(hero.link).trim();
+    }
+    const ph = document.querySelector(".hero-photo");
+    if (ph && String(hero.image || "").trim()) { ph.src = String(hero.image).trim(); ph.removeAttribute("srcset"); }
+    const mb = document.getElementById("mbName");
+    if (mb) mb.textContent = storeName();
+    const mbEn = document.querySelector(".mascot-band .mb-en");
+    if (mbEn) mbEn.textContent = storeNameEn();
+    const mbSub = document.querySelector(".mascot-band .mb-sub");
+    if (mbSub && String(brandOf().tagline || S.settings.desc_ar || "").trim()) mbSub.textContent = String(brandOf().tagline || S.settings.desc_ar).trim();
+    const hidden = (st.home && Array.isArray(st.home.hide)) ? st.home.hide : [];
+    hidden.forEach((id) => { const el = document.getElementById(id); if (el) el.classList.add("hide"); });
   }
   function paintCartBadge() {
     const b = document.getElementById("cartBadge"); if (!b) return;
@@ -842,7 +897,7 @@ try { window.PKW = PKW; } catch (e) {}
     const msg = seasonText(p) || p.greeting || (lang === "ar" ? "أهلاً بيك في باندا 🐼" : "Welcome to Panda 🐼");
     const el = document.createElement("div");
     el.className = "pkw-panda " + (p.position === "left" ? "left" : "right") + (p.size === "small" ? " small" : p.size === "large" ? " large" : "") + (p.animate === false ? "" : " anim");
-    el.innerHTML = '<img class="pp-img" src="assets/logo-panda.png" alt="Panda">' +
+    el.innerHTML = '<img class="pp-img" src="' + ((PKW.S && PKW.S.site && PKW.S.site.brand && PKW.S.site.brand.logo) || "assets/logo-panda.png") + '" alt="Panda">' +
       '<div class="pp-bub"><span class="pp-tx"></span><button class="pp-x" aria-label="إغلاق">✕</button></div>';
     el.querySelector(".pp-tx").textContent = msg;
     el.querySelector(".pp-x").onclick = function () { el.remove(); try { sessionStorage.setItem("pkw_panda_x", "1"); } catch (e) {} };

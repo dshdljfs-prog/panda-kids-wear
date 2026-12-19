@@ -108,12 +108,12 @@ PKW.boot("index.html");
 (async function () {
   try {
     let list = ((PKW.S.settings || {}).banners || []).slice();
-    if (!list.length) {
-      try {
-        const q = await PKW.db.collection("pkw_banners").get();
-        list = q.docs.map((d) => ({ id: d.id, ...d.data() }));
-      } catch (e) { list = []; }
-    }
+    try {
+      const q = await PKW.db.collection("pkw_banners").get();
+      const extra = q.docs.map((d) => ({ id: d.id, ...d.data() }))
+        .filter((b) => !list.some((x) => x.id === b.id));
+      list = list.concat(extra);
+    } catch (e) {}
     list = list.filter((b) => b.active !== false && b.image)
       .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
     if (!list.length) return;
