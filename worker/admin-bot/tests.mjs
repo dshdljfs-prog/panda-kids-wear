@@ -93,7 +93,8 @@ globalThis.fetch = async (url, init = {}) => {
 
 const { privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
 const kv = new Map();
-const STATE = { async get(k) { return kv.has(k) ? kv.get(k) : null; }, async put(k, v) { kv.set(k, String(v)); }, async delete(k) { kv.delete(k); } };
+const kvPuts = [];
+const STATE = { async get(k) { return kv.has(k) ? kv.get(k) : null; }, async put(k, v) { kvPuts.push(k); kv.set(k, String(v)); }, async delete(k) { kv.delete(k); } };
 const env = {
   BOT_TOKEN: "T", WEBHOOK_SECRET: "S", BOT_CLAIM_CODE: "CLAIM", PROJECT_ID: "boda-store-44a77",
   WORKER_URL: "https://bot.example", OWNER_TELEGRAM_ID: "555", STATE,
@@ -837,6 +838,24 @@ assert.ok(lastOut().body.text.length > 0);
 await post(msg("/backup"));
 assert.ok(tgCalls.some((c) => c.method === "sendDocument"));
 ok("site commands: /site /maintenance /admins /backup");
+
+/* حد الكتابة على KV: الكرون مايكتبش علامة المخزون كل دقيقة */
+put("pkw_products/pk-a", { name_ar: "منتج أ", stock: 10, hidden: false, createdAt: 1 });
+put("pkw_products/pk-b", { name_ar: "منتج ب", stock: 2, hidden: false, createdAt: 1 });
+await worker.scheduled({ scheduledTime: Date.now() }, env, { waitUntil() {} });
+await new Promise((r) => setTimeout(r, 50));
+kvPuts.length = 0;
+for (let i = 0; i < 5; i++) {
+  await worker.scheduled({ scheduledTime: Date.now() + (i + 1) * 60000 }, env, { waitUntil() {} });
+  await new Promise((r) => setTimeout(r, 30));
+}
+assert.equal(kvPuts.filter((k) => k.startsWith("mark:stock:")).length, 0, "مفيش كتابة مخزون من غير تغيير");
+kvPuts.length = 0;
+put("pkw_products/pk-b", { name_ar: "منتج ب", stock: 1, hidden: false, createdAt: 1 });
+await worker.scheduled({ scheduledTime: Date.now() + 10 * 60000 }, env, { waitUntil() {} });
+await new Promise((r) => setTimeout(r, 50));
+assert.equal(kvPuts.filter((k) => k === "mark:stock:pk-b").length, 1, "الكتابة بتحصل عند تغيير المستوى بس");
+ok("KV budget: stock poll writes only when the level changes");
 
 /* أوامر السلاش */
 await post(msg("/help"));

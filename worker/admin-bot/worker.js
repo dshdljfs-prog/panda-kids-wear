@@ -147,18 +147,24 @@ async function patchState(env, obj) { try { await fsPatch(env, STATE, obj); } ca
 const FLOW_TTL = 15 * 60 * 1000;
 async function flowGet(env, chatId) {
   try {
-    if (env.STATE) { const v = await env.STATE.get("flow:" + chatId); return v ? JSON.parse(v) : null; }
+    if (env.STATE) {
+      let v = null;
+      try { v = await env.STATE.get("flow:" + chatId); } catch (e) { v = null; }
+      if (v) return JSON.parse(v);
+    }
     const st = await getState(env);
     return st.flow && String(st.flow.chat) === String(chatId) ? st.flow : null;
   } catch (e) { return null; }
 }
 async function flowSet(env, chatId, flow) {
   const body = { ...flow, chat: String(chatId), at: Date.now() };
-  if (env.STATE) return env.STATE.put("flow:" + chatId, JSON.stringify(body), { expirationTtl: 900 });
+  if (env.STATE) {
+    try { await env.STATE.put("flow:" + chatId, JSON.stringify(body), { expirationTtl: 900 }); return; } catch (e) { console.log("flow_kv_fail", e.message); }
+  }
   return patchState(env, { flow: body });
 }
 async function flowClear(env, chatId) {
-  if (env.STATE) return env.STATE.delete("flow:" + chatId);
+  if (env.STATE) { try { await env.STATE.delete("flow:" + chatId); } catch (e) {} }
   return patchState(env, { flow: null });
 }
 async function flowTake(env, chatId, kind) {
@@ -170,7 +176,7 @@ async function flowTake(env, chatId, kind) {
 
 /* ---------- علامات القراءة وذاكرة منع التكرار (KV) ---------- */
 async function kvGet(env, k) { try { return env.STATE ? await env.STATE.get(k) : null; } catch (e) { return null; } }
-async function kvPut(env, k, v) { try { if (env.STATE) await env.STATE.put(k, String(v)); } catch (e) { console.log("kv_put_fail", k, e.message); } }
+async function kvPut(env, k, v) { try { if (!env.STATE) return false; await env.STATE.put(k, String(v)); return true; } catch (e) { console.log("kv_put_fail", k, e.message); return false; } }
 async function markOf(env, k, fallback) { const v = await kvGet(env, "mark:" + k); if (v) return Number(v) || 0; return Number(fallback) || 0; }
 const seenOf = async (env, k) => { try { const v = await kvGet(env, "seen:" + k); return new Set(v ? JSON.parse(v) : []); } catch (e) { return new Set(); } };
 async function seenAdd(env, k, set, id) { set.add(String(id)); await kvPut(env, "seen:" + k, JSON.stringify([...set].slice(-150))); }
@@ -3301,18 +3307,19 @@ async function pollVisits(env, owner) {
 }
 
 /* تنبيه المخزون الواطي: مرة لكل منتج عند كل مستوى يوصل له (‎٣ أو أقل) */
+/* تنبيه المخزون: بنقرا العلامة الأول وبنكتب بس لما الحالة تتغير (عشان ما نستهلكش حد KV كل دقيقة) */
 async function pollLowStock(env, owner) {
   const prods = await allProducts(env);
   for (const p of prods) {
     if (p.demo === true) continue;
     const s = Number(p.stock || 0);
     const key = "mark:stock:" + p.id;
+    const state = s > 3 ? "ok" : String(s);
     const last = await kvGet(env, key);
-    /* الكتابة بتحصل بس لما الحالة تتغير. قبل كده كان بيكتب "ok" كل دقيقة لكل منتج
-       فوق الحد، وده اللي كان بياكل حد الـKV المجاني (١٠٠٠ كتابة في اليوم). */
-    if (s > 3) { if (last !== "ok") await kvPut(env, key, "ok"); continue; }
-    if (last === String(s)) continue;
-    await kvPut(env, key, String(s));
+    if (last === state) continue;                 // نفس الحالة → مفيش كتابة ومفيش تنبيه
+    const wrote = await kvPut(env, key, state);   // كتابة واحدة عند التغيير بس
+    if (state === "ok") continue;                 // رجع طبيعي → نسجّل وخلاص
+    if (!wrote) continue;                         // KV مليان → مانبعتش تنبيه كل دقيقة
     console.log("stock_alert", p.id, s);
     await send(env, owner, `⚠️ <b>المخزون قرّب يخلص</b>\n${esc(p.name_ar || p.id)}\nالمتبقي: <b>${s}</b>`, kb([[{ text: "📦 المنتج", callback_data: "p:" + p.id }]]));
   }
