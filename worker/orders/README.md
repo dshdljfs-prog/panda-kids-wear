@@ -52,3 +52,6 @@ rm -f /tmp/sa.json
 الكتابة لسه واقفة: أي طلب سليم بيرجع 502 لأن `:commit` على Firestore بيفشل. صلاحية الحساب متأكد منها (Cloud Datastore User في IAM).
 علشان التشخيص: `console.log("pkw commit failed:", …)` + `diag` في رد الـ502 + `[observability.logs]` في wrangler.toml. الثلاثة دول مؤقتين ويتشالوا (أو يتقفل الـdiag) قبل الإطلاق.
 النسخة المنشورة حاليًا أقدم من كوميت البان `3e7e171` — محتاجة نشر جديد.
+
+## إصلاح 3:22 ص
+سبب الـ502: نداء `:commit` كان بياخد `name` بالدومين الكامل (`https://firestore.googleapis.com/v1/...`)، وFirestore بيرفضه: «Document name … lacks "projects" at index 0». الاسم لازم يكون مسار نسبي (`projects/<project>/databases/(default)/documents/<collection>/<id>`). اتصلح في `DOCS`، والكتابة على الكوبون سايبينها زي ما هي لأن اسمها جاي من رد الـGET وهو نسبي أصلاً.

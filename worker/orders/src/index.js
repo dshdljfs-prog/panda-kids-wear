@@ -10,7 +10,8 @@ const ORIGINS = [
 ];
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const SCOPE = "https://www.googleapis.com/auth/datastore";
-const FS = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
+const DOCS = `projects/${PROJECT}/databases/(default)/documents`;
+const FS = `https://firestore.googleapis.com/v1/${DOCS}`;
 const SHIP_GOVS = null; // الشحن مسطح دلوقتي؛ لو بقى حسب المحافظة يتظبط هنا
 
 let cached = { token: "", exp: 0 };
@@ -266,7 +267,7 @@ export default {
     };
 
     const writes = [{
-      update: { name: `${FS}/pkw_orders/${code}`, fields: orderFields }
+      update: { name: `${DOCS}/pkw_orders/${code}`, fields: orderFields }
     }];
     if (couponCode && couponGuard) {
       const cdoc = await fsGet(env, "pkw_coupons/" + encodeURIComponent(couponCode));
