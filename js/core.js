@@ -230,6 +230,7 @@ const PKW = (() => {
     if (ORDERS_WORKER) {
       const payload = {
         uid: S.user ? S.user.uid : null,
+        email: (S.user && S.user.email) || "",
         customer: { name: data.name, phone: data.phone, address: data.address, gov: data.gov, notes: data.notes || "" },
         items: (data.items || []).map((i) => ({ id: i.id, size: i.size, color: i.color, qty: i.qty })),
         coupon: data.coupon || "",

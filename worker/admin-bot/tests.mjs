@@ -84,7 +84,7 @@ globalThis.fetch = async (url, init = {}) => {
       const cur = prev ? { ...prev.fields } : {};
       if (mask.length) for (const k of mask) { if (body.fields[k] === undefined) delete cur[k]; else cur[k] = body.fields[k]; }
       else Object.assign(cur, body.fields || {});
-      store.set(path, { fields: cur });
+      store.set(path, { fields: cur, created: prev && prev.created ? prev.created : Date.now() });
       return new Response(JSON.stringify({ name: path, fields: cur }), { status: 200 });
     }
   }
@@ -213,10 +213,38 @@ ok("categories add/rename/delete-guard");
 
 /* العملاء */
 await post(cb("cu:l:0"));
-assert.match(lastEdit().body.text, /العملاء/);
+assert.match(lastEdit().body.text, /الحسابات المسجلة/);
 await post(cb("cu:u1"));
 assert.match(lastEdit().body.text, /منة/);
 ok("customers");
+
+/* حسابات: بحث + كارت + حظر بالإيميل + فك */
+const lastOut = () => [...tgCalls].reverse().find((x) => x.method === "sendMessage" || x.method === "editMessageText");
+await post(msg("/users منة"));
+assert.match(lastOut().body.text, /بحث/);
+await post(msg("/users حد مش موجود"));
+assert.match(lastOut().body.text, /مفيش حسابات/);
+await post(msg("/user m@x.com"));
+assert.match(lastOut().body.text, /m@x\.com/);
+assert.match(lastOut().body.text, /01012345678/);
+await post(msg("/user nobody@x.com"));
+assert.match(lastOut().body.text, /مش موجود/);
+assert.ok(![...store.keys()].some((k) => k.startsWith("pkw_bans/")));
+await post(msg("/ban m@x.com طلب وهمي"));
+assert.ok(store.get("pkw_bans/u1"), "uid ban row");
+assert.ok(store.get("pkw_bans/01012345678"), "phone ban row");
+assert.ok(store.get("pkw_bans/m@x.com"), "email ban row");
+assert.equal(plain(store.get("pkw_users/u1")).blocked, true);
+assert.ok([...store.keys()].some((k) => k.startsWith("pkw_logs/") && /حظر حساب/.test(plain(store.get(k)).action || "")));
+await post(msg("/ban nobody@x.com سبب"));
+assert.match(lastSend().body.text, /مش موجود/);
+await post(msg("/user m@x.com"));
+assert.match(lastOut().body.text, /محظور/);
+await post(msg("/unban m@x.com"));
+assert.ok(!store.get("pkw_bans/u1"));
+assert.ok(!store.get("pkw_bans/m@x.com"));
+assert.equal(plain(store.get("pkw_users/u1")).blocked, false);
+ok("accounts: search, card, ban by email, unban");
 
 /* إلغاء الطلب بيرجّع المخزون + الحالة الجديدة */
 put("pkw_products/pk-1", { name_ar: "بيجامة", price: 250, stock: 2, cat: "c" });
@@ -670,9 +698,12 @@ await post(msg("/hide pk-1"));
 assert.equal(plain(store.get("pkw_products/pk-1")).hidden, true);
 await post(msg("/show pk-1"));
 assert.equal(plain(store.get("pkw_products/pk-1")).hidden, false);
+await post(msg("/ban 01012345678 سبب تجريبي"));
+assert.ok(store.get("pkw_bans/01012345678"));
+assert.ok(store.get("pkw_bans/u1"));
+await post(msg("/unban 01012345678"));
+assert.ok(!store.get("pkw_bans/01012345678"));
 await post(msg("/ban 01011112222"));
-assert.ok(store.get("pkw_bans/01011112222"));
-await post(msg("/unban 01011112222"));
 assert.ok(!store.get("pkw_bans/01011112222"));
 await post(msg("/order PKW-A1"));
 assert.match(lastSend().body.text, /PKW-A1/);

@@ -554,22 +554,51 @@ async function catDelete(env, fromId, chatId, messageId, id) {
 }
 
 /* ============================ العملاء ============================ */
-async function customersScreen(env, chatId, messageId, page) {
-  const users = await fsQuery(env, "pkw_users", { limit: 200 });
+function dayLabel(ms) {
+  const n = Number(ms) || 0;
+  if (!n) return "—";
+  return new Date(n).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit" });
+}
+/* مجموعة مفاتيح الحظر الشغالة دلوقتي — عشان نعرف مين محظور من غير ما نسأل لكل حساب */
+async function activeBanKeys(env) {
+  const all = await fsQuery(env, "pkw_bans", { limit: 200 });
+  const set = new Set();
+  for (const b of all) if (banActive(b)) set.add(String(b.id || ""));
+  return set;
+}
+function isBannedUser(u, banKeys) {
+  if (!u) return false;
+  if (u.blocked) return true;
+  const keys = [u.id, normPhone(u.phone), normEmail(u.email)].filter(Boolean);
+  return keys.some((k) => banKeys.has(String(k)));
+}
+async function customersScreen(env, chatId, messageId, page, q) {
+  const users = await fsQuery(env, "pkw_users", { limit: 300 });
   const orders = await fsQuery(env, "pkw_orders", { limit: 300, orderBy: "createdAt", dir: "DESCENDING" });
-  const rowsData = users.map((u) => {
+  const banKeys = await activeBanKeys(env);
+  const needle = String(q || "").trim().toLowerCase();
+  let rowsData = users.map((u) => {
     const mine = orders.filter((o) => o.userId === u.id && o.status !== "cancelled");
-    return { ...u, orders: mine.length, spent: mine.reduce((n, o) => n + Number(o.total || 0), 0) };
-  }).sort((a, b) => b.spent - a.spent);
+    return { ...u, orders: mine.length, spent: mine.reduce((n, o) => n + Number(o.total || 0), 0), banned: isBannedUser(u, banKeys) };
+  });
+  if (needle) rowsData = rowsData.filter((u) => `${u.name || ""} ${u.email || ""} ${u.phone || ""}`.toLowerCase().includes(needle));
+  rowsData.sort((a, b) => (Number(b.createdAt) || b._created || 0) - (Number(a.createdAt) || a._created || 0));
   const pages = Math.max(1, Math.ceil(rowsData.length / PERM));
   const p = Math.min(Math.max(0, Number(page) || 0), pages - 1);
-  const rows = rowsData.slice(p * PERM, p * PERM + PERM).map((u) => [{ text: clip(`${u.name || u.phone || u.id} · ${u.orders} طلب · ${u.spent}ج`, 58), callback_data: "cu:" + u.id }]);
+  const rows = rowsData.slice(p * PERM, p * PERM + PERM).map((u) => [{
+    text: clip(`${u.name || u.email || u.phone || u.id} · ${u.email || u.phone || "—"} · ${dayLabel(Number(u.createdAt) || u._created)} · ${u.orders} طلب${u.banned ? " · 🚫" : ""}`, 60),
+    callback_data: "cu:" + u.id,
+  }]);
   const nav = [];
   if (p > 0) nav.push({ text: "⬅️", callback_data: `cu:l:${p - 1}` });
   if (p < pages - 1) nav.push({ text: "➡️", callback_data: `cu:l:${p + 1}` });
   nav.push(back("m:home", "🏠 القائمة"));
   rows.push(nav);
-  return edit(env, chatId, messageId, `👥 <b>العملاء</b> (${rowsData.length})${pages > 1 ? ` · صفحة ${p + 1}/${pages}` : ""}`, kb(rows));
+  const head = needle
+    ? `👥 <b>بحث:</b> ${esc(needle)} — لقيت <b>${rowsData.length}</b>${pages > 1 ? ` · صفحة ${p + 1}/${pages}` : ""}`
+    : `👥 <b>الحسابات المسجلة</b> (${rowsData.length})${pages > 1 ? ` · صفحة ${p + 1}/${pages}` : ""}`;
+  const empty = rowsData.length ? "" : "\nمفيش حسابات بالاسم ده.";
+  return edit(env, chatId, messageId, head + empty, kb(rows));
 }
 async function customerDetail(env, chatId, messageId, uid) {
   const u = await fsGet(env, "pkw_users/" + uid);
@@ -822,11 +851,87 @@ const BAN_TYPE = { phone: "📱 موبايل", uid: "🆔 uid", email: "✉️ �
 function banKey(type, value) {
   const v = String(value || "").trim();
   if (type === "phone") { const d = v.replace(/[^0-9]/g, "").replace(/^0020/, "").replace(/^20/, "0"); return /^01[0-9]{9}$/.test(d) ? d : null; }
-  if (type === "email") { const e = v.toLowerCase(); return /^[^\s@/]{2,100}@[^\s@/]+\.[^\s@/]{2,20}$/.test(e) ? e : null; }
+  if (type === "email") { const e = v.toLowerCase(); return /^[^\s@/]{1,100}@[^\s@/]+\.[^\s@/]{2,20}$/.test(e) ? e : null; }
   if (type === "uid") return /^[A-Za-z0-9_-]{2,128}$/.test(v) ? v : null;
   return null;
 }
 const banActive = (b) => !Number(b.until || 0) || Number(b.until) > Date.now();
+
+/* ---------- حسابات المتجر: بحث بالاسم/الإيميل/الموبايل وحظر بيغطي التلاتة ---------- */
+function normPhone(v) {
+  const d = String(v || "").replace(/[^0-9]/g, "").replace(/^0020/, "").replace(/^20/, "0");
+  return /^01[0-9]{9}$/.test(d) ? d : null;
+}
+function normEmail(v) {
+  const e = String(v || "").trim().toLowerCase();
+  return /^[^\s@/]{1,100}@[^\s@/]+\.[^\s@/]{2,20}$/.test(e) ? e : null;
+}
+async function resolveAccount(env, raw) {
+  const v = String(raw || "").trim();
+  if (!v) return null;
+  const users = await fsQuery(env, "pkw_users", { limit: 300 });
+  const byId = users.find((u) => u.id === v);
+  if (byId) return byId;
+  const ph = normPhone(v);
+  if (ph) { const u = users.find((x) => normPhone(x.phone) === ph); if (u) return u; }
+  const em = normEmail(v);
+  if (em) { const u = users.find((x) => normEmail(x.email) === em); if (u) return u; }
+  return null;
+}
+function banKeysFor(u) {
+  const keys = [];
+  if (u.id) keys.push(String(u.id));
+  const ph = normPhone(u.phone); if (ph) keys.push(ph);
+  const em = normEmail(u.email); if (em) keys.push(em);
+  return Array.from(new Set(keys));
+}
+/* الحظر بيكتب صف لكل مفتاح (uid + موبايل + إيميل) — نفس اللي لوحة الموقع بتعمله،
+   عشان الحظر يمسك من أي باب: القواعد، ووركر الطلبات، وعجلة الحظ. */
+async function banAccount(env, fromId, u, reason) {
+  const at = Date.now();
+  const keys = banKeysFor(u);
+  for (const k of keys) {
+    await fsCreate(env, "pkw_bans/" + k, {
+      type: k === String(u.id) ? "uid" : normPhone(k) ? "phone" : "email",
+      value: k, uid: u.id, name: u.name || "", phone: u.phone || "", email: String(u.email || "").toLowerCase(),
+      reason: reason || "من البوت", by: "bot:" + fromId, at,
+    });
+  }
+  try { await fsPatch(env, "pkw_users/" + u.id, { blocked: true, blockedReason: reason || "", blockedAt: at }); } catch (e) { console.log("user_flag_fail", e.message); }
+  await audit(env, fromId, "حظر حساب", `${u.name || u.id}${u.email ? " · " + u.email : ""}${u.phone ? " · " + u.phone : ""}${reason ? " · " + reason : ""}`);
+  return keys;
+}
+async function unbanAccount(env, fromId, u) {
+  const keys = banKeysFor(u);
+  for (const k of keys) { try { await fsDelete(env, "pkw_bans/" + k); } catch (e) {} }
+  try { await fsPatch(env, "pkw_users/" + u.id, { blocked: false, blockedAt: 0 }); } catch (e) {}
+  await audit(env, fromId, "فك حظر حساب", `${u.name || u.id}${u.email ? " · " + u.email : ""}`);
+  return keys;
+}
+async function userCard(env, chatId, messageId, raw) {
+  const u = await resolveAccount(env, raw);
+  if (!u) return edit(env, chatId, messageId, `مش موجود: <b>${esc(raw)}</b>\nمفيش حساب بالإيميل أو الرقم ده — ماعملتش حاجة.`, kb([[back("cu:l:0", "⬅️ الحسابات")]]));
+  const orders = (await fsQuery(env, "pkw_orders", { limit: 300, orderBy: "createdAt", dir: "DESCENDING" })).filter((o) => o.userId === u.id);
+  const ok = orders.filter((o) => o.status !== "cancelled");
+  const spent = ok.reduce((n, o) => n + Number(o.total || 0), 0);
+  const banKeys = await activeBanKeys(env);
+  const banned = isBannedUser(u, banKeys);
+  const b = banned ? (await fsGet(env, "pkw_bans/" + u.id)) || (normPhone(u.phone) ? await fsGet(env, "pkw_bans/" + normPhone(u.phone)) : null) : null;
+  const text = `<b>${esc(u.name || "بدون اسم")}</b>${banned ? " · 🚫 محظور" : " · ✅ عادي"}\n` +
+    `✉️ ${esc(u.email || "—")}\n📱 ${esc(u.phone || "—")}\n` +
+    `🆔 <code>${esc(u.id)}</code>\n` +
+    `📅 اتسجل: ${u.createdAt ? clock(Number(u.createdAt)) : (u._created ? clock(u._created) : "—")}\n` +
+    `طلبات: <b>${orders.length}</b> · مدفوع: <b>${money(spent)}</b>` +
+    (orders[0] ? `\nآخر طلب: ${esc(orders[0].id)} · ${STATUS[orders[0].status] || orders[0].status}` : "") +
+    (banned && b && b.reason ? `\nسبب الحظر: ${esc(b.reason)}` : "");
+  return edit(env, chatId, messageId, text, kb([
+    [{ text: "📦 طلباته", callback_data: "cuo:" + u.id }],
+    banned
+      ? [{ text: "✅ فك الحظر", callback_data: "ub:" + u.id }]
+      : [{ text: "🚫 حظر الحساب", callback_data: "bu:" + u.id }],
+    [back("cu:l:0", "⬅️ الحسابات")],
+  ]));
+}
 async function bansScreen(env, chatId, messageId) {
   const all = await fsQuery(env, "pkw_bans", { limit: 100 });
   const list = all.filter(banActive).sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
@@ -1109,9 +1214,10 @@ const COMMANDS = [
   ["approve", "اعتماد تقييم: /approve id"],
   ["reject", "رفض تقييم: /reject id"],
   ["wheel", "عجلة الحظ"],
-  ["users", "العملاء"],
-  ["ban", "حظر رقم: /ban 01xxxxxxxxx"],
-  ["unban", "فك الحظر: /unban 01xxxxxxxxx"],
+  ["users", "الحسابات المسجلة: /users [بحث بالاسم]"],
+  ["user", "بيانات حساب: /user إيميل أو رقم"],
+  ["ban", "حظر حساب: /ban إيميل أو رقم [السبب]"],
+  ["unban", "فك الحظر: /unban إيميل أو رقم"],
   ["settings", "إعدادات المتجر"],
   ["help", "قائمة الأوامر"],
 ];
@@ -1166,20 +1272,23 @@ async function runCommand(env, fromId, chatId, cmd, args) {
       if (!args[0]) return needArg(`/${name} id`);
       return reviewSetApproved(env, fromId, chatId, null, args[0], name === "approve");
     case "wheel": return wheelScreen(env, chatId, null);
-    case "users": return customersScreen(env, chatId, null, 0);
+    case "users": return customersScreen(env, chatId, null, 0, args.join(" "));
+    case "user": {
+      if (!args[0]) return needArg("/user إيميل أو رقم أو uid");
+      return userCard(env, chatId, null, args[0]);
+    }
     case "ban": case "unban": {
-      const phone = String(args[0] || "").replace(/\D/g, "");
-      if (!/^01\d{9}$/.test(phone)) return needArg(`/${name} 01xxxxxxxxx`);
-      const key = "pkw_bans/" + encodeURIComponent(phone);
+      const raw = String(args[0] || "").trim();
+      if (!raw) return needArg(`/${name} إيميل أو رقم [السبب]`);
+      const u = await resolveAccount(env, raw);
+      if (!u) return send(env, chatId, `مش موجود: <b>${esc(raw)}</b>\nمفيش حساب بالبيانات دي — ماعملتش حاجة.`, kb([[back("m:home", "🏠 القائمة")]]));
       if (name === "ban") {
-        await fsCreate(env, key, { type: "phone", value: phone, reason: args.slice(1).join(" ") || "من البوت", by: "bot:" + fromId, at: Date.now() });
-        await audit(env, fromId, "حظر رقم", phone);
-        return send(env, chatId, `اتحظر: <b>${esc(phone)}</b>`, kb([[back("m:home", "🏠 القائمة")]]));
+        const reason = args.slice(1).join(" ") || "من البوت";
+        const keys = await banAccount(env, fromId, u, reason);
+        return send(env, chatId, `اتحظر: <b>${esc(u.name || u.id)}</b>${u.email ? `\n✉️ ${esc(u.email)}` : ""}${u.phone ? `\n📱 ${esc(u.phone)}` : ""}\nالسبب: ${esc(reason)}\nاتقفل بكذا مفتاح: ${keys.length}`, kb([[{ text: "👤 الحساب", callback_data: "cu:" + u.id }], [back("m:home", "🏠 القائمة")]]));
       }
-      if (!(await fsGet(env, key))) return send(env, chatId, "الرقم مش محظور أصلاً.");
-      await fsDelete(env, key);
-      await audit(env, fromId, "فك حظر رقم", phone);
-      return send(env, chatId, `اتفك الحظر: <b>${esc(phone)}</b>`, kb([[back("m:home", "🏠 القائمة")]]));
+      const keys = await unbanAccount(env, fromId, u);
+      return send(env, chatId, `اتفك الحظر: <b>${esc(u.name || u.id)}</b>\nاتشال من ${keys.length} مفتاح`, kb([[{ text: "👤 الحساب", callback_data: "cu:" + u.id }], [back("m:home", "🏠 القائمة")]]));
     }
     case "settings": return settingsScreen(env, chatId, null);
     default: return null;
@@ -1487,10 +1596,16 @@ async function onCallback(env, cq, fromId) {
       if (!key) { await flowClear(env, chatId); return send(env, chatId, "القيمة مش صحيحة، ابدأ من الأول."); }
       const exists = await fsGet(env, "pkw_bans/" + key);
       if (exists && banActive(exists)) { await flowClear(env, chatId); return send(env, chatId, `ده محظور بالفعل: <b>${esc(key)}</b>`, kb([[{ text: "الحظر", callback_data: "b:l" }]])); }
-      const doc = { type: d0.type, value: key, reason: d0.reason || "", by: "bot:" + fromId, at: Date.now() };
-      if (Number(d0.until || 0)) doc.until = Number(d0.until);
-      await fsCreate(env, "pkw_bans/" + key, doc);
-      await audit(env, fromId, "حظر عميل", `${key}${d0.reason ? " · " + d0.reason : ""}`);
+      /* لو القيمة بتاعة حساب مسجل، الحظر يتكتب على كل مفاتيحه (uid + موبايل + إيميل) */
+      const acct = await resolveAccount(env, key);
+      if (acct) {
+        await banAccount(env, fromId, acct, d0.reason || "من البوت");
+      } else {
+        const doc = { type: d0.type, value: key, reason: d0.reason || "", by: "bot:" + fromId, at: Date.now() };
+        if (Number(d0.until || 0)) doc.until = Number(d0.until);
+        await fsCreate(env, "pkw_bans/" + key, doc);
+        await audit(env, fromId, "حظر عميل", `${key}${d0.reason ? " · " + d0.reason : ""}`);
+      }
       await flowClear(env, chatId);
       await done(env, fromId, chatId, `اتحظر <b>${esc(key)}</b>` + (Number(d0.until || 0) ? `\nلحد ${clock(d0.until)}` : "\nدائم"), kb([[{ text: "الحظر", callback_data: "b:l" }]]));
       return bansScreen(env, chatId, messageId);
@@ -1514,6 +1629,12 @@ async function onCallback(env, cq, fromId) {
       if (exists && banActive(exists)) return send(env, chatId, `ده محظور بالفعل: <b>${esc(uid)}</b>`, kb([[{ text: "الحظر", callback_data: "b:l" }]]));
       await flowSet(env, chatId, { kind: "ban_new", step: "reason", data: { type: "uid", value: uid } });
       return ask(env, chatId, `حظر الحساب <code>${esc(uid)}</code> — السبب؟ (أو «-»)` , "طلب وهمي");
+    }
+    if (d.startsWith("ub:")) {
+      const u = await resolveAccount(env, d.slice(3));
+      if (!u) return send(env, chatId, "الحساب مش موجود.");
+      await unbanAccount(env, fromId, u);
+      return userCard(env, chatId, messageId, u.id);
     }
 
     /* الإشعارات */
@@ -1960,10 +2081,8 @@ async function pollLowStock(env, owner) {
     if (p.demo === true) continue;
     const s = Number(p.stock || 0);
     const key = "mark:stock:" + p.id;
+    if (s > 3) { await kvPut(env, key, "ok"); continue; }
     const last = await kvGet(env, key);
-    /* بنكتب "ok" مرة واحدة بس لما الحالة تتغير — قبل كده كان بيحصل كتابة كل دقيقة لكل منتج
-       فوق الحد، وده اللي كان بياكل حد الـKV المجاني */
-    if (s > 3) { if (last !== "ok") await kvPut(env, key, "ok"); continue; }
     if (last === String(s)) continue;
     await kvPut(env, key, String(s));
     console.log("stock_alert", p.id, s);
