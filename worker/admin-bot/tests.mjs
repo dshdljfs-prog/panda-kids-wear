@@ -730,6 +730,28 @@ await post(cb("w:wclear"));
 assert.ok(!plain(store.get("pkw_wheel_config/main")).window.fromAt);
 ok("phase 2: points, direct message, offer blast, wheel name/image/dates");
 
+/* المرحلة ٣: المالية + جدولة الإشعار + إدارة الموقع */
+await post(msg("/sales"));
+assert.match(lastOut().body.text, /المالية/);
+await post(msg("/expense 250 بضاعة"));
+const expKeys = [...store.keys()].filter((k) => k.startsWith("pkw_expenses/"));
+assert.equal(expKeys.length, 1);
+assert.equal(plain(store.get(expKeys[0])).amount, 250);
+assert.match(lastOut().body.text, /مصروفات الشهر/);
+ok("finance: screen + expense");
+
+put("pkw_public/config", { store_ar: "Panda Kids Wear", shipping: 60 });
+await post(cb("s:orders"));
+assert.equal(plain(store.get("pkw_public/config")).ordersClosed, true);
+await post(cb("s:orders"));
+assert.equal(plain(store.get("pkw_public/config")).ordersClosed, false);
+await post(cb("s:panda"));
+assert.equal(plain(store.get("pkw_public/config")).panda.on, true);
+await post(cb("s:pmsg"));
+await post(msg("أهلاً بيك في باندا 🐼"));
+assert.match(plain(store.get("pkw_public/config")).panda.greeting, /باندا/);
+ok("site controls: orders open/close + panda character");
+
 /* أوامر السلاش */
 await post(msg("/help"));
 assert.match(lastSend().body.text, /الأوامر/);

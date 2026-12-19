@@ -310,6 +310,73 @@ async function addPoints(env, fromId, u, delta) {
   return next;
 }
 
+/* ---------- المالية والتقارير ---------- */
+async function monthStartOf(ms) { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), 1).getTime(); }
+async function financeScreen(env, chatId, messageId) {
+  const orders = await fsQuery(env, "pkw_orders", { limit: 300, orderBy: "createdAt", dir: "DESCENDING" });
+  const expenses = await fsQuery(env, "pkw_expenses", { limit: 200, orderBy: "at", dir: "DESCENDING" });
+  const prods = await allProducts(env);
+  const live = orders.filter((o) => o.status !== "cancelled");
+  const now = Date.now();
+  const mStart = await monthStartOf(now);
+  const d0 = dayStart(now);
+  const sum = (a) => a.reduce((n, o) => n + Number(o.total || 0), 0);
+  const today = live.filter((o) => Number(o.createdAt) >= d0);
+  const month = live.filter((o) => Number(o.createdAt) >= mStart);
+  const monthExp = expenses.filter((e) => Number(e.at) >= mStart).reduce((n, e) => n + Number(e.amount || 0), 0);
+  const paid = live.filter((o) => o.status === "delivered");
+  const pending = live.filter((o) => o.status !== "delivered");
+  const byItem = {};
+  month.forEach((o) => (o.items || []).forEach((i) => { const k = String(i.id || ""); if (k) byItem[k] = (byItem[k] || 0) + Math.max(1, Number(i.qty) || 1); }));
+  const top = Object.entries(byItem).sort((a, b) => b[1] - a[1]).slice(0, 5)
+    .map(([id, q], i) => `${i + 1}. ${esc((prods.find((p) => p.id === id) || {}).name_ar || id)} — ${q}`).join("\n");
+  const lastExp = expenses.slice(0, 5).map((e) => `• ${clock(Number(e.at) || 0)} · ${money(e.amount)} · ${esc(clip(e.note || "", 30))}`).join("\n");
+  const text = `💰 <b>المالية</b>\n` +
+    `مبيعات النهاردة: <b>${money(sum(today))}</b> (${today.length} طلب)\n` +
+    `مبيعات الشهر: <b>${money(sum(month))}</b> (${month.length} طلب)\n` +
+    `مصروفات الشهر: <b>${money(monthExp)}</b>\n` +
+    `صافي الشهر: <b>${money(sum(month) - monthExp)}</b>\n\n` +
+    `مدفوع (اتسلّم): ${paid.length} · ${money(sum(paid))}\n` +
+    `معلّق: ${pending.length} · ${money(sum(pending))}\n\n` +
+    (top ? `<b>الأكثر مبيعًا (الشهر)</b>\n${top}\n` : "") +
+    (lastExp ? `\n<b>آخر المصروفات</b>\n${lastExp}` : "\nمفيش مصروفات متسجلة.");
+  return edit(env, chatId, messageId, text, kb([
+    [{ text: "➕ مصروف", callback_data: "fin:add" }, { text: "📄 تصدير CSV", callback_data: "fin:csv" }],
+    [{ text: "📊 إحصائيات", callback_data: "st:h" }, back("m:home", "🏠 القائمة")],
+  ]));
+}
+async function addExpense(env, fromId, chatId, amount, note) {
+  const at = Date.now();
+  await fsCreate(env, "pkw_expenses/" + at.toString(36) + Math.random().toString(36).slice(2, 5), { amount, note: note || "", at, by: "bot:" + fromId });
+  await audit(env, fromId, "مصروف", `${amount}ج · ${note || ""}`);
+  return financeScreen(env, chatId, null);
+}
+function csvCell(v) { const t = String(v == null ? "" : v).replace(/"/g, '""'); return `"${t}"`; }
+async function ordersCsv(env) {
+  const orders = await fsQuery(env, "pkw_orders", { limit: 300, orderBy: "createdAt", dir: "DESCENDING" });
+  const head = ["رقم الطلب", "التاريخ", "العميل", "الموبايل", "المحافظة", "العنوان", "الأصناف", "المجموع", "الشحن", "الخصم", "الإجمالي", "الدفع", "الحالة"];
+  const rows = orders.map((o) => {
+    const c = o.customer || {};
+    const items = (o.items || []).map((i) => `${i.name || i.id}×${Number(i.qty || 1)}`).join(" | ");
+    return [o.id, o.createdAt ? new Date(Number(o.createdAt)).toLocaleString("en-GB") : "", c.name || "", c.phone || "", c.gov || "", c.address || "", items,
+      Number(o.subtotal || 0), Number(o.shipping || 0), Number(o.discount || 0), Number(o.total || 0),
+      o.payment === "wallet" ? "محفظة" : "عند الاستلام", STATUS[o.status] || o.status || "جديد"];
+  });
+  const csv = "\uFEFF" + [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n");
+  return { csv, count: orders.length };
+}
+async function tgDocument(env, chatId, filename, content, caption) {
+  const form = new FormData();
+  form.append("chat_id", String(chatId));
+  form.append("caption", caption || "");
+  form.append("document", new Blob([content], { type: "text/csv" }), filename);
+  const r = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendDocument`, { method: "POST", body: form });
+  let d = {};
+  try { d = await r.json(); } catch (e) { d = { ok: false }; }
+  if (!d.ok) console.log("tg_doc_fail", d.error_code, d.description);
+  return d;
+}
+
 /* ---------- شكاوى العملاء ---------- */
 const CMP_ST = { new: "🆕 جديدة", open: "👀 شغال عليها", done: "✅ اتحلت" };
 async function complaintsScreen(env, chatId, messageId, page) {
@@ -891,13 +958,17 @@ async function settingsScreen(env, chatId, messageId) {
     `الشحن: ${s.shipping != null && s.shipping !== "" ? money(s.shipping) : "يتحدد"} · مجاني فوق ${money(s.freeOver)}\n` +
     `أقل طلب: ${Number(s.minOrder) ? money(s.minOrder) : "بدون"}\n` +
     `شريط الأخبار: ${onOff(s.newsOn !== false && news.length)} ${news.length ? "— " + esc(clip(news[0].text, 40)) : ""}\n` +
-    `وضع الصيانة: ${onOff(s.maintenance === true)}`;
+    `وضع الصيانة: ${onOff(s.maintenance === true)}` + (s.maintenance === true && s.maintenanceMsg ? ` — ${esc(clip(s.maintenanceMsg, 40))}` : "") +
+    `\nاستقبال الطلبات: ${s.ordersClosed === true ? "⏸️ مقفول" : "✅ مفتوح"}\n` +
+    `شخصية الباندا: ${onOff((s.panda || {}).on === true)}${(s.panda || {}).greeting ? ` — ${esc(clip(s.panda.greeting, 30))}` : ""}`;
   return edit(env, chatId, messageId, text, kb([
     [{ text: "🏷️ الاسم", callback_data: "s:e:store_ar" }, { text: "📝 الوصف", callback_data: "s:e:desc_ar" }],
     [{ text: "📱 واتساب", callback_data: "s:e:whatsapp" }, { text: "🚚 الشحن", callback_data: "s:e:shipping" }],
     [{ text: "🎁 شحن مجاني فوق", callback_data: "s:e:freeOver" }, { text: "💰 أقل طلب", callback_data: "s:e:minOrder" }],
     [{ text: (s.newsOn !== false ? "⏸️ وقّف الشريط" : "▶️ شغّل الشريط"), callback_data: "s:news" }, { text: "✏️ نص الشريط", callback_data: "s:e:newsText" }],
     [{ text: s.maintenance === true ? "🔓 افتح المتجر" : "🔒 وضع الصيانة", callback_data: "s:maint" }],
+    [{ text: "✏️ رسالة الصيانة", callback_data: "s:emaint" }, { text: s.ordersClosed === true ? "🛒 افتح الطلبات" : "🛒 اقفل الطلبات", callback_data: "s:orders" }],
+    [{ text: (s.panda || {}).on === true ? "🐼 وقّف الباندا" : "🐼 شغّل الباندا", callback_data: "s:panda" }, { text: "💬 كلام الباندا", callback_data: "s:pmsg" }],
     [back("m:home", "🏠 القائمة")],
   ]));
 }
@@ -905,6 +976,21 @@ async function saveSetting(env, fromId, chatId, field, value) {
   const cfgPath = "pkw_public/config";
   const cfg = (await fsGet(env, cfgPath)) || {};
   let patch = null, label = "";
+  if (field === "panda_greeting") {
+    const t = text1(value, 160);
+    if (!t) return send(env, chatId, "النص لازم من 1 لـ 160 حرف.");
+    const cfg2 = (await fsGet(env, cfgPath)) || {};
+    await fsPatch(env, cfgPath, { panda: { ...(cfg2.panda || {}), greeting: t } });
+    await audit(env, fromId, "كلام الباندا", t.slice(0, 40));
+    return settingsScreen(env, chatId, null);
+  }
+  if (field === "maintenanceMsg") {
+    const t = text1(value, 200);
+    if (!t) return send(env, chatId, "الرسالة لازم من 1 لـ 200 حرف.");
+    await fsPatch(env, cfgPath, { maintenanceMsg: t });
+    await audit(env, fromId, "رسالة الصيانة", t.slice(0, 40));
+    return settingsScreen(env, chatId, null);
+  }
   if (field === "store_ar" || field === "store_en" || field === "desc_ar") {
     const t = text1(value, 160); if (!t) return send(env, chatId, "النص لازم من 1 لـ 160 حرف.");
     patch = { [field]: t }; label = `${SETTINGS[field].label}: ${t}`;
@@ -1311,7 +1397,7 @@ async function pushPreview(env, chatId, f) {
   return send(env, chatId,
     `هيبعت لـ <b>${n}</b> جهاز — ${d.audience === "one" ? "حساب واحد" : "كل المسجلين"}:\n\n<b>${esc(d.title)}</b>\n${esc(d.body)}` +
     (d.url ? `\n🔗 ${esc(d.url)}` : ""),
-    kb([[{ text: "✅ ابعت", callback_data: "n:ok" }, { text: "إلغاء", callback_data: "n:no" }]]));
+    kb([[{ text: "✅ ابعت", callback_data: "n:ok" }, { text: "⏰ جدولة", callback_data: "n:sch" }], [{ text: "إلغاء", callback_data: "n:no" }]]));
 }
 async function pushSend(env, fromId, chatId, messageId, d) {
   const st = await getState(env);
@@ -1363,6 +1449,9 @@ const COMMANDS = [
   ["users", "الحسابات المسجلة: /users [بحث بالاسم]"],
   ["user", "بيانات حساب: /user إيميل أو رقم"],
   ["points", "نقاط حساب: /points إيميل أو رقم +10"],
+  ["sales", "المالية: مبيعات الشهر والصافي والمصروفات"],
+  ["expense", "تسجيل مصروف: /expense 250 بضاعة"],
+  ["csv", "تصدير الطلبات ملف إكسل (CSV)"],
   ["ban", "حظر حساب: /ban إيميل أو رقم [السبب]"],
   ["unban", "فك الحظر: /unban إيميل أو رقم"],
   ["settings", "إعدادات المتجر"],
@@ -1420,6 +1509,22 @@ async function runCommand(env, fromId, chatId, cmd, args) {
       return reviewSetApproved(env, fromId, chatId, null, args[0], name === "approve");
     case "wheel": return wheelScreen(env, chatId, null);
     case "dashboard": case "dash": return dashboardScreen(env, chatId, null, fromId);
+    case "sales": return financeScreen(env, chatId, null);
+    case "expense": {
+      if (!args[0]) return needArg("/expense 250 بضاعة");
+      const n = num(args[0], 1, 1000000);
+      if (n == null) return needArg("/expense 250 بضاعة");
+      return addExpense(env, fromId, chatId, n, args.slice(1).join(" ").slice(0, 80));
+    }
+    case "csv": {
+      const { csv, count } = await ordersCsv(env);
+      if (!count) return send(env, chatId, "مفيش طلبات تتصدّر.");
+      const stamp = new Date().toISOString().slice(0, 10);
+      const r = await tgDocument(env, chatId, `panda-orders-${stamp}.csv`, csv, `طلبات المتجر — ${count} طلب`);
+      if (!r.ok) return send(env, chatId, "مقدرتش أبعت الملف، جرب تاني.");
+      await audit(env, fromId, "تصدير CSV", `${count} طلب`);
+      return;
+    }
     case "points": {
       if (!args[0] || !args[1]) return needArg("/points إيميل أو رقم +10");
       const u = await resolveAccount(env, args[0]);
@@ -1578,6 +1683,31 @@ async function onMessage(env, msg, fromId) {
         await audit(env, fromId, "صرف نقاط", `${u.name || u.id} · ${pts} نقطة → كوبون ${code} ${pct}%`);
         const sent = await pushToUser(env, u.id, "🐼 كوبون النقاط", `كوبونك ${code} — خصم ${pct}% · صالح ٣٠ يوم`, "/account.html");
         return send(env, chatId, `🎁 <b>${esc(u.name || u.id)}</b>\nاتصرف ${pts} نقطة → كوبون <code>${code}</code> خصم ${pct}%\nالباقي: ${next} نقطة` + (sent ? "\nاتبعت للعميل على موبايله" : ""), kb([[{ text: "🎟️ الكوبون", callback_data: "c:" + code }], [{ text: "👤 الحساب", callback_data: "cu:" + u.id }]]));
+      }
+      if (f.kind === "expense" && f.step === "amount") {
+        await flowClear(env, chatId);
+        const n = num(msg.text, 1, 1000000);
+        if (n == null) return send(env, chatId, "اكتب قيمة المصروف بالأرقام.");
+        await flowSet(env, chatId, { kind: "expense", step: "note", amount: n });
+        return ask(env, chatId, "المصروف ده على إيه؟ (أو «-» لو بدون وصف)", "بضاعة جديدة");
+      }
+      if (f.kind === "expense" && f.step === "note") {
+        await flowClear(env, chatId);
+        const raw = String(msg.text || "").trim();
+        return addExpense(env, fromId, chatId, Number(f.amount) || 0, raw === "-" ? "" : raw.slice(0, 80));
+      }
+      if (f.kind === "notif_sch") {
+        await flowClear(env, chatId);
+        const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2}))?$/.exec(String(msg.text || "").trim());
+        if (!m) return send(env, chatId, "الصيغة: <code>2026-12-25 21:00</code>");
+        const at = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4] || 21), Number(m[5] || 0), 0).getTime() - cairoOffset(new Date().getTime());
+        if (!Number.isFinite(at)) return send(env, chatId, "التاريخ مش صحيح.");
+        if (at <= Date.now()) return send(env, chatId, "الوقت لازم يكون في المستقبل.");
+        const d0 = f.data || {};
+        const id = "SCH" + Date.now().toString(36).toUpperCase();
+        await fsCreate(env, "pkw_push_queue/" + id, { title: d0.title || "", body: d0.body || "", url: d0.url || "", uid: d0.audience === "one" ? (d0.uid || "") : "", at, sent: 0, createdAt: Date.now() });
+        await audit(env, fromId, "جدولة إشعار", `${id} · ${clock(at)} · ${d0.title || ""}`);
+        return send(env, chatId, `⏰ اتجدول: <b>${esc(d0.title || "")}</b>\nهيتبعت ${clock(at)}`, kb([[{ text: "🔔 الإشعارات", callback_data: "n:h" }], [back("m:home", "🏠 القائمة")]]));
       }
       if (f.kind === "cmp_reply") {
         await flowClear(env, chatId);
@@ -2039,6 +2169,48 @@ async function onCallback(env, cq, fromId) {
 
     /* المنتجات */
     if (d === "dash") return dashboardScreen(env, chatId, messageId, fromId);
+    if (d === "s:orders") {
+      const cfg = (await fsGet(env, "pkw_public/config")) || {};
+      const next = !(cfg.ordersClosed === true);
+      await fsPatch(env, "pkw_public/config", { ordersClosed: next });
+      await audit(env, fromId, next ? "قفل استقبال الطلبات" : "فتح استقبال الطلبات", "");
+      return settingsScreen(env, chatId, messageId);
+    }
+    if (d === "s:panda") {
+      const cfg = (await fsGet(env, "pkw_public/config")) || {};
+      const panda = { ...(cfg.panda || {}) };
+      panda.on = !(panda.on === true);
+      await fsPatch(env, "pkw_public/config", { panda });
+      await audit(env, fromId, panda.on ? "تشغيل شخصية الباندا" : "إيقاف شخصية الباندا", "");
+      return settingsScreen(env, chatId, messageId);
+    }
+    if (d === "s:pmsg") {
+      await flowSet(env, chatId, { kind: "setting", step: "panda_greeting", field: "panda_greeting" });
+      return ask(env, chatId, "الباندا تقول إيه للزائر أول ما يدخل؟", "أهلاً بيك في باندا 🐼 عندنا أحلى ملابس أطفال");
+    }
+    if (d === "s:emaint") {
+      await flowSet(env, chatId, { kind: "setting", step: "maint", field: "maintenanceMsg" });
+      return ask(env, chatId, "رسالة الصيانة اللي الزائر يشوفها:", "بنظبط المتجر — راجعين بعد شوية 🐼");
+    }
+    if (d === "fin:add") {
+      await flowSet(env, chatId, { kind: "expense", step: "amount" });
+      return ask(env, chatId, "قيمة المصروف بالجنيه؟", "250");
+    }
+    if (d === "fin:csv") {
+      const { csv, count } = await ordersCsv(env);
+      if (!count) return send(env, chatId, "مفيش طلبات تتصدّر.");
+      const stamp = new Date().toISOString().slice(0, 10);
+      const r = await tgDocument(env, chatId, `panda-orders-${stamp}.csv`, csv, `طلبات المتجر — ${count} طلب`);
+      if (!r.ok) return send(env, chatId, "مقدرتش أبعت الملف، جرب تاني.");
+      await audit(env, fromId, "تصدير CSV", `${count} طلب`);
+      return;
+    }
+    if (d === "n:sch") {
+      const f = await flowTake(env, chatId, "notif");
+      if (!f || !f.data) return send(env, chatId, "الإشعار ضاع، ابدأ من الأول.");
+      await flowSet(env, chatId, { kind: "notif_sch", step: "when", data: f.data });
+      return ask(env, chatId, "امتى يتبعت؟ اكتب <code>2026-12-25 21:00</code> (وقت القاهرة):", "2026-12-25 21:00");
+    }
     if (d === "cmp:l:0") return complaintsScreen(env, chatId, messageId, 0);
     if (d.startsWith("cmp:l:")) return complaintsScreen(env, chatId, messageId, d.slice(6));
     if (d.startsWith("cmp:r:")) {
@@ -2518,6 +2690,20 @@ async function tick(env, scheduledTime) {
   if (!owner) return;
   try { await pollOrders(env, owner, st); } catch (e) { console.log("orders_poll_fail", e.message); }
   try { await pollLowStock(env, owner); } catch (e) { console.log("stock_poll_fail", e.message); }
+  try {
+    const queue = await fsQuery(env, "pkw_push_queue", { limit: 50, orderBy: "at", dir: "ASCENDING" });
+    for (const q of queue) {
+      if (Number(q.sent || 0)) continue;
+      if (Number(q.at || 0) > at) continue;
+      let subs = await pushSubs(env);
+      if (q.uid) subs = subs.filter((s) => s.uid === q.uid);
+      let ok = 0;
+      for (const sub of subs.slice(0, 200)) { try { await sendPush(env, sub, { title: q.title || "🐼 Panda Kids Wear", body: q.body || "", url: q.url || "/", tag: "sch-" + q.id }); ok++; } catch (e) {} }
+      await fsPatch(env, "pkw_push_queue/" + q.id, { sent: 1, sentAt: Date.now(), reached: ok });
+      console.log("scheduled_push", q.id, ok);
+      if (owner) { try { await send(env, owner, `⏰ الإشعار المجدول اتبعت: <b>${esc(q.title || "")}</b> — ${ok} جهاز`); } catch (e) {} }
+    }
+  } catch (e) { console.log("queue_fail", e.message); }
   /* ملخص الساعة ٩ بالليل بتوقيت القاهرة — مرة واحدة في اليوم */
   try {
     const local = new Date(at + cairoOffset(at));
