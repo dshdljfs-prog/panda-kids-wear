@@ -288,7 +288,9 @@ export default {
     } catch (e) {
       const msg = String(e.message || "");
       if (msg.includes("FAILED_PRECONDITION")) return refuse("الكود ده استخدم للتو — جرّب من غيره", 409);
-      return json({ ok: false, reason: "مش قادر أسجل الطلب دلوقتي، جرّب تاني" }, 502, origin);
+      /* مؤقت للتشخيص: بنطبع الخطأ في لوجز الـ Worker ونرجّعه في diag. يتشال قبل الإطلاق. */
+      console.log("pkw commit failed:", msg.slice(0, 400));
+      return json({ ok: false, reason: "مش قادر أسجل الطلب دلوقتي، جرّب تاني", diag: msg.slice(0, 300) }, 502, origin);
     }
 
     return json({

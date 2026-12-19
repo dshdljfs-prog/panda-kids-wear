@@ -4,3 +4,7 @@ compatibility_date = "2026-12-01"
 
 [vars]
 PROJECT_ID = "boda-store-44a77"
+
+[observability.logs]
+enabled = true
+invocation_logs = true
