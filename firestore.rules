@@ -175,55 +175,8 @@ service cloud.firestore {
  // ---------- orders (public checkout, owner or admin read, admin update) ----------
  match /pkw_orders/{code} {
  allow read: if can('orders') || (signedIn() && resource.data.userId == request.auth.uid);
- allow create: if request.resource.data.keys().hasOnly([
- 'code', 'userId', 'customer', 'items', 'itemIds', 'subtotal', 'shipping', 'discount',
- 'total', 'coupon', 'payment', 'status', 'createdAt', 'lang', 'email'])
- && !(signedIn() && bannedKey(request.auth.uid))
- && !bannedKey(request.resource.data.customer.phone)
- && request.resource.data.code == code
- && isStr(request.resource.data.code, 4, 24)
- && request.resource.data.customer is map
- && request.resource.data.customer.keys().hasOnly(['name', 'phone', 'address', 'gov', 'notes'])
- && isStr(request.resource.data.customer.name, 3, 60)
- && request.resource.data.customer.phone is string
- && request.resource.data.customer.phone.matches('^01[0-9]{9}$')
- && isStr(request.resource.data.customer.address, 8, 300)
- && isStr(request.resource.data.customer.gov, 1, 40)
- && (!('notes' in request.resource.data.customer)
- || request.resource.data.customer.notes == null
- || isStr(request.resource.data.customer.notes, 0, 300))
- // السطور: عدد محدود، وقائمة ids موازية بتستخدمها القواعد في التحقق من التقييمات
- && request.resource.data.items is list
- && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 20
- && request.resource.data.itemIds is list
- && request.resource.data.itemIds.size() == request.resource.data.items.size()
- && isMoney(request.resource.data.subtotal)
- && request.resource.data.subtotal > 0
- && (request.resource.data.shipping == null || isMoney(request.resource.data.shipping))
- && isMoney(request.resource.data.discount)
- && request.resource.data.discount <= request.resource.data.subtotal
- && isMoney(request.resource.data.total)
- // الخصم لازم يطلع من كوبون حقيقي شغال، وبالقيمة اللي الكوبون نفسه بيحسبها
- && (request.resource.data.get('coupon', '') == null || request.resource.data.get('coupon', '') == ''
-   ? request.resource.data.discount == 0
-   : couponOk(request.resource.data.get('coupon', ''), request.resource.data.subtotal,
-     request.resource.data.discount, request.resource.data.shipping))
- // الإجمالي = المجموع + الشحن − الخصم بالحرف
- && (request.resource.data.shipping == null
-   ? request.resource.data.total == request.resource.data.subtotal - request.resource.data.discount
-   : request.resource.data.total == request.resource.data.subtotal + request.resource.data.shipping - request.resource.data.discount)
- && request.resource.data.payment in ['cod', 'wallet']
- && request.resource.data.status == 'new'
- && request.resource.data.createdAt is number
- && request.resource.data.createdAt > 1600000000000
- && request.resource.data.createdAt <= request.time.toMillis() + 120000
- && (!('lang' in request.resource.data) || request.resource.data.lang in ['ar', 'en'])
- && (!('coupon' in request.resource.data) || request.resource.data.coupon == null || isStr(request.resource.data.coupon, 0, 24))
- && (!('email' in request.resource.data) || request.resource.data.email == null
-   || (isStr(request.resource.data.email, 0, 120) && !bannedKey(request.resource.data.email.lower())))
- && (!('userId' in request.resource.data) || request.resource.data.userId == null
- || (signedIn() && request.resource.data.userId == request.auth.uid));
- allow update, delete: if can('orders');
+ allow create: if false; // الطلبات بتتكتب من الـWorker بس (panda-orders) بعد ما يحسب الأسعار والخصم من المستندات
+    allow update, delete: if can('orders');
  }
 
  // ---------- customer profiles (owner only, admin may read) ----------
