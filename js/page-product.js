@@ -24,7 +24,8 @@ function render() {
   if (!p) { document.getElementById("main").innerHTML = `<div class="empty">المنتج غير موجود <br><a class="btn btn-gold" style="margin-top:14px" href="shop.html">${PKW.t("shop")}</a></div>`; return; }
   document.title = PKW.nm(p, "name") + " | " + (p.name_en || "") + " — Panda Kids Wear";
   // "الأكثر مبيعًا" بتتكتب من أرقام مبيعات حقيقية بس — مفيش طلبات يعني مفيش اللافتة دي
-  const BADGE = { new: "جديد", offer: "عرض" }[p.badge] || "";
+  const OLD = Number(p.oldPrice || 0) > Number(p.price || 0) ? Number(p.oldPrice) : 0;
+  const BADGE = p.featured ? (PKW.S.lang === "ar" ? "⭐ مميز" : "⭐ FEATURED") : ({ new: "جديد", offer: "عرض" }[p.badge] || "");
   (function () {
     const url = location.origin + location.pathname + (location.pathname.endsWith("product.html") ? "?id=" + encodeURIComponent(p.id) : "");
     const setA = (sel, attr, val) => { const el = document.querySelector(sel); if (el) el.setAttribute(attr, val); };
@@ -54,7 +55,7 @@ function render() {
     <h1 style="font-size:clamp(22px,3vw,32px);margin:6px 0">${PKW.esc(PKW.nm(p, "name"))}</h1>
     ${BADGE ? `<div style="margin:0 0 8px"><span class="tag new" style="position:static;display:inline-block">${BADGE}</span></div>` : ""}
     <div style="display:flex;align-items:baseline;gap:12px;margin:16px 0">
-      <b style="font-size:28px">${PKW.money(p.price)}</b>
+      <b style="font-size:28px">${PKW.money(p.price)}</b>${OLD ? `<s class="muted" style="font-size:17px;font-weight:600">${PKW.money(OLD)}</s>` : ""}
     </div>
     <p class="muted" style="font-size:14.5px">${PKW.esc(PKW.nm(p, "desc") || (PKW.S.lang === "ar" ? "خامة قطنية مريحة، مقاسات دقيقة، وتشطيب ناعم على جلد الطفل." : "Soft cotton fabric, true-to-size fit and a gentle finish on kids' skin."))}</p>
     <div class="field" style="margin-top:18px"><label>${PKW.t("size")}</label>

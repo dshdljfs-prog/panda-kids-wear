@@ -285,6 +285,62 @@ async function showMenu(env, chatId, messageId, fromId) {
   await send(env, chatId, text, menuKb(p));
 }
 
+/* ============================ لوحة التحكم ============================ */
+async function notifyCustomer(env, o, status, reason) {
+  try {
+    const uid = o && o.userId;
+    if (!uid) return;
+    const subs = (await pushSubs(env)).filter((s) => s.uid === uid);
+    if (!subs.length) return;
+    const label = STATUS[status] || status;
+    const body = status === "cancelled"
+      ? `طلبك ${o.id} اتلغى` + (reason ? ` — ${reason}` : "") + " · كلّمنا لو محتاج حاجة"
+      : `طلبك ${o.id}: ${label}`;
+    const payload = { title: "🐼 Panda Kids Wear", body, url: "/orders.html", tag: "order-" + o.id };
+    for (const sub of subs.slice(0, 20)) { try { await sendPush(env, sub, payload); } catch (e) { console.log("cust_push_fail", e.message); } }
+  } catch (e) { console.log("notify_customer_fail", e.message); }
+}
+async function dashboardScreen(env, chatId, messageId, fromId) {
+  const me = await permsOf(env, fromId || "");
+  const admin = fromId ? await adminDoc(env, fromId) : null;
+  const who = (admin && admin.name) || (me.owner ? "بوی" : "فريق بندا");
+  const cfg = (await fsGet(env, "pkw_public/config")) || {};
+  const usersCount = await fsCount(env, "pkw_users");
+  const orders = await fsQuery(env, "pkw_orders", { limit: 300, orderBy: "createdAt", dir: "DESCENDING" });
+  const products = await fsQuery(env, "pkw_products", { limit: 300 });
+  const reviews = await fsQuery(env, "pkw_reviews", { limit: 60 });
+  const t0 = dayStart(Date.now());
+  const live = orders.filter((o) => o.status !== "cancelled");
+  const today = live.filter((o) => Number(o.createdAt) >= t0);
+  const todaySales = today.reduce((n, o) => n + Number(o.total || 0), 0);
+  const totalSales = live.reduce((n, o) => n + Number(o.total || 0), 0);
+  const newOrders = orders.filter((o) => (o.status || "new") === "new");
+  const avail = products.filter((p) => !p.hidden && Number(p.stock || 0) > 0);
+  const low = products.filter((p) => !p.hidden && Number(p.stock || 0) <= 3);
+  const waiting = reviews.filter((r) => r.approved === undefined || r.approved === null);
+  const state = cfg.maintenance === true ? "🔒 صيانة" : "✅ يعمل";
+  const alerts = [];
+  if (newOrders.length) alerts.push(`🛒 ${newOrders.length} طلب جديد مستني`);
+  if (low.length) alerts.push(`⚠️ ${low.length} منتج مخزونه خلص أو قرّب`);
+  if (waiting.length) alerts.push(`⭐ ${waiting.length} تقييم مستني موافقة`);
+  const text = `🐼 <b>Panda Kids Wear</b> — أهلاً ${esc(who)}\n` +
+    `حالة المتجر: <b>${state}</b>\n\n` +
+    `👥 العملاء: <b>${usersCount}</b>\n` +
+    `🛒 طلبات جديدة: <b>${newOrders.length}</b> · كل الطلبات: <b>${orders.length}</b>\n` +
+    `💵 مبيعات النهاردة: <b>${money(todaySales)}</b> (${today.length} طلب)\n` +
+    `📈 إجمالي المبيعات: <b>${money(totalSales)}</b>\n` +
+    `📦 منتجات متوفرة: <b>${avail.length}</b> من ${products.length}\n\n` +
+    (alerts.length ? `🔔 <b>تنبيهات</b>\n${alerts.join("\n")}` : "🔔 مفيش تنبيهات جديدة");
+  const rows = [
+    [{ text: "🔄 تحديث", callback_data: "dash" }, { text: "🛒 الجديدة", callback_data: "o:l:new:0" }],
+    [{ text: "📊 إحصائيات", callback_data: "st:h" }, { text: "📦 المنتجات", callback_data: "p:l:all:0" }],
+  ];
+  const menu = menuKb(me).inline_keyboard || [];
+  const all = rows.concat(menu);
+  if (messageId) return edit(env, chatId, messageId, text, kb(all));
+  return send(env, chatId, text, kb(all));
+}
+
 /* ============================ الطلبات ============================ */
 async function ordersScreen(env, chatId, messageId, status, page) {
   const orders = await fsQuery(env, "pkw_orders", { limit: 300, orderBy: "createdAt", dir: "DESCENDING" });
@@ -319,7 +375,8 @@ async function orderDetail(env, chatId, messageId, code) {
     (c.notes ? `ملاحظات: ${esc(c.notes)}\n` : "") + `\n${items || "مفيش أصناف"}\n\n` +
     `المجموع: ${money(o.subtotal)}` + (o.shipping != null ? ` + شحن ${money(o.shipping)}` : " + شحن يتحدد") +
     (Number(o.discount || 0) ? ` − خصم ${money(o.discount)}` : "") + `\n<b>الإجمالي: ${money(o.total)}</b>` +
-    (o.coupon ? `\nكوبون: ${esc(o.coupon)}` : "") + `\nالدفع: ${o.payment === "wallet" ? "محفظة" : "عند الاستلام"}`;
+    (o.coupon ? `\nكوبون: ${esc(o.coupon)}` : "") + `\nالدفع: ${o.payment === "wallet" ? "محفظة" : "عند الاستلام"}` +
+    (o.cancelReason ? `\nسبب الإلغاء: ${esc(o.cancelReason)}` : "");
   const row = (NEXT[o.status] || []).map((s) => ({
     text: s === "cancelled" ? "❌ إلغاء" : s === "confirmed" ? "✅ تأكيد" : s === "preparing" ? "👨‍🍳 تجهيز" : s === "shipped" ? "🚚 شحن" : "✅ تسليم",
     callback_data: s === "cancelled" ? `oc:${o.id}` : `os:${o.id}:${s}`,
@@ -330,7 +387,7 @@ async function orderDetail(env, chatId, messageId, code) {
   return edit(env, chatId, messageId, text, kb(rows));
 }
 
-async function setOrderStatus(env, fromId, chatId, messageId, code, status) {
+async function setOrderStatus(env, fromId, chatId, messageId, code, status, reason) {
   if (!STATUS[status]) return;
   const o = await fsGet(env, "pkw_orders/" + code);
   if (!o) return edit(env, chatId, messageId, "الطلب مش موجود.", kb([[back("o:l::0")]]));
@@ -354,9 +411,10 @@ async function setOrderStatus(env, fromId, chatId, messageId, code, status) {
   const history = Array.isArray(o.history) ? o.history.slice(-20) : [];
   history.push({ status, at: Date.now(), by: "bot:" + fromId });
   const patch = { status, updatedAt: Date.now(), history };
-  if (status === "cancelled") patch.stockReturned = true;
+  if (status === "cancelled") { patch.stockReturned = true; if (reason) { patch.cancelReason = reason; history[history.length - 1].reason = reason; } }
   await fsPatch(env, "pkw_orders/" + code, patch);
-  await audit(env, fromId, "تغيير حالة طلب", `${code}: ${from} → ${status}` + (restored ? ` · رجّع مخزون (${restored})` : ""));
+  await audit(env, fromId, "تغيير حالة طلب", `${code}: ${from} → ${status}` + (reason ? ` · السبب: ${reason}` : "") + (restored ? ` · رجّع مخزون (${restored})` : ""));
+  await notifyCustomer(env, o, status, reason);
   return orderDetail(env, chatId, messageId, code);
 }
 
@@ -412,12 +470,16 @@ async function productDetail(env, chatId, messageId, id) {
     [{ text: "💵 السعر", callback_data: `pf:price:${p.id}` }, { text: "📦 المخزون", callback_data: `pf:stock:${p.id}` }],
     [{ text: "✏️ الاسم", callback_data: `pf:name:${p.id}` }, { text: "📐 المقاسات", callback_data: `pf:sizes:${p.id}` }],
     [{ text: "🗂️ القسم", callback_data: `pc:${p.id}` }, { text: p.hidden ? "👁️ إظهار" : "🙈 إخفاء", callback_data: `ph:${p.id}` }],
+    [{ text: "📝 الوصف", callback_data: `pf:desc:${p.id}` }, { text: "🏷️ تخفيض", callback_data: `pf:oldPrice:${p.id}` }],
+    [{ text: p.featured ? "⭐ مميز (شيل)" : "⭐ خلّيه مميز", callback_data: `pfeat:${p.id}` }],
     [{ text: "🗑️ حذف", callback_data: `pd:${p.id}` }, back("p:l:all:0", "⬅️ المنتجات")],
   ]));
 }
 
 const PROMPT = {
   price: { label: "السعر الجديد بالجنيه", ph: "250" },
+  desc: { label: "وصف المنتج (أو «-» لمسحه)", ph: "قطن 100% — مقاس مريح للأطفال" },
+  oldPrice: { label: "السعر قبل التخفيض بالجنيه (أو «-» لإلغاء التخفيض)", ph: "300" },
   stock: { label: "المخزون الجديد", ph: "12" },
   name: { label: "الاسم الجديد", ph: "بيجامة باندا" },
   sizes: { label: "المقاسات مفصولة بفاصلة (أو «-» لمسحها)", ph: "1,2,3,4" },
@@ -437,6 +499,21 @@ async function saveProductField(env, fromId, chatId, id, field, value) {
   if (field === "price") { const n = num(value, 1, 100000); if (n == null) return send(env, chatId, "السعر لازم رقم أكبر من صفر (وأقل من 100,000)."); patch = { price: n }; label = `السعر ${money(p.price)} → ${money(n)}`; }
   if (field === "stock") { const n = num(value, 0, 100000); if (n == null) return send(env, chatId, "المخزون لازم رقم من صفر لفوق."); patch = { stock: Math.floor(n) }; label = `المخزون ${Number(p.stock || 0)} → ${Math.floor(n)}`; }
   if (field === "name") { const t = text1(value, 120); if (!t) return send(env, chatId, "الاسم لازم من 1 لـ 120 حرف."); patch = { name_ar: t }; label = `الاسم: ${p.name_ar} → ${t}`; }
+  if (field === "desc") {
+    const raw = String(value || "").trim();
+    if (raw !== "-" && (raw.length < 2 || raw.length > 1200)) return send(env, chatId, "الوصف من 2 لـ 1200 حرف، أو «-» لمسحه.");
+    patch = { desc_ar: raw === "-" ? "" : raw }; label = raw === "-" ? "الوصف اتمسح" : "الوصف اتحدث";
+  }
+  if (field === "oldPrice") {
+    const raw = String(value || "").trim();
+    if (raw === "-") { patch = { oldPrice: 0 }; label = "التخفيض اتلغى"; }
+    else {
+      const n = num(raw, 1, 100000);
+      if (n == null) return send(env, chatId, "السعر قبل التخفيض لازم رقم أكبر من صفر، أو «-» لإلغاء التخفيض.");
+      if (n <= Number(p.price || 0)) return send(env, chatId, `السعر قبل التخفيض لازم يكون أكبر من السعر الحالي (${money(p.price)}).`);
+      patch = { oldPrice: n }; label = `تخفيض: ${money(n)} → ${money(p.price)}`;
+    }
+  }
   if (field === "sizes") {
     const raw = String(value || "").trim();
     const sizes = raw === "-" ? [] : raw.split(/[,،]/).map((x) => x.trim()).filter(Boolean).slice(0, 12);
@@ -1198,7 +1275,8 @@ async function pushSend(env, fromId, chatId, messageId, d) {
 /* ============================ الرسائل ============================ */
 /* ============================ أوامر السلاش ============================ */
 const COMMANDS = [
-  ["start", "القائمة الرئيسية"],
+  ["start", "لوحة التحكم الرئيسية"],
+  ["dashboard", "لوحة التحكم: نظرة سريعة على المتجر"],
   ["orders", "آخر الطلبات"],
   ["order", "تفاصيل طلب: /order PKW-XXXX"],
   ["stats", "إحصائيات النهاردة"],
@@ -1272,6 +1350,7 @@ async function runCommand(env, fromId, chatId, cmd, args) {
       if (!args[0]) return needArg(`/${name} id`);
       return reviewSetApproved(env, fromId, chatId, null, args[0], name === "approve");
     case "wheel": return wheelScreen(env, chatId, null);
+    case "dashboard": case "dash": return dashboardScreen(env, chatId, null, fromId);
     case "users": return customersScreen(env, chatId, null, 0, args.join(" "));
     case "user": {
       if (!args[0]) return needArg("/user إيميل أو رقم أو uid");
@@ -1314,7 +1393,7 @@ async function onMessage(env, msg, fromId) {
   }
 
   const cmd = text.split(/\s+/)[0].toLowerCase().replace(/@.*$/, "");
-  if (cmd === "/start" || cmd === "/menu") { await flowClear(env, chatId); return showMenu(env, chatId, null, fromId); }
+  if (cmd === "/start" || cmd === "/menu") { await flowClear(env, chatId); return dashboardScreen(env, chatId, null, fromId); }
   if (cmd === "/id") return send(env, chatId, `رقم تليجرام بتاعك: <code>${esc(fromId)}</code>`);
   if (cmd === "/help") return send(env, chatId, helpText(), kb([[back("m:home", "🏠 القائمة")]]));
   if (cmd.startsWith("/")) {
@@ -1334,6 +1413,11 @@ async function onMessage(env, msg, fromId) {
     try {
       if (f.kind === "product_new") return productNewStep(env, msg, chatId, f);
       if (f.kind === "product_field") { await flowClear(env, chatId); return saveProductField(env, fromId, chatId, f.id, f.step, msg.text); }
+      if (f.kind === "cancel_reason") {
+        await flowClear(env, chatId);
+        const reason = String(msg.text || "").trim() === "-" ? "" : String(msg.text || "").trim().slice(0, 200);
+        return setOrderStatus(env, fromId, chatId, null, f.code, "cancelled", reason);
+      }
       if (f.kind === "order_search") { await flowClear(env, chatId); return orderSearch(env, chatId, msg.text); }
       if (f.kind === "setting") { await flowClear(env, chatId); return saveSetting(env, fromId, chatId, f.field, msg.text); }
       if (f.kind === "cat_new") {
@@ -1570,7 +1654,7 @@ async function onCallback(env, cq, fromId) {
     if (need === "owner" && !(await permsOf(env, fromId)).owner) { await answer(env, cq.id, "ده للمالك بس"); return; }
     await answer(env, cq.id);
 
-    if (d === "m:home") return showMenu(env, chatId, messageId, fromId);
+    if (d === "m:home") return dashboardScreen(env, chatId, messageId, fromId);
     if (d === "lg:l") return logScreen(env, chatId, messageId);
     if (d === "lg:x") return;
     if (d === "st:h") return statsScreen(env, chatId, messageId);
@@ -1763,7 +1847,12 @@ async function onCallback(env, cq, fromId) {
     if (d.startsWith("o:l:")) { const [, , status, page] = d.split(":"); return ordersScreen(env, chatId, messageId, status || "", page); }
     if (d === "o:q") { await flowSet(env, chatId, { kind: "order_search" }); return ask(env, chatId, "اكتب رقم الطلب أو رقم الموبايل أو اسم العميل:", "PKW-XXXX"); }
     if (d.startsWith("os:")) { const [, code, status] = d.split(":"); return setOrderStatus(env, fromId, chatId, messageId, code, status); }
-    if (d.startsWith("ocy:")) return setOrderStatus(env, fromId, chatId, messageId, d.slice(4), "cancelled");
+    if (d.startsWith("ocy:")) {
+      const code = d.slice(4);
+      await flowSet(env, chatId, { kind: "cancel_reason", step: "reason", code });
+      return ask(env, chatId, `سبب إلغاء الطلب <code>${esc(code)}</code>؟ (اكتب «-» لو بدون سبب)`, "العميل طلب الإلغاء");
+    }
+    if (d.startsWith("ocr:")) return setOrderStatus(env, fromId, chatId, messageId, d.slice(4), "cancelled", "-");
     if (d.startsWith("oc:")) {
       const code = d.slice(3);
       return edit(env, chatId, messageId, `إلغاء الطلب <b>${esc(code)}</b>؟`, kb([[{ text: "❌ أيوه الغيه", callback_data: "ocy:" + code }, { text: "رجوع", callback_data: "o:" + code }]]));
@@ -1771,6 +1860,16 @@ async function onCallback(env, cq, fromId) {
     if (d.startsWith("o:")) return orderDetail(env, chatId, messageId, d.slice(2));
 
     /* المنتجات */
+    if (d === "dash") return dashboardScreen(env, chatId, messageId, fromId);
+    if (d.startsWith("pfeat:")) {
+      const pid = d.slice(6);
+      const pr = await fsGet(env, "pkw_products/" + pid);
+      if (!pr) return send(env, chatId, "المنتج مش موجود.");
+      const next = !pr.featured;
+      await fsPatch(env, "pkw_products/" + pid, { featured: next });
+      await audit(env, fromId, next ? "منتج مميز" : "شيل التمييز", pr.name_ar || pid);
+      return productDetail(env, chatId, messageId, pid);
+    }
     if (d.startsWith("p:l:")) { const [, , filter, page] = d.split(":"); return productsScreen(env, chatId, messageId, filter || "all", page); }
     if (d === "pa:s") return photoFlowStart(env, chatId);
     if (d === "pa:no") { await flowClear(env, chatId); return productsScreen(env, chatId, messageId, "all", 0); }

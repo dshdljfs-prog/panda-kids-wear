@@ -693,8 +693,10 @@ const PKW = (() => {
 
   function card(p) {
     const out = soldOut(p);
+    const oldP = Number(p.oldPrice || 0) > Number(p.price || 0) ? Number(p.oldPrice) : 0;
     const tag = out ? `<span class="tag sold">${S.lang === "ar" ? "خلص من المخزون" : "SOLD OUT"}</span>`
-      : (p.badge === "new" ? `<span class="tag new">${S.lang === "ar" ? "جديد" : "NEW"}</span>` : "");
+      : (p.featured ? `<span class="tag new">⭐ ${S.lang === "ar" ? "مميز" : "FEATURED"}</span>`
+      : (p.badge === "new" ? `<span class="tag new">${S.lang === "ar" ? "جديد" : "NEW"}</span>` : ""));
     const isFav = S.favs.includes(p.id);
     return `<article class="card">
       <a class="thumb" href="${productUrl(p)}">${tag}
@@ -703,7 +705,7 @@ const PKW = (() => {
       <div class="body">
         <span class="cat-lbl">${esc(catName(p.cat))}</span>
         <h3><a href="${productUrl(p)}">${esc(nm(p, "name"))}</a></h3>
-        <div class="price"><b>${money(p.price)}</b></div>
+        <div class="price"><b>${money(p.price)}</b>${oldP ? ` <s class="muted" style="font-weight:600">${money(oldP)}</s>` : ""}</div>
         <button class="add" data-add="${esc(p.id)}"${out ? " disabled" : ""}>${out ? (S.lang === "ar" ? "خلص من المخزون" : "Sold out") : t("add")}</button>
       </div></article>`;
   }

@@ -253,7 +253,9 @@ await post(cb("os:PKW-A1:confirmed"));
 assert.equal(plain(store.get("pkw_orders/PKW-A1")).status, "confirmed");
 await post(cb("oc:PKW-A1"));
 await post(cb("ocy:PKW-A1"));
+await post(msg("العميل غير رأيه"));
 assert.equal(plain(store.get("pkw_orders/PKW-A1")).status, "cancelled");
+assert.equal(plain(store.get("pkw_orders/PKW-A1")).cancelReason, "العميل غير رأيه");
 assert.equal(plain(store.get("pkw_products/pk-1")).stock, 3);
 assert.equal(plain(store.get("pkw_orders/PKW-A1")).stockReturned, true);
 ok("cancel restores stock");
@@ -675,6 +677,29 @@ ok("grant revoked");
   assert.match(n.body.text, /PKW-C4/);
   ok("order after the seeded marker is announced");
 }
+
+/* لوحة التحكم + منتج: وصف/مميز/تخفيض */
+await post(msg("/start"));
+assert.match(lastOut().body.text, /مبيعات النهاردة/);
+assert.match(lastOut().body.text, /العملاء/);
+await post(cb("dash"));
+assert.match(lastOut().body.text, /حالة المتجر/);
+ok("dashboard screen");
+
+await post(cb("pf:desc:pk-1"));
+await post(msg("قطن 100% — مقاس مريح"));
+assert.equal(plain(store.get("pkw_products/pk-1")).desc_ar, "قطن 100% — مقاس مريح");
+await post(cb("pfeat:pk-1"));
+assert.equal(plain(store.get("pkw_products/pk-1")).featured, true);
+await post(cb("pfeat:pk-1"));
+assert.equal(plain(store.get("pkw_products/pk-1")).featured, false);
+await post(cb("pf:oldPrice:pk-1"));
+await post(msg("400"));
+assert.equal(plain(store.get("pkw_products/pk-1")).oldPrice, 400);
+await post(cb("pf:oldPrice:pk-1"));
+await post(msg("-"));
+assert.equal(plain(store.get("pkw_products/pk-1")).oldPrice, 0);
+ok("product desc, featured, discount");
 
 /* أوامر السلاش */
 await post(msg("/help"));
