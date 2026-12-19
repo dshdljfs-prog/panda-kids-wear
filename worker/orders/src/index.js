@@ -302,7 +302,8 @@ export default {
           fields: Object.assign({}, cdoc.fields, wheelCoupon ? { used: V.b(true) } : {}, {
             usedAt: V.i(nowMs),
             usedOrder: V.s(code),
-            uses: V.i(Number(cdoc.fields && cdoc.fields.uses ? Number(cdoc.fields.uses.integerValue || 0) : 0) + 1)
+            /* العدّاد بيقرا integer أو double، فأي كتابة من برّه مش بتتخطى حد الاستخدام */
+            uses: V.i(Number(val((cdoc.fields || {}).uses) || 0) + 1)
           })
         },
         currentDocument: { updateTime: couponGuard }
