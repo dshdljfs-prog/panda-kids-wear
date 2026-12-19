@@ -765,6 +765,8 @@ const PKW = (() => {
     const preset = THEMES[th.key];
     const root = document.documentElement.style;
     if (preset) Object.keys(preset).forEach((k) => root.setProperty("--" + k, preset[k]));
+    /* رجوع الثيم للأساسي لازم يشيل ألوان البرست اللي اتطبقت قبل كده (من الكاش) */
+    else ["gold", "gold2", "gold3", "ink", "cream", "cream2", "line"].forEach((k) => root.removeProperty("--" + k));
     if (th.radius === "sharp") { root.setProperty("--r", "8px"); root.setProperty("--r-sm", "6px"); }
     else if (th.radius === "soft") { root.setProperty("--r", "26px"); root.setProperty("--r-sm", "16px"); }
     else { root.removeProperty("--r"); root.removeProperty("--r-sm"); }
