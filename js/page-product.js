@@ -179,9 +179,14 @@ function setupStickyAdd(p) {
   bar.innerHTML = '<div class="sa-price"><b>' + PKW.money(p.price) + '</b><span>' + PKW.esc(PKW.nm(p, "name")) + '</span></div>' +
     '<button type="button" class="btn btn-gold" id="saBtn">' + PKW.t("add") + '</button>';
   document.getElementById("saBtn").onclick = () => mainAdd.click();
-  if (!("IntersectionObserver" in window)) { bar.classList.add("on"); return; }
+  if (!("IntersectionObserver" in window)) { setOn(true); return; }
+  const setOn = (on) => {
+    bar.classList.toggle("on", on);
+    // الشريط الثابت بيفتح مكان لسؤال الإشعارات فوقه بدل ما يتراكبوا
+    document.body.classList.toggle("sticky-on", on);
+  };
   const io = new IntersectionObserver((rows) => {
-    rows.forEach((r) => bar.classList.toggle("on", !r.isIntersecting));
+    rows.forEach((r) => setOn(!r.isIntersecting));
   }, { threshold: 0.2 });
   io.observe(mainAdd);
 }

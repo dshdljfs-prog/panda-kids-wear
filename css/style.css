@@ -695,6 +695,8 @@ button.add[disabled]{opacity:.85;background:#efe9dc;color:#7a1f1f;border-color:#
 .push-ask-on{background:linear-gradient(160deg,#e8d9a8,#c9a227);color:#0b0b0a;border-color:rgba(201,162,39,.9)}
 .push-ask-off{background:transparent;color:#cfc7b8;border-color:rgba(207,199,184,.35)}
 @media(min-width:761px){.push-ask{inset-inline:auto;inset-inline-start:22px;width:340px;bottom:22px}}
+/* على الموبايل: لو شريط «أضف للسلة» الثابت ظاهر، سؤال الإشعارات بيطلع فوقه */
+@media(max-width:820px){body.sticky-on .push-ask{bottom:calc(152px + env(safe-area-inset-bottom))}}
 
 /* اقتراحات البحث */
 .hd-search,.hd-search-m{position:relative}
