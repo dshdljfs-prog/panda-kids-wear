@@ -222,6 +222,41 @@ const PKW = (() => {
     }
     return doc;
   }
+  /* ---------- كاتب الطلبات على السيرفر (فلاج) ----------
+     لما ORDERS_WORKER يتحدد، الطلب بيروح للـWorker اللي بيحسب الأسعار والخصم من المستندات.
+     لو الـWorker وقع أو رجّع خطأ سيرفر، بنكمل بالمسار القديم عشان المتجر مايقفش. */
+  const ORDERS_WORKER = "";
+  async function submitOrder(data) {
+    if (ORDERS_WORKER) {
+      const payload = {
+        uid: S.user ? S.user.uid : null,
+        customer: { name: data.name, phone: data.phone, address: data.address, gov: data.gov, notes: data.notes || "" },
+        items: (data.items || []).map((i) => ({ id: i.id, size: i.size, color: i.color, qty: i.qty })),
+        coupon: data.coupon || "",
+        payment: data.payment || "cod",
+        lang: S.lang
+      };
+      try {
+        const res = await fetch(ORDERS_WORKER.replace(/\/$/, "") + "/order", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+        });
+        const out = await res.json().catch(() => ({}));
+        if (res.ok && out && out.ok) return { id: out.code, code: out.code, server: true, subtotal: out.subtotal, shipping: out.shipping, discount: out.discount, total: out.total };
+        // رفض مقصود من السيرفر (سعر/كوبون/مخزون): بنوصّله للعميل زي ما هو
+        if (res.status === 400 || res.status === 409) {
+          const e = new Error(out && out.reason ? out.reason : "الطلب مرفوض");
+          e.reason = e.message;
+          throw e;
+        }
+        console.warn("[orders] worker said", res.status, out);
+      } catch (e) {
+        if (e && e.reason) throw e;
+        console.warn("[orders] worker unreachable, using the direct path", e);
+      }
+    }
+    return createOrder(data);
+  }
+
   async function trackOrder(code) {
     const c = String(code || "").trim().toUpperCase();
     const d = await db.collection("pkw_orders").doc(c).get();
@@ -769,7 +804,7 @@ const PKW = (() => {
 
   return { S, t, nm, money, esc, stars, boot, bootShell, loadCatalog, header, footer, paint, setLang, toast,
     productUrl, altText, card, bindCards, product, addToCart, setQty, removeLine, cartLines, cartTotals, cartCount, saveCart, loadWheelState, wheelOn, stockLabel, soldOut, arNum,
-    favs: () => S.favs, toggleFav, createOrder, trackOrder, myOrders, getCoupon, getReviews, addReview,
+    favs: () => S.favs, toggleFav, createOrder, submitOrder, trackOrder, myOrders, getCoupon, getReviews, addReview,
     onAuth, signIn, signUp, signInGoogle, googleRedirectResult, signOut, saveProfile, getProfile, getShip, saveShip, clearShip, isAdmin, waLink, waGeneral, waProduct, waOrder, waNum, isStaff, govs, catName, db, auth };
 })();
 try { window.PKW = PKW; } catch (e) {}

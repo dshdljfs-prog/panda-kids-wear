@@ -154,7 +154,7 @@ document.getElementById("submit").onclick = async () => {
  if (minOrder > 0 && T.sub < minOrder) return PKW.toast("أقل قيمة للطلب " + PKW.money(minOrder) + " — ضيف منتجات تانية");
  const btn = document.getElementById("submit"); btn.disabled = true; btn.textContent = "جاري التأكيد...";
  try {
-  const order = await PKW.createOrder({
+  const order = await PKW.submitOrder({
    name, phone, gov, address: addr, notes, payment,
    items: T.lines.map((l) => ({ id: l.id, name: PKW.nm(l.p, "name"), size: l.size, color: l.color, qty: l.qty, price: Number(l.p.price) })),
    subtotal: T.sub, shipping: T.ship, discount: T.disc, total: T.total, coupon: coupon ? coupon.id : ""
@@ -180,6 +180,7 @@ document.getElementById("submit").onclick = async () => {
  } catch (e) {
   console.error(e);
   if (e && e.banMessage) PKW.toast(e.banMessage);
+  else if (e && e.reason) PKW.toast(e.reason);
   else PKW.toast("حصلت مشكلة في إرسال الطلب، جرب تاني");
   btn.disabled = false; btn.textContent = "تأكيد الطلب";
  }
