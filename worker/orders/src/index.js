@@ -195,7 +195,7 @@ export default {
       if (stock <= 0) return refuse("«" + (p.name_ar || p.name_en || id) + "» خلص من المخزون");
       /* بنجمع الكمية على نفس المنتج: السلة ممكن يكون فيها نفس القطعة في أكتر من سطر */
       const already = qtyById[id] || 0;
-      if (already + qty > stock) return refuse("المتاح من «" + (p.name_ar || p.name_en || id) + "» " + stock + " بس");
+      if (already + qty > stock) return refuse("الكمية مش متاحة — المتاح من «" + (p.name_ar || p.name_en || id) + "» " + stock + " بس");
       qtyById[id] = already + qty;
       const size = clean(line.size, 30);
       const color = clean(line.color, 40);
