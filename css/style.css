@@ -723,6 +723,8 @@ button.add[disabled]{opacity:.85;background:#efe9dc;color:#7a1f1f;border-color:#
 .pkw-panda.small .pp-img{width:48px;height:48px}
 .pkw-panda.large .pp-img{width:84px;height:84px}
 .pkw-panda .pp-bub{background:#fff;border:1px solid var(--line,#e8e0cf);border-radius:16px;padding:10px 13px;font-size:14px;font-weight:700;line-height:1.5;box-shadow:0 10px 30px rgba(0,0,0,.12);pointer-events:auto}
+.pkw-panda.collapsed .pp-bub{display:none}
+.pkw-panda.collapsed{gap:0}
 .pkw-panda .pp-x{background:none;border:0;font-size:16px;line-height:1;color:#999;cursor:pointer;padding:0 0 0 6px}
 .pkw-panda.anim .pp-img{animation:pkw-bob 3s ease-in-out infinite}
 @keyframes pkw-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}

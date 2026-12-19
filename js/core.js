@@ -847,7 +847,10 @@ try { window.PKW = PKW; } catch (e) {}
     el.querySelector(".pp-tx").textContent = msg;
     el.querySelector(".pp-x").onclick = function () { el.remove(); try { sessionStorage.setItem("pkw_panda_x", "1"); } catch (e) {} };
     const img = el.querySelector(".pp-img");
+    /* على الموبايل بنبدأ بالأفاتار لوحده عشان الكلام ما يغطيش زرار الشراء، والدوسة بتفتحه وتقفله */
+    if (window.innerWidth <= 480) el.classList.add("collapsed");
     img.onclick = function () {
+      if (window.innerWidth <= 480) el.classList.toggle("collapsed");
       if (p.sound !== true) return;
       try {
         const a = new Audio("assets/audio/" + (lang === "ar" ? "welcome-ar.mp3" : "welcome-en.mp3"));
