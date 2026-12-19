@@ -278,7 +278,7 @@ async function dashPane(pane) {
     <div class="stat"><span>ملغية</span><b class="nw">${cnt("cancelled")}</b><small></small></div>
     <div class="stat"><span>عملاء مسجلين</span><b class="nw">${users.length}</b><small></small></div>
     <div class="stat"><span>منتجات</span><b class="nw">${PKW.S.allProducts.length}</b><small>${PKW.S.products.length} ظاهر</small></div>
-    <div class="stat"><span>طلبات بسعر مش مطابق</span><b class="nw">${orders.filter((o) => priceProblems(o).length).length}</b><small>تحتاج مراجعة</small></div>
+    <div class="stat"><span>طلبات محتاجة مراجعة</span><b class="nw">${orders.filter((o) => priceProblems(o).length).length}</b><small>تحتاج مراجعة</small></div>
   </div>
   <div class="panel" style="margin-top:16px"><h3 class="ph">مبيعات آخر 14 يوم</h3>
     <div class="chart">${days.map((d) => `<div class="bar"><i style="height:${Math.max(3, Math.round((d.v / max) * 100))}%"></i><span>${new Date(d.s).getDate()}</span></div>`).join("")}</div>
@@ -697,7 +697,7 @@ async function ordersPane(pane) {
   const flagged = shown.filter((o) => priceProblems(o).length).length;
   pane.innerHTML = `<div class="panel">
     <div class="ph-row"><h3 class="ph">الطلبات (${shown.length})</h3></div>
-    ${flagged ? `<div class="adm-warn" style="margin:0 0 12px"><b>${flagged} طلب بسعر مش مطابق للكتالوج</b><div>الطلبات دي في أول القايمة. راجعها قبل أي شحن — السعر المُرسل أقل أو مختلف عن سعر المتجر.</div></div>` : ""}
+    ${flagged ? `<div class="adm-warn" style="margin:0 0 12px"><b>${flagged} طلب محتاج مراجعة</b><div>الطلبات دي في أول القايمة. راجعها قبل أي شحن — يا إما السعر المُرسل مختلف عن سعر المتجر، يا إما الطلب فيه خصم.</div></div>` : ""}
     <input id="oq" class="adm-search" placeholder="ابحث برقم الطلب أو اسم العميل أو الموبايل" value="${PKW.esc(pane.dataset.q || "")}">
     <div class="adm-chips">${[["", "الكل"], ...STATUSES.map(([k, l]) => [k, l])].map(([k, l]) => {
       const n = k ? orders.filter((o) => (o.status || "new") === k).length : orders.length;
