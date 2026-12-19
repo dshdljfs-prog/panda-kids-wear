@@ -752,6 +752,24 @@ await post(msg("أهلاً بيك في باندا 🐼"));
 assert.match(plain(store.get("pkw_public/config")).panda.greeting, /باندا/);
 ok("site controls: orders open/close + panda character");
 
+/* المرحلة ٣: المساعد الذكي */
+await post(cb("ai:h"));
+assert.match(lastOut().body.text, /المساعد/);
+await post(msg("/ask مبيعات النهاردة"));
+assert.match(lastOut().body.text, /مبيعات النهاردة/);
+await post(msg("/ask أكثر المشاكل"));
+assert.match(lastOut().body.text, /أكثر المشاكل/);
+await post(msg("/ask شكوى تأخير"));
+assert.match(lastOut().body.text, /تأخير/);
+await post(msg("/ask طلب PKW-A1"));
+assert.match(lastOut().body.text, /PKW-A1/);
+await post(cb("ai:sum"));
+assert.match(lastOut().body.text, /ملخص النهاردة/);
+await post(cb("ai:rn"));
+await post(msg("شكراً لتواصلك — بنتابع طلبك"));
+assert.ok([...store.keys()].some((k) => k.startsWith("pkw_replies/")));
+ok("assistant: sales, top problems, order lookup, summary, canned replies");
+
 /* أوامر السلاش */
 await post(msg("/help"));
 assert.match(lastSend().body.text, /الأوامر/);

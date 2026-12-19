@@ -277,6 +277,7 @@ function menuKb(p) {
   const line5 = [];
   if (has("orders")) line5.push({ text: "📊 الأرقام", callback_data: "st:h" });
   if (has("orders")) line5.push({ text: "👀 الزوار", callback_data: "v:h" });
+  line5.push({ text: "🤖 المساعد", callback_data: "ai:h" });
   if (line5.length) rows.push(line5);
   const line6 = [];
   if (p.owner) line6.push({ text: "📋 السجل", callback_data: "lg:l" });
@@ -308,6 +309,93 @@ async function addPoints(env, fromId, u, delta) {
   await fsPatch(env, "pkw_users/" + u.id, { points: next, pointsUpdatedAt: Date.now() });
   await audit(env, fromId, delta >= 0 ? "إضافة نقاط" : "خصم نقاط", `${u.name || u.id} · ${now} → ${next}`);
   return next;
+}
+
+/* ---------- المساعد الذكي (من بيانات المتجر نفسها، من غير أي API خارجي) ---------- */
+const PROBLEM_TAGS = [
+  { k: "تأخير", re: /متأخر|تأخير|لسه مجاش|مش وصل|بطء|شحن/, fix: "اتأكد من حالة الشحنة وبلّغ العميل بميعاد جديد، ولو التأخير من شركة الشحن اعمله متابعة." },
+  { k: "منتج تالف", re: /تالف|مقطوع|مخروق|عيب|مقاس غلط|مش زي/, fix: "اطلب صورة للمنتج واعمل استبدال أو استرجاع بعد ما تشوف الصورة." },
+  { k: "مبلغ/دفع", re: /فلوس|مبلغ|دفع|دفعت|مرتجع|استرجاع|خصم/, fix: "راجع إجمالي الطلب والخصم، وأي استرجاع محتاج تأكيدك انت قبل التنفيذ." },
+  { k: "طلب ناقص", re: /ناقص|نسيت|مش كامل|قطعة/, fix: "قارن الأصناف بالطلب الأصلي وابعت الناقص أو اعمله خصم." },
+  { k: "كوبون", re: /كوبون|كود|خصم مش شغال/, fix: "اتأكد إن الكود شغال ومش مستنفد ومش منتهي." },
+];
+function tagOf(text) { const t = String(text || ""); for (const p of PROBLEM_TAGS) if (p.re.test(t)) return p; return null; }
+async function assistantScreen(env, chatId, messageId) {
+  return edit(env, chatId, messageId,
+    "🤖 <b>المساعد</b>\nبيساعدك من بيانات المتجر نفسها: يبحث عن طلب، يحلل الشكاوى، يقترح رد، ويلخّص.\n" +
+    "اكتب سؤالك في رسالة، أو استخدم الأزرار.\n<i>مش بينفذ استرجاع ولا حذف حساب — ده محتاج تأكيدك انت.</i>",
+    kb([
+      [{ text: "📦 ابحث عن طلب", callback_data: "ai:order" }, { text: "🧠 أكثر المشاكل", callback_data: "ai:top" }],
+      [{ text: "📨 شكاوى مفتوحة", callback_data: "ai:cmp" }, { text: "📝 ملخص النهاردة", callback_data: "ai:sum" }],
+      [{ text: "💬 ردود جاهزة", callback_data: "ai:rep" }],
+      [back("m:home", "🏠 القائمة")],
+    ]));
+}
+async function aiAnswer(env, chatId, text) {
+  const q = String(text || "").trim();
+  if (!q) return;
+  /* بحث عن طلب بالكود أو رقم الموبايل */
+  if (/PKW-|طلب|أوردر|اوردر/i.test(q)) {
+    const m = /PKW-[A-Z0-9]{2,}/i.exec(q);
+    const phone = (q.match(/01\d{9}/) || [])[0];
+    const orders = await fsQuery(env, "pkw_orders", { limit: 300, orderBy: "createdAt", dir: "DESCENDING" });
+    let hit = null;
+    if (m) hit = orders.find((o) => String(o.id).toUpperCase() === m[0].toUpperCase());
+    else if (phone) hit = orders.find((o) => String((o.customer || {}).phone || "") === phone);
+    if (hit) {
+      const c = hit.customer || {};
+      return send(env, chatId, `📦 <b>${esc(hit.id)}</b> · ${STATUS[hit.status] || hit.status}\n${esc(c.name || "")} · ${esc(c.phone || "")}\nالإجمالي: ${money(hit.total)}\nالدفع: ${hit.payment === "wallet" ? "محفظة" : "عند الاستلام"}`,
+        kb([[{ text: "📄 تفاصيل الطلب", callback_data: "o:" + hit.id }], [back("ai:h", "🤖 المساعد")]]));
+    }
+    if (m || phone) return send(env, chatId, "مفيش طلب بالكود أو الرقم ده.", kb([[back("ai:h", "🤖 المساعد")]]));
+  }
+  /* أكثر المشاكل تكرارًا */
+  if (/أكتر|اكتر|مشاكل|متكرر|تكرار/.test(q)) return aiTopProblems(env, chatId);
+  /* سؤال عن مبيعات/مخزون */
+  if (/مبيعات|دخل|فلوس|إيراد|ايراد/.test(q)) {
+    const orders = await fsQuery(env, "pkw_orders", { limit: 300, orderBy: "createdAt", dir: "DESCENDING" });
+    const d0 = dayStart(Date.now());
+    const today = orders.filter((o) => Number(o.createdAt) >= d0 && o.status !== "cancelled");
+    return send(env, chatId, `مبيعات النهاردة: <b>${money(today.reduce((n, o) => n + Number(o.total || 0), 0))}</b> من ${today.length} طلب.`, kb([[{ text: "💰 المالية", callback_data: "fin:h" }], [back("ai:h", "🤖 المساعد")]]));
+  }
+  /* ملخص */
+  if (/ملخص|تلخيص|النهاردة|اليوم/.test(q)) return aiSummary(env, chatId);
+  /* رد مقترح لشكوى */
+  const tag = tagOf(q);
+  if (tag) return send(env, chatId, `🧠 <b>${esc(tag.k)}</b>\nمقترح: ${esc(tag.fix)}`, kb([[back("ai:h", "🤖 المساعد")]]));
+  return send(env, chatId, "مش فاهم السؤال ده. جرب: «طلب PKW-XXXX»، «أكثر المشاكل»، «ملخص النهاردة»، «مبيعات النهاردة»، أو «شكوى تأخير».", kb([[back("ai:h", "🤖 المساعد")]]));
+}
+async function aiTopProblems(env, chatId) {
+  const cmps = await fsQuery(env, "pkw_complaints", { limit: 200 });
+  const counts = {};
+  for (const c of cmps) { const t = tagOf(c.text); const k = t ? t.k : "أخرى"; counts[k] = (counts[k] || 0) + 1; }
+  const list = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  const lines = list.map(([k, n]) => `• ${esc(k)}: ${n}`).join("\n");
+  return send(env, chatId, cmps.length ? `🧠 <b>أكثر المشاكل تكرارًا</b> (${cmps.length} شكوى)\n${lines}` : "🧠 <b>أكثر المشاكل تكرارًا</b>\nمفيش شكاوى متسجلة لسه.", kb([[{ text: "📨 الشكاوى", callback_data: "cmp:l:0" }], [back("ai:h", "🤖 المساعد")]]));
+}
+async function aiSummary(env, chatId) {
+  const orders = await fsQuery(env, "pkw_orders", { limit: 300, orderBy: "createdAt", dir: "DESCENDING" });
+  const cmps = await fsQuery(env, "pkw_complaints", { limit: 200 });
+  const d0 = dayStart(Date.now());
+  const today = orders.filter((o) => Number(o.createdAt) >= d0);
+  const live = today.filter((o) => o.status !== "cancelled");
+  const openC = cmps.filter((c) => (c.status || "new") !== "done");
+  const top = {};
+  live.forEach((o) => (o.items || []).forEach((i) => { const k = String(i.name || i.id || ""); if (k) top[k] = (top[k] || 0) + Number(i.qty || 1); }));
+  const best = Object.entries(top).sort((a, b) => b[1] - a[1])[0];
+  return send(env, chatId, `📝 <b>ملخص النهاردة</b>\n` +
+    `طلبات: ${today.length} (مقبول ${live.length} · ملغي ${today.length - live.length})\n` +
+    `مبيعات: ${money(live.reduce((n, o) => n + Number(o.total || 0), 0))}\n` +
+    `أكتر حاجة اتباعت: ${best ? esc(best[0]) + " — " + best[1] : "—"}\n` +
+    `شكاوى مفتوحة: ${openC.length}`,
+    kb([[{ text: "📊 إحصائيات", callback_data: "st:h" }, { text: "📨 الشكاوى", callback_data: "cmp:l:0" }], [back("ai:h", "🤖 المساعد")]]));
+}
+async function repliesScreen(env, chatId, messageId) {
+  const list = await fsQuery(env, "pkw_replies", { limit: 50 });
+  const rows = list.slice(0, 12).map((r) => [{ text: clip(`💬 ${r.text || ""}`, 55), callback_data: "ai:rc:" + r.id }]);
+  rows.push([{ text: "➕ رد جديد", callback_data: "ai:rn" }]);
+  rows.push([back("ai:h", "🤖 المساعد")]);
+  return edit(env, chatId, messageId, list.length ? `💬 <b>ردود جاهزة</b> (${list.length})\nدوس على رد يتبعت لعميل.` : "💬 مفيش ردود جاهزة — ضيف واحد.", kb(rows));
 }
 
 /* ---------- المالية والتقارير ---------- */
@@ -1449,6 +1537,7 @@ const COMMANDS = [
   ["users", "الحسابات المسجلة: /users [بحث بالاسم]"],
   ["user", "بيانات حساب: /user إيميل أو رقم"],
   ["points", "نقاط حساب: /points إيميل أو رقم +10"],
+  ["ask", "المساعد: /ask ابحث عن طلب PKW-XXXX"],
   ["sales", "المالية: مبيعات الشهر والصافي والمصروفات"],
   ["expense", "تسجيل مصروف: /expense 250 بضاعة"],
   ["csv", "تصدير الطلبات ملف إكسل (CSV)"],
@@ -1509,6 +1598,8 @@ async function runCommand(env, fromId, chatId, cmd, args) {
       return reviewSetApproved(env, fromId, chatId, null, args[0], name === "approve");
     case "wheel": return wheelScreen(env, chatId, null);
     case "dashboard": case "dash": return dashboardScreen(env, chatId, null, fromId);
+    case "ask": return args.length ? aiAnswer(env, chatId, args.join(" ")) : assistantScreen(env, chatId, null);
+    case "assistant": case "ai": return assistantScreen(env, chatId, null);
     case "sales": return financeScreen(env, chatId, null);
     case "expense": {
       if (!args[0]) return needArg("/expense 250 بضاعة");
@@ -1683,6 +1774,24 @@ async function onMessage(env, msg, fromId) {
         await audit(env, fromId, "صرف نقاط", `${u.name || u.id} · ${pts} نقطة → كوبون ${code} ${pct}%`);
         const sent = await pushToUser(env, u.id, "🐼 كوبون النقاط", `كوبونك ${code} — خصم ${pct}% · صالح ٣٠ يوم`, "/account.html");
         return send(env, chatId, `🎁 <b>${esc(u.name || u.id)}</b>\nاتصرف ${pts} نقطة → كوبون <code>${code}</code> خصم ${pct}%\nالباقي: ${next} نقطة` + (sent ? "\nاتبعت للعميل على موبايله" : ""), kb([[{ text: "🎟️ الكوبون", callback_data: "c:" + code }], [{ text: "👤 الحساب", callback_data: "cu:" + u.id }]]));
+      }
+      if (f.kind === "ai_order") { await flowClear(env, chatId); return aiAnswer(env, chatId, "طلب " + String(msg.text || "").trim()); }
+      if (f.kind === "ai_reply_new") {
+        await flowClear(env, chatId);
+        const t = text1(msg.text, 300);
+        if (!t) return send(env, chatId, "الرد لازم من 1 لـ 300 حرف.");
+        const id = "R" + Date.now().toString(36).toUpperCase();
+        await fsCreate(env, "pkw_replies/" + id, { text: t, at: Date.now(), by: "bot:" + fromId });
+        await audit(env, fromId, "رد جاهز جديد", t.slice(0, 40));
+        return repliesScreen(env, chatId, null);
+      }
+      if (f.kind === "ai_send_reply") {
+        await flowClear(env, chatId);
+        const u = await resolveAccount(env, msg.text);
+        if (!u) return send(env, chatId, "مش لاقي الحساب ده.");
+        const sent = await pushToUser(env, u.id, "🐼 Panda Kids Wear", String(f.text || ""), "/account.html");
+        await audit(env, fromId, "رد جاهز اتبعت", `${u.name || u.id} · ${String(f.text || "").slice(0, 30)}`);
+        return send(env, chatId, sent ? `✅ الرد اتبعت لـ ${sent} جهاز` : "العميل مش مفعّل إشعارات.", kb([[back("ai:h", "🤖 المساعد")]]));
       }
       if (f.kind === "expense" && f.step === "amount") {
         await flowClear(env, chatId);
@@ -2169,6 +2278,25 @@ async function onCallback(env, cq, fromId) {
 
     /* المنتجات */
     if (d === "dash") return dashboardScreen(env, chatId, messageId, fromId);
+    if (d === "ai:h") return assistantScreen(env, chatId, messageId);
+    if (d === "ai:top") return aiTopProblems(env, chatId);
+    if (d === "ai:sum") return aiSummary(env, chatId);
+    if (d === "ai:cmp") return complaintsScreen(env, chatId, messageId, 0);
+    if (d === "ai:order") {
+      await flowSet(env, chatId, { kind: "ai_order", step: "q" });
+      return ask(env, chatId, "ابعت كود الطلب (PKW-XXXX) أو رقم موبايل العميل:", "PKW-1234AB");
+    }
+    if (d === "ai:rep") return repliesScreen(env, chatId, messageId);
+    if (d === "ai:rn") {
+      await flowSet(env, chatId, { kind: "ai_reply_new", step: "text" });
+      return ask(env, chatId, "نص الرد الجاهز:", "شكراً لتواصلك — بنتابع طلبك وهرجعلك بالتفاصيل.");
+    }
+    if (d.startsWith("ai:rc:")) {
+      const r = await fsGet(env, "pkw_replies/" + d.slice(6));
+      if (!r) return send(env, chatId, "الرد مش موجود.");
+      await flowSet(env, chatId, { kind: "ai_send_reply", step: "who", text: r.text });
+      return ask(env, chatId, "تبعت الرد ده لمين؟ اكتب إيميل أو رقم العميل:", "01xxxxxxxxx");
+    }
     if (d === "s:orders") {
       const cfg = (await fsGet(env, "pkw_public/config")) || {};
       const next = !(cfg.ordersClosed === true);

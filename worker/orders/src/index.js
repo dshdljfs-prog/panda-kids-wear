@@ -79,6 +79,21 @@ async function fsGet(env, path) {
   return res.json();
 }
 
+/* آخر N مستند من مجموعة، مرتبة بالتاريخ — قراءة واحدة بس (بدون أي كتابة) */
+async function fsRecent(env, collection, field, limit) {
+  const body = { structuredQuery: { from: [{ collectionId: collection }], limit: limit || 100,
+    orderBy: [{ field: { fieldPath: field }, direction: "DESCENDING" }] } };
+  const r = await fetch(`${FS}:runQuery`, { method: "POST", headers: { Authorization: "Bearer " + (await accessToken(env)), "content-type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) return [];
+  const rows = await r.json();
+  return rows.filter((x) => x.document).map((x) => {
+    const out = { id: String(x.document.name || "").split("/").pop() };
+    const f = x.document.fields || {};
+    for (const k of Object.keys(f)) out[k] = f[k].stringValue ?? f[k].integerValue ?? f[k].booleanValue ?? (f[k].doubleValue ?? null);
+    return out;
+  });
+}
+
 const V = {
   s: (v) => ({ stringValue: String(v == null ? "" : v) }),
   n: (v) => ({ doubleValue: Number(v || 0) }),
@@ -152,6 +167,14 @@ export default {
       if (text.length < 5) return json({ ok: false, reason: "اكتب شكوتك بتفصيل أكتر" }, 400, origin);
       if (!name) return json({ ok: false, reason: "اكتب اسمك" }, 400, origin);
       if (phone && !/^01[0-9]{9}$/.test(phone)) return json({ ok: false, reason: "رقم الموبايل مش صحيح" }, 400, origin);
+      /* حد أقصى: ٣ شكاوى في الساعة لكل IP و٣ لكل رقم — قراءة واحدة للأخيرة بس، من غير أي كتابة زيادة */
+      const ip = String(request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For") || "").split(",")[0].trim();
+      const cutoff = Date.now() - 3600 * 1000;
+      const recent = await fsRecent(env, "pkw_complaints", "at", 100);
+      const inHour = recent.filter((c) => Number(c.at || 0) >= cutoff);
+      const ipCount = ip ? inHour.filter((c) => String(c.ip || "") === ip).length : 0;
+      const phoneCount = phone ? inHour.filter((c) => String(c.phone || "") === phone).length : 0;
+      if (ipCount >= 3 || phoneCount >= 3) return json({ ok: false, reason: "بعتهت شكاوى كتير، جرب بعد شوية" }, 429, origin);
       const at = Date.now();
       const cid = "CMP" + at.toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
       const w = await fetch(`${FS}/pkw_complaints/${cid}`, {
@@ -160,6 +183,7 @@ export default {
         body: JSON.stringify({ fields: {
           name: { stringValue: name }, phone: { stringValue: phone || "" }, text: { stringValue: text },
           uid: uid ? { stringValue: uid } : { nullValue: null }, status: { stringValue: "new" },
+          ip: { stringValue: ip || "" },
           at: { integerValue: String(at) },
         } }),
       });
