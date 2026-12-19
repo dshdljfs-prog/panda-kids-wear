@@ -214,6 +214,7 @@ export default {
     /* الكوبون من المستند */
     let discount = 0;
     let couponCode = "";
+    let wheelCoupon = false;
     const rawCoupon = clean(body.coupon, 24).toUpperCase();
     if (rawCoupon) {
       const cdoc = await fsGet(env, "pkw_coupons/" + encodeURIComponent(rawCoupon));
@@ -233,6 +234,8 @@ export default {
       else if (cp.type === "fixed") discount = Math.min(Number(cp.value || 0), subtotal);
       discount = Math.max(0, Math.min(discount, subtotal));
       couponCode = rawCoupon;
+      /* كوبون العجلة (ownerUid موجود) بيتحسب مرة واحدة بس؛ كوبونات اللوحة برومو بيتكرر */
+      wheelCoupon = !!cp.ownerUid;
       /* منع الاستخدام المزدوج: بنقفل على نسخة الكوبون اللي قريتها */
       var couponGuard = cdoc.updateTime;
       var couponPath = cdoc.name;
@@ -269,7 +272,7 @@ export default {
     const writes = [{
       update: { name: `${DOCS}/pkw_orders/${code}`, fields: orderFields }
     }];
-    if (couponCode && couponGuard) {
+    if (couponCode && couponGuard && wheelCoupon) {
       const cdoc = await fsGet(env, "pkw_coupons/" + encodeURIComponent(couponCode));
       writes.push({
         update: {
