@@ -161,6 +161,10 @@ export default {
     if (!/^01[0-9]{9}$/.test(customer.phone)) return refuse("رقم الموبايل مش صحيح");
     if (customer.address.length < 8) return refuse("اكتب عنوان أوضح");
     if (!customer.gov) return refuse("اختار المحافظة");
+    /* الحظر: نفس فكرة القواعد — بنبص على صف الحساب وصف الموبايل قبل أي كتابة */
+    const uid = clean(body.uid, 60) || null;
+    if (await fsGet(env, "pkw_bans/" + encodeURIComponent(customer.phone))) return refuse("حسابك موقوف — كلّمنا على واتساب", 403);
+    if (uid && await fsGet(env, "pkw_bans/" + encodeURIComponent(uid))) return refuse("حسابك موقوف — كلّمنا على واتساب", 403);
     const payment = body.payment === "wallet" ? "wallet" : "cod";
     const lang = body.lang === "en" ? "en" : "ar";
     const lines = Array.isArray(body.items) ? body.items.slice(0, 20) : [];
