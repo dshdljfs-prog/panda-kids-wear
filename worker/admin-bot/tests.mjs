@@ -101,7 +101,8 @@ globalThis.fetch = async (url, init = {}) => {
 const { privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
 const kv = new Map();
 const kvPuts = [];
-const STATE = { async get(k) { return kv.has(k) ? kv.get(k) : null; }, async put(k, v) { kvPuts.push(k); kv.set(k, String(v)); }, async delete(k) { kv.delete(k); } };
+const kvGets = [];
+const STATE = { async get(k) { kvGets.push(k); return kv.has(k) ? kv.get(k) : null; }, async put(k, v) { kvPuts.push(k); kv.set(k, String(v)); }, async delete(k) { kv.delete(k); } };
 const env = {
   BOT_TOKEN: "T", WEBHOOK_SECRET: "S", BOT_CLAIM_CODE: "CLAIM", PROJECT_ID: "boda-store-44a77",
   WORKER_URL: "https://bot.example", OWNER_TELEGRAM_ID: "555", STATE,
@@ -610,7 +611,8 @@ ok("grant revoked");
 /* الكرون: طلب جديد + حساب جديد + زائر جديد — مرة واحدة بس */
 {
   const t0 = Date.now();
-  kv.set("mark:orders", String(t0 - 5000));
+  const stSeed = plain(store.get("pkw_bot/state") || { fields: {} });
+  put("pkw_bot/state", { ...stSeed, kv: { ...(stSeed.kv || {}), "mark:orders": String(t0 - 5000) } });
   put("pkw_orders/PKW-B2", { code: "PKW-B2", userId: "u2", customer: { name: "هدى", phone: "01112223334" }, items: [{ name: "جاكيت", qty: 2, price: 300 }], total: 600, status: "new", createdAt: t0 });
   const before = tgCalls.length;
   const base = Math.ceil(t0 / 600000) * 600000;
@@ -846,23 +848,29 @@ await post(msg("/backup"));
 assert.ok(tgCalls.some((c) => c.method === "sendDocument"));
 ok("site commands: /site /maintenance /admins /backup");
 
-/* حد الكتابة على KV: الكرون مايكتبش علامة المخزون كل دقيقة */
+/* ميزانية KV: الكرون مالمسش KV خالص (العلامات بقت في مستند الحالة على Firestore) */
 put("pkw_products/pk-a", { name_ar: "منتج أ", stock: 10, hidden: false, createdAt: 1 });
 put("pkw_products/pk-b", { name_ar: "منتج ب", stock: 2, hidden: false, createdAt: 1 });
 await worker.scheduled({ scheduledTime: Date.now() }, env, { waitUntil() {} });
 await new Promise((r) => setTimeout(r, 50));
 kvPuts.length = 0;
+const kvGetsBefore = kvGets.length;
 for (let i = 0; i < 5; i++) {
   await worker.scheduled({ scheduledTime: Date.now() + (i + 1) * 60000 }, env, { waitUntil() {} });
   await new Promise((r) => setTimeout(r, 30));
 }
-assert.equal(kvPuts.filter((k) => k.startsWith("mark:stock:")).length, 0, "مفيش كتابة مخزون من غير تغيير");
-kvPuts.length = 0;
+assert.equal(kvPuts.length, 0, "الكرون مايكتبش في KV خالص");
+assert.equal(kvGets.length - kvGetsBefore, 0, "الكرون مبيقراش من KV خالص (٥ دورات)");
+const stKv = (plain(store.get("pkw_bot/state") || { fields: {} }).kv || {});
+assert.equal(stKv["mark:stock:pk-b"], "2", "علامة المخزون محفوظة في مستند الحالة");
+const alertsBefore = tgCalls.filter((c) => c.method === "sendMessage" && /المخزون قرّب يخلص/.test(c.body.text || "")).length;
 put("pkw_products/pk-b", { name_ar: "منتج ب", stock: 1, hidden: false, createdAt: 1 });
 await worker.scheduled({ scheduledTime: Date.now() + 10 * 60000 }, env, { waitUntil() {} });
 await new Promise((r) => setTimeout(r, 50));
-assert.equal(kvPuts.filter((k) => k === "mark:stock:pk-b").length, 1, "الكتابة بتحصل عند تغيير المستوى بس");
-ok("KV budget: stock poll writes only when the level changes");
+const alertsAfter = tgCalls.filter((c) => c.method === "sendMessage" && /المخزون قرّب يخلص/.test(c.body.text || "")).length;
+assert.equal(alertsAfter - alertsBefore, 1, "تنبيه المخزون بيتبعت مرة واحدة عند التغيير");
+assert.equal(kvPuts.length, 0, "لسه مفيش أي كتابة KV");
+ok("KV budget: the cron touches no KV at all, marks live in the state doc");
 
 /* المرحلة ١ من المزادات: إنشاء مزاد من البوت */
 put("pkw_products/pk-auc", { name_ar: "بيجامة مزاد", price: 400, stock: 3, hidden: false, createdAt: 2, images: [] });
@@ -1050,5 +1058,6 @@ await post(msg("/order PKW-A1"));
 assert.match(lastSend().body.text, /PKW-A1/);
 ok("slash commands");
 
+console.log("KV_OPS reads=" + kvGets.length + " writes=" + kvPuts.length);
 console.log("\nALL TESTS PASSED");
 await realFetch;

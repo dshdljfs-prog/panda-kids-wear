@@ -186,8 +186,31 @@ async function flowTake(env, chatId, kind) {
 }
 
 /* ---------- علامات القراءة وذاكرة منع التكرار (KV) ---------- */
-async function kvGet(env, k) { try { return env.STATE ? await env.STATE.get(k) : null; } catch (e) { return null; } }
-async function kvPut(env, k, v) { try { if (!env.STATE) return false; await env.STATE.put(k, String(v)); return true; } catch (e) { console.log("kv_put_fail", k, e.message); return false; } }
+/* العلامات والمؤشرات (mark:/seen:/cnt:/cmds:) كانت في KV. حد KV المجاني على الحساب ١٠ آلاف عملية
+   في اليوم، والكرون لوحده كان بيعمل ~١٠ قراءات في الدقيقة (≈١٤ ألف في اليوم) فالحد كان بيضرب كل يوم.
+   دلوقتي بتتخزن في مستند الحالة على Firestore: قراءة واحدة في أول الدورة وبعدها من كاش في الذاكرة،
+   والكتابة بس لما القيمة تتغير. */
+const KV_TTL = 60000;
+let KVC = { map: null, at: 0 };
+/* كل دورة كرون وكل طلب تيليجرام بيبدأوا من قراءة جديدة للحالة (قراءة Firestore واحدة) */
+function kvReset() { KVC = { map: null, at: 0 }; }
+async function kvMap(env) {
+  if (KVC.map && Date.now() - KVC.at < KV_TTL) return KVC.map;
+  const st = await getState(env);
+  KVC = { map: st && st.kv && typeof st.kv === "object" ? st.kv : {}, at: Date.now() };
+  return KVC.map;
+}
+async function kvGet(env, k) { try { const m = await kvMap(env); const v = m[k]; return v === undefined || v === null ? null : String(v); } catch (e) { return null; } }
+async function kvPut(env, k, v) {
+  try {
+    const m = await kvMap(env);
+    if (String(m[k]) === String(v)) return true;   // نفس القيمة → مفيش كتابة
+    m[k] = String(v);
+    await fsPatch(env, STATE, { kv: m });
+    KVC.at = Date.now();
+    return true;
+  } catch (e) { console.log("state_put_fail", k, e.message); return false; }
+}
 async function markOf(env, k, fallback) { const v = await kvGet(env, "mark:" + k); if (v) return Number(v) || 0; return Number(fallback) || 0; }
 const seenOf = async (env, k) => { try { const v = await kvGet(env, "seen:" + k); return new Set(v ? JSON.parse(v) : []); } catch (e) { return new Set(); } };
 async function seenAdd(env, k, set, id) { set.add(String(id)); await kvPut(env, "seen:" + k, JSON.stringify([...set].slice(-150))); }
@@ -3918,6 +3941,7 @@ async function pollLowStock(env, owner) {
 
 async function tick(env, scheduledTime) {
   if (!env.BOT_TOKEN) return;
+  kvReset();
   const at = Number(scheduledTime) || Date.now();
   const minute = Math.floor(at / 60000);
   const st = await getState(env);
@@ -3972,6 +3996,7 @@ const jsonRes = (o, status = 200) => new Response(JSON.stringify(o), { status, h
 
 export default {
   async fetch(req, env, ctx) {
+    kvReset();
     const url = new URL(req.url);
     const origin = req.headers.get("origin") || "*";
     const corsOrigin = /^(https:\/\/dshdljfs-prog\.github\.io|http:\/\/localhost:8080)$/.test(origin) ? origin : "https://dshdljfs-prog.github.io";
