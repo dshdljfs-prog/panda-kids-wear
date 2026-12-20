@@ -185,3 +185,64 @@ PKW.boot("index.html");
   paintReturns();
   setTimeout(paintReturns, 1200);
 })();
+
+/* إعلان المزاد في الشاشة الرئيسية — بيظهر لو فيه مزاد شغال أو قادم */
+(function () {
+  function money(n) { return (Number(n) || 0).toLocaleString("en-EG") + " ج"; }
+  function left(ms) {
+    var t = Math.max(0, ms - Date.now());
+    var d = Math.floor(t / 864e5), h = Math.floor((t % 864e5) / 36e5), m = Math.floor((t % 36e5) / 6e4), s = Math.floor((t % 6e4) / 1000);
+    if (d > 0) return d + " يوم و" + h + " ساعة";
+    if (h > 0) return h + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+    return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  }
+  function pick(list) {
+    var now = Date.now();
+    var live = list.filter(function (a) { return a.startAt && a.endAt && now >= Number(a.startAt) && now < Number(a.endAt); })
+      .sort(function (a, b) { return Number(a.endAt) - Number(b.endAt); })[0];
+    if (live) return { a: live, live: true };
+    var soon = list.filter(function (a) { return a.startAt && now < Number(a.startAt); })
+      .sort(function (a, b) { return Number(a.startAt) - Number(b.startAt); })[0];
+    return soon ? { a: soon, live: false } : null;
+  }
+  function paint() {
+    var sec = document.getElementById("auctionAd"), box = document.getElementById("auctionAdBox");
+    if (!sec || !box) return;
+    PKW.db.collection("pkw_auctions").get().then(function (q) {
+      var list = q.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); })
+        .filter(function (a) { return a && a.deleted !== true && a.cancelled !== true && a.active !== false; });
+      var hit = pick(list);
+      if (!hit) { sec.classList.add("hide"); return; }
+      var a = hit.a;
+      var img = (Array.isArray(a.images) && a.images[0]) || a.image || "";
+      var price = Number(a.topBid) || Number(a.priceStart) || 0;
+      var demo = a.demo === true || /تجريب/.test(String(a.title_ar || ""));
+      box.innerHTML = '<a class="auc-ad" href="auction.html?id=' + encodeURIComponent(a.id) + '">' +
+        '<div class="auc-ad-txt">' +
+          '<span class="auc-ad-tag">' + (hit.live ? '<i></i>مزاد شغال دلوقتي' : 'مزاد قادم') + (demo ? ' · تجريبي' : '') + '</span>' +
+          '<h3>' + PKW.esc(a.title_ar || "مزاد باندا") + '</h3>' +
+          '<div class="auc-ad-price">' + money(price) + '<small>' + (a.topBid ? "أعلى مزايدة" : "سعر البداية") + '</small></div>' +
+          '<div class="auc-ad-meta">' +
+            '<span class="auc-ad-timer" data-t="' + (hit.live ? Number(a.endAt) : Number(a.startAt)) + '">' + (hit.live ? "بيفضل " + left(Number(a.endAt)) : "يبدأ بعد " + left(Number(a.startAt))) + '</span>' +
+            '<span>' + (Number(a.bidders) || 0) + ' مشارك</span>' +
+          '</div>' +
+          '<span class="auc-ad-cta">' + (hit.live ? "زايد دلوقتي" : "اعرف التفاصيل") + '</span>' +
+        '</div>' +
+        (img ? '<div class="auc-ad-img"><img src="' + PKW.esc(img) + '" alt="' + PKW.esc(a.title_ar || "") + '" loading="lazy" decoding="async"></div>' : '<div></div>') +
+      '</a>';
+      sec.classList.remove("hide");
+      var timer = box.querySelector(".auc-ad-timer");
+      setInterval(function () {
+        if (!timer || document.hidden) return;
+        var t = Number(timer.getAttribute("data-t"));
+        timer.textContent = hit.live ? "بيفضل " + left(t) : "يبدأ بعد " + left(t);
+      }, 1000);
+    }).catch(function () {});
+  }
+  var tries = 0;
+  var wait = setInterval(function () {
+    tries++;
+    if (window.PKW && PKW.db && PKW.S && PKW.S.ready) { clearInterval(wait); paint(); }
+    else if (tries > 60) clearInterval(wait);
+  }, 250);
+})();

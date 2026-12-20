@@ -441,6 +441,16 @@ service cloud.firestore {
       allow read: if request.auth != null && resource.data.uid == request.auth.uid;
       allow write: if false;
     }
+    // تسجيل الاهتمام بمزاد قبل ما يبدأ: العميل بيسجل نفسه بس، والبوت بيقراها عشان يبعت الإشعار
+    match /pkw_auction_regs/{id} {
+      allow get, list: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && isStr(request.resource.data.auctionId, 1, 60)
+        && id == request.resource.data.auctionId + "_" + request.auth.uid;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow update: if false;
+    }
     // منع مشاركة عميل في مزاد معيّن: سرّي، السيرفر بس
     match /pkw_auction_blocks/{id} {
       allow read, write: if false;

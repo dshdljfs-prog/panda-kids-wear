@@ -731,3 +731,25 @@ button.add[disabled]{opacity:.85;background:#efe9dc;color:#7a1f1f;border-color:#
 @media (prefers-reduced-motion: reduce){.pkw-panda.anim .pp-img{animation:none}}
 @media (max-width:760px){.pkw-panda{bottom:158px}}
 @media (max-width:520px){.pkw-panda .pp-bub{font-size:13px;padding:9px 11px}}
+
+/* ---------- إعلان المزاد في الشاشة الرئيسية ---------- */
+.auc-ad { position: relative; display: grid; grid-template-columns: 1fr 150px; gap: 0; overflow: hidden;
+  border-radius: 22px; border: 1px solid rgba(212,175,55,.42); background:
+  radial-gradient(120% 130% at 100% 0%, #2a2211 0%, #14110c 55%, #0c0a07 100%);
+  box-shadow: 0 18px 44px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.05); text-decoration: none; color: inherit; }
+.auc-ad-txt { padding: 18px 18px 18px 20px; display: flex; flex-direction: column; gap: 8px; justify-content: center; }
+.auc-ad-tag { display: inline-flex; align-items: center; gap: 7px; font-size: 11.5px; letter-spacing: .12em; font-weight: 800;
+  color: #f0d68a; text-transform: uppercase; }
+.auc-ad-tag i { width: 7px; height: 7px; border-radius: 50%; background: #e23b3b; box-shadow: 0 0 0 0 rgba(226,59,59,.6); animation: aucPulse 1.6s infinite; }
+@keyframes aucPulse { 0% { box-shadow: 0 0 0 0 rgba(226,59,59,.55); } 70% { box-shadow: 0 0 0 9px rgba(226,59,59,0); } 100% { box-shadow: 0 0 0 0 rgba(226,59,59,0); } }
+.auc-ad h3 { margin: 0; font-size: 19px; line-height: 1.35; color: #f7ecd2; }
+.auc-ad-price { color: #d4af37; font-weight: 800; font-size: 20px; }
+.auc-ad-price small { color: #b7ac95; font-weight: 600; font-size: 12px; margin-inline-start: 6px; }
+.auc-ad-meta { display: flex; gap: 12px; flex-wrap: wrap; color: #c3b9a5; font-size: 12.5px; }
+.auc-ad-cta { align-self: flex-start; margin-top: 4px; display: inline-flex; align-items: center; gap: 8px;
+  background: linear-gradient(180deg,#e8c766,#b98f22); color: #1a1408; font-weight: 800; font-size: 13.5px;
+  padding: 10px 16px; border-radius: 999px; }
+.auc-ad-img { position: relative; min-height: 100%; }
+.auc-ad-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.auc-ad-img::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg,#0f0d09 0%, rgba(15,13,9,0) 55%); }
+@media (max-width: 420px) { .auc-ad { grid-template-columns: 1fr 118px; } .auc-ad h3 { font-size: 17px; } }

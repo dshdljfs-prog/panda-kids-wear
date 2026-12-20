@@ -133,11 +133,12 @@
           <div class="auc-fact"><b>صاحب أعلى مزايدة</b><span>${nm(auc.topName) || "—"}</span></div>
           <div class="auc-fact"><b>الزيادة الجاية</b><span>${money(minNext)}</span></div>
         </div>
+        ${st === "scheduled" ? `<div id="regBox" class="auc-reg-wrap"></div>` : ""}
         ${st === "live" ? `<div class="auc-bidbox">
           <div class="row">${[minNext, minNext + Number(auc.minIncrement || 0), minNext + 2 * Number(auc.minIncrement || 0)].map((v, i) => `<button type="button" class="auc-chip ${i === 0 ? "on" : ""}" data-v="${v}">${money(v)}</button>`).join("")}</div>
           <input id="bidAmount" type="number" inputmode="numeric" min="${minNext}" step="${Number(auc.minIncrement) || 1}" value="${chosen}" aria-label="قيمة المزايدة">
           <button type="button" class="btn btn-gold" id="bidBtn" style="width:100%;margin-top:10px" ${!me ? "disabled" : ""}>${!me ? "سجّل دخولك الأول" : topMine ? "إنت صاحب أعلى مزايدة" : "زايد دلوقتي"}</button>
-          <p class="muted" style="font-size:12.5px;margin:8px 0 0">المزايدة بتتأكد من السيرفر — لو حد سبقك هتظهرلك رسالة تحدّث السعر.</p>
+          <p class="muted" style="font-size:12.5px;margin:8px 0 0">لو حد زايد قبلك بلحظة، هنقولك السعر الجديد وتقدر تزوّد تاني.</p>
         </div>` : `<p class="muted">${st === "ended" ? (auc.winnerUid ? "المزاد انتهى — اتعلن الفايز." : "المزاد انتهى بدون مزايدات.") : st === "scheduled" ? "المزاد لسه مابدأش." : "المزاد متوقف دلوقتي."}</p>`}
         ${myBids.length ? `<p class="muted" style="font-size:13px">مزايداتك: ${myBids.length} · أعلاها ${money(Math.max.apply(null, myBids.map((b) => Number(b.amount) || 0)))}</p>` : ""}
         <div><b style="font-size:14px">آخر المزايدات</b><ul class="auc-log" id="bidLog">${log || "<li class='muted'>مفيش مزايدات لسه — كن أول واحد.</li>"}</ul></div>
@@ -147,6 +148,7 @@
     chips.forEach((c) => c.onclick = () => { chips.forEach((x) => x.classList.remove("on")); c.classList.add("on"); chosen = Number(c.getAttribute("data-v")); const inp = el("bidAmount"); if (inp) inp.value = chosen; });
     const btn = el("bidBtn");
     if (btn) btn.onclick = placeBid;
+    if (st === "scheduled") watchReg(); else { if (regUnsub) { regUnsub(); regUnsub = null; } }
   }
   async function placeBid() {
     const me = user();
@@ -172,6 +174,75 @@
     } catch (e) { status("مشكلة في الاتصال — جرب تاني.", true); }
     if (btn) { btn.disabled = false; btn.textContent = "زايد دلوقتي"; }
   }
+  /* ---------------- التسجيل قبل بداية المزاد ---------------- */
+  let regUnsub = null;
+  const regId = () => { const me = user(); return me && aucId ? aucId + "_" + me.uid : ""; };
+  function paintReg(registered, failed) {
+    const box = el("regBox"); if (!box) return;
+    if (failed) { box.innerHTML = `<p class="muted" style="font-size:13px">مقدرناش نتأكد من تسجيلك دلوقتي — جرّب تحديث الصفحة.</p>`; return; }
+    box.innerHTML = registered
+      ? `<div class="auc-reg on"><div><b>إنت مسجل ✓</b><span>هنبعتلك إشعار أول ما المزاد يبدأ، وتقدر تزايد من هنا على طول.</span></div><button type="button" class="btn btn-line btn-sm" id="regCancel">إلغاء التسجيل</button></div>`
+      : `<div class="auc-reg"><div><b>سجّل قبل ما يبدأ</b><span>سجّل حسابك وهنبعتلك إشعار لحظة ما المزاد يفتح.</span></div><button type="button" class="btn btn-gold" id="regBtn">سجّل قبل ما يبدأ</button></div>`;
+    const b = el("regBtn"), c = el("regCancel");
+    if (b) b.onclick = () => saveReg(true, b);
+    if (c) c.onclick = () => saveReg(false, c);
+  }
+  function watchReg() {
+    if (regUnsub) { regUnsub(); regUnsub = null; }
+    const me = user();
+    if (!me) { paintReg(false, false); return; }
+    regUnsub = db().collection("pkw_auction_regs").doc(regId())
+      .onSnapshot((d) => paintReg(d.exists, false), () => paintReg(false, true));
+  }
+  async function saveReg(on, btn) {
+    const me = user();
+    if (!me) { status("سجّل دخولك الأول عشان تسجل في المزاد.", true); return; }
+    if (btn) btn.disabled = true;
+    try {
+      if (on) {
+        await db().collection("pkw_auction_regs").doc(regId()).set({ auctionId: aucId, uid: me.uid, name: String(me.displayName || "").slice(0, 60), at: Date.now() });
+        status("تم التسجيل ✓ هنبعتلك إشعار أول ما المزاد يبدأ.");
+      } else {
+        await db().collection("pkw_auction_regs").doc(regId()).delete();
+        status("اتلغى تسجيلك في المزاد ده.");
+      }
+    } catch (e) { status("مقدرناش نسجل دلوقتي — جرّب تاني.", true); }
+    if (btn) btn.disabled = false;
+  }
+
+  /* ---------------- شاشة الاحتفال بالفايز ---------------- */
+  function celebrate() {
+    if (document.getElementById("aucWin")) return;
+    const img = (Array.isArray(auc.images) && auc.images[0]) || auc.image || "";
+    const price = Number(auc.finalAmount || auc.topBid) || 0;
+    const d = document.createElement("div");
+    d.id = "aucWin";
+    const bits = Array.from({ length: 30 }).map((_, i) => `<i style="--i:${i}"></i>`).join("");
+    d.innerHTML = `<div class="auc-win-card" role="dialog" aria-label="مبروك كسبت المزاد">
+      <div class="auc-confetti">${bits}</div>
+      <span class="auc-win-crown">🏆</span>
+      <h2>مبروك، كسبت المزاد</h2>
+      ${img ? `<img class="auc-win-img" src="${esc(img)}" alt="${esc(auc.title_ar || "")}">` : ""}
+      <b class="auc-win-name">${esc(auc.title_ar || "منتج المزاد")}</b>
+      <div class="auc-win-price">${money(price)}</div>
+      <p>خطوتك الجاية: كمّل الطلب بالدفع عند الاستلام، أو كلّمنا على واتساب ونظبطهولك.</p>
+      <div class="auc-win-actions">
+        <a class="btn btn-gold" id="aucWinPay" href="my-auctions.html">كمّل الطلب</a>
+        <a class="btn btn-line" id="aucWinWa" target="_blank" rel="noopener" href="https://wa.me/">كلّمنا على واتساب</a>
+      </div>
+      <button type="button" class="auc-win-close" aria-label="إغلاق">×</button>
+    </div>`;
+    document.body.appendChild(d);
+    d.querySelector(".auc-win-close").onclick = () => d.remove();
+    const wa = d.querySelector("#aucWinWa");
+    try { if (wa && PKW.waLink) wa.href = PKW.waLink("كسبت مزاد «" + (auc.title_ar || "") + "» بسعر " + price + " جنيه — عايز أكمّل الطلب."); } catch (e) {}
+    db().collection("pkw_auction_winners").doc(aucId).get().then((sn) => {
+      const w = sn.exists ? sn.data() : null;
+      const pay = d.querySelector("#aucWinPay");
+      if (w && w.orderId && pay) pay.href = "checkout.html?order=" + encodeURIComponent(w.orderId);
+    }).catch(() => {});
+  }
+
   function initDetail() {
     aucId = new URLSearchParams(location.search).get("id") || "";
     if (!aucId) { el("aucBody").innerHTML = `<p class="auc-panel">المزاد مش محدد. <a href="auctions.html">كل المزادات</a></p>`; return; }
@@ -181,7 +252,7 @@
       const me = user();
       const win = state(auc) === "ended" && auc.winnerUid && me && auc.winnerUid === me.uid;
       paintDetail();
-      if (win) { const side = document.querySelector(".auc-side"); if (side) side.classList.add("auc-won"); status("🏆 مبروك! إنت كسبت المزاد — كمّل الدفع من مزاداتي."); }
+      if (win) { const side = document.querySelector(".auc-side"); if (side) side.classList.add("auc-won"); status("مبروك! إنت كسبت المزاد — كمّل الطلب."); celebrate(); }
     }, () => status("مقدرناش نقرا المزاد — جرب تحدّث الصفحة.", true));
     db().collection("pkw_bids").where("auctionId", "==", aucId).onSnapshot((snap) => {
       bids = snap.docs.map((d) => Object.assign({ id: d.id }, d.data())).filter((b) => b.status !== "void").sort((a, b) => Number(b.amount) - Number(a.amount));
