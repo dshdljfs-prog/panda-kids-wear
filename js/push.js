@@ -202,9 +202,10 @@
     if (!supported() || !CFG.keyUrl) return false;
     if (Notification.permission !== "default") return false;
     if (askDismissed()) return false;
+    /* بنسأل مرة واحدة بس في الصفحة الرئيسية — مش في صفحات المزاد ولا الدفع ولا أي مكان تاني */
     const page = (document.body && document.body.getAttribute("data-page")) || "";
-    if (["cart", "checkout", "admin", "account", "wheel"].indexOf(page) >= 0) return false;
-    if (/checkout\.html|cart\.html|admin\.html|wheel\.html/.test(location.pathname)) return false;
+    if (page !== "index") return false;
+    if (!/(^|\/)index\.html$|\/$/.test(location.pathname)) return false;
     const a = document.activeElement;
     if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return false;
     return true;
@@ -221,7 +222,11 @@
       '<div class="push-ask-btns">' +
       '<button type="button" class="push-ask-on">' + T.on + "</button>" +
       '<button type="button" class="push-ask-off">' + T.later + "</button></div>";
-    document.body.appendChild(el);
+    /* بيتحط في التخطيط نفسه بعد الهيرو، مش عايم فوق المحتوى */
+    el.classList.add("inline");
+    const hero = document.querySelector(".hero");
+    if (hero && hero.parentNode) hero.parentNode.insertBefore(el, hero.nextSibling);
+    else document.body.insertBefore(el, document.body.firstChild);
     el.querySelector(".push-ask-off").onclick = () => { markAskDismissed(); closeAsk(el); };
     el.querySelector(".push-ask-on").onclick = async () => {
       const btn = el.querySelector(".push-ask-on");

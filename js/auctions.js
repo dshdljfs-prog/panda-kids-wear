@@ -7,6 +7,14 @@
   const el = (id) => document.getElementById(id);
   const money = (n) => (Number(n) || 0).toLocaleString("en-EG") + " ج";
   const nm = (v) => esc(String(v || "عميل").replace(/\*+/g, "•••"));
+  /* اسم مقنّع مفهوم بدل شرطات ولاتيني: «عميل ٧٤٢» */
+  const mask = (uid, fallback) => {
+    const src = String(uid || fallback || "");
+    if (!src) return "عميل";
+    let h = 0;
+    for (let i = 0; i < src.length; i++) h = (h * 31 + src.charCodeAt(i)) % 9973;
+    return "عميل " + String(100 + (h % 900));
+  };
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const status = (msg, bad) => { const n = el("aucStatus"); if (!n) return; n.textContent = msg || ""; n.classList.toggle("err", !!bad); };
 
@@ -118,7 +126,7 @@
     const gallery = (Array.isArray(auc.images) && auc.images.length ? auc.images : [auc.image || ""]).filter(Boolean);
     const myBids = bids.filter((b) => me && b.uid === me.uid);
     const topMine = auc.topUid && me && auc.topUid === me.uid;
-    const log = bids.slice(0, 12).map((b) => `<li><span>${nm(b.name)}</span><span class="v">${money(b.amount)}</span><span class="muted">${new Date(Number(b.at)).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })}</span></li>`).join("");
+    const log = bids.slice(0, 12).map((b) => `<li><span>${mask(b.uid, b.name)}</span><span class="v">${money(b.amount)}</span><span class="muted">${new Date(Number(b.at)).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })}</span></li>`).join("");
     box.innerHTML = `<div class="auc-detail">
       <div class="auc-gallery">${gallery.length ? `<img src="${esc(gallery[0])}" alt="${esc(auc.title_ar)}">` : ""}</div>
       <div class="auc-side">
@@ -130,7 +138,7 @@
           <div class="auc-fact"><b>سعر البداية</b><span>${money(auc.priceStart)}</span></div>
           <div class="auc-fact"><b>أقل زيادة</b><span>${money(auc.minIncrement)}</span></div>
           <div class="auc-fact"><b>المشاركون</b><span>${Number(auc.bidders) || 0}</span></div>
-          <div class="auc-fact"><b>صاحب أعلى مزايدة</b><span>${auc.topUid ? nm(auc.topName) : "—"}</span></div>
+          <div class="auc-fact"><b>صاحب أعلى مزايدة</b><span>${auc.topUid ? mask(auc.topUid, auc.topName) : "—"}</span></div>
           <div class="auc-fact"><b>الزيادة الجاية</b><span>${money(minNext)}</span></div>
         </div>
         ${st === "scheduled" ? `<div id="regBox" class="auc-reg-wrap"></div>` : ""}
