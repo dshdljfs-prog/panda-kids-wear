@@ -1,0 +1,10 @@
+/* صفحة الصيانة */
+.mt{min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--cream)}
+.mt .card{max-width:440px;width:100%;background:#fff;border:1px solid var(--line);border-radius:22px;padding:32px 24px;text-align:center;box-shadow:var(--shadow)}
+.mt img{width:96px;height:96px;border-radius:50%;margin:0 auto 14px;display:block}
+.mt h1{font-size:22px;margin:0 0 6px}
+.mt p{color:var(--muted);font-size:14px;line-height:1.8;margin:0 0 20px}
+.mt a.btn{display:inline-flex;align-items:center;gap:10px;justify-content:center}
+.mt .wa{background:linear-gradient(160deg,#201f1c,#0b0b0a);color:#fff;border:1px solid rgba(201,162,39,.5)}
+.mt .wa svg{width:20px;height:20px;color:var(--gold2)}
+.mt small{display:block;margin-top:16px;color:var(--muted);font-size:12px}

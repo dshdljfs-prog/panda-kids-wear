@@ -1,0 +1,17 @@
+# ترويسات الأمان — متجر باندا كيدز وير (Cloudflare Pages)
+# نفس السياسة مكتوبة كمان في 404.html (ميتا CSP) كنسخة احتياطية لأي استضافة تانية.
+# ممنوع أي سكربت إنلاين في الصفحات: أي <script> لازم يكون ملف بره، وإلا الـCSP هيمنعه.
+
+/*
+  Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com https://accounts.google.com; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; style-src-elem 'self' https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com https://*.googleusercontent.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com https://panda-orders.bod01276461885.workers.dev https://panda-admin-bot.bod01276461885.workers.dev https://panda-wheel-store.bod01276461885.workers.dev; frame-src https://*.firebaseapp.com https://accounts.google.com; worker-src 'self'; manifest-src 'self'; media-src 'self' data: blob:; upgrade-insecure-requests
+  Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=(), usb=(), display-capture=(), magnetometer=(), gyroscope=(), accelerometer=()
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  Cache-Control: public, max-age=0, must-revalidate
+
+# الـService Worker يتحدّث على طول
+/sw.js
+  Cache-Control: no-cache

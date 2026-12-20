@@ -69,6 +69,28 @@ const PKW = (() => {
     return S.lang === "ar" ? v.toLocaleString("ar-EG") + " ج.م" : "EGP " + v.toLocaleString("en-US");
   };
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  /* مسارات الصور بتتخزن في الداتابيز بشكل مستقل عن الدومين (assets/...) وبتتحوّل هنا
+     لمسار ينفع من أي صفحة ومن أي استضافة. */
+  const asset = (u) => {
+    if (u == null) return u;
+    let s = String(u).trim();
+    if (!s) return s;
+    if (/^(https?:|data:|blob:)/i.test(s)) return s;
+    if (s.indexOf("../") === 0 || s.indexOf("./") === 0) return s;
+    s = s.replace(/^\/+panda-kids-wear\//i, "/").replace(/^\/+/, "");
+    return (location.pathname.indexOf("/en/") >= 0 ? "../" : "") + s;
+  };
+  const MEDIA_KEY = /^(images?|img|image|cover|logo|banner|bannerUrl|photo|hero|ogImage|pic|thumb)$/i;
+  const fixMedia = (o) => {
+    if (!o || typeof o !== "object") return o;
+    if (Array.isArray(o)) { for (let i = 0; i < o.length; i++) { if (typeof o[i] === "string") o[i] = asset(o[i]); else fixMedia(o[i]); } return o; }
+    for (const k in o) {
+      const v = o[k];
+      if (typeof v === "string") { if (MEDIA_KEY.test(k) || /^(\/?panda-kids-wear\/)?assets\//i.test(v)) o[k] = asset(v); }
+      else if (v && typeof v === "object") fixMedia(v);
+    }
+    return o;
+  };
   const stars = (r) => { const f = Math.round(Number(r || 0)); return "★★★★★".slice(0, f) + "☆☆☆☆☆".slice(0, 5 - f); };
 
   /* ---------- catalog ---------- */
@@ -82,6 +104,7 @@ const PKW = (() => {
         S.cats = c.cats || []; S.settings = c.settings || {}; S.site = c.site || {};
         /* وضع الصيانة مايتقريش من نسخة قديمة — القرار بياخده الرد الحقيقي بس */
         if (S.settings && typeof S.settings === "object") { S.settings = { ...S.settings }; delete S.settings.maintenance; }
+        fixMedia(S.allProducts); fixMedia(S.cats); fixMedia(S.settings); fixMedia(S.site);
         S.ready = true; paint();
       } catch (e) {}
     }
@@ -98,6 +121,7 @@ const PKW = (() => {
       S.cats = c.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order || 0) - (b.order || 0));
       if (s.exists) S.settings = { id: s.id, ...s.data() };
       if (sg && sg.exists) S.site = { id: sg.id, ...sg.data() };
+      fixMedia(S.allProducts); fixMedia(S.cats); fixMedia(S.settings); fixMedia(S.site);
       S.ready = true;
       S.settingsFromNetwork = true;
       const keep = { ...(S.settings || {}) }; delete keep.maintenance;
@@ -884,7 +908,7 @@ const PKW = (() => {
     return S;
   }
 
-  return { S, t, nm, money, esc, stars, boot, bootShell, loadCatalog, header, footer, paint, setLang, toast,
+  return { S, t, nm, money, esc, asset, fixMedia, stars, boot, bootShell, loadCatalog, header, footer, paint, setLang, toast,
     productUrl, altText, card, bindCards, product, addToCart, setQty, removeLine, cartLines, cartTotals, cartCount, saveCart, loadWheelState, wheelOn, stockLabel, soldOut, arNum,
     favs: () => S.favs, toggleFav, createOrder, submitOrder, trackOrder, myOrders, getCoupon, getReviews, addReview,
     onAuth, signIn, signUp, signInGoogle, googleRedirectResult, signOut, saveProfile, getProfile, getShip, saveShip, clearShip, isAdmin, waLink, waGeneral, waProduct, waOrder, waNum, isStaff, govs, catName, db, auth };
