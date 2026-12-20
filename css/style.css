@@ -758,5 +758,5 @@ button.add[disabled]{opacity:.85;background:#efe9dc;color:#7a1f1f;border-color:#
 .push-ask.inline{position:static;inset:auto;bottom:auto;width:auto;margin:16px 14px 4px;z-index:auto}
 @media(min-width:761px){.push-ask.inline{width:auto;margin:18px auto 6px;max-width:760px}}
 /* صفحات المزاد: مفيش أي عنصر عايم يغطي المحتوى */
-body[data-page="auction"] .wa-fab,body[data-page="auction"] .gift-fab,body[data-page="auctions"] .gift-fab{display:none}
+body[data-page="auction"] .wa-fab,body[data-page="auction"] .gift-fab,body[data-page="auctions"] .gift-fab,body[data-page="auction"] .panda-hello,body[data-page="auction"] .pkw-panda,body[data-page="auction"] .panda-chat-btn{display:none}
 body[data-page="auction"]{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
