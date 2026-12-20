@@ -1689,8 +1689,10 @@ async function saveSetting(env, fromId, chatId, field, value) {
     patch = { news: list, newsOn: true }; label = `نص الشريط: ${t}`;
   }
   if (!patch) return;
+  const fmtSet = (o) => Object.keys(patch).map((k) => k + "=" + (typeof o[k] === "object" ? JSON.stringify(o[k]).slice(0, 80) : (o[k] === undefined || o[k] === null ? "" : o[k]))).join(", ");
+  const beforeSet = fmtSet(cfg);
   await fsPatch(env, cfgPath, patch);
-  await audit(env, fromId, "تعديل إعدادات", label);
+  await audit(env, fromId, "تعديل إعدادات", label, { before: beforeSet, after: fmtSet(patch) });
   return done(env, fromId, chatId, esc(label), kb([[{ text: "⚙️ الإعدادات", callback_data: "s:h" }]]));
 }
 
@@ -1900,7 +1902,11 @@ async function logScreen(env, chatId, messageId) {
   const logs = await fsQuery(env, "pkw_logs", { limit: 40, orderBy: "at", dir: "DESCENDING" });
   const rows = logs.slice(0, 15).map((l) => [{ text: clip(`${new Date(Number(l.at) || 0).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} · ${l.action || ""} · ${l.target || ""}`, 58), callback_data: "lg:x" }]);
   rows.push([back("m:home", "🏠 القائمة")]);
-  return edit(env, chatId, messageId, `📋 <b>السجل</b> (آخر ${Math.min(15, logs.length)})`, kb(rows));
+  /* آخر التغييرات اللي فيها قبل/بعد — عشان المالك يشوف إيه اللي اتغير فعلًا */
+  const changes = logs.filter((l) => l.chg && (l.chg.before || l.chg.after)).slice(0, 4)
+    .map((l) => `• ${clock(Number(l.at) || 0)} · ${esc(clip(l.action || "", 24))}\n  من: ${esc(clip(String(l.chg.before || "—"), 40))}\n  لـ: ${esc(clip(String(l.chg.after || "—"), 40))}`).join("\n");
+  const text = `📋 <b>السجل</b> (آخر ${Math.min(15, logs.length)})` + (changes ? `\n\n🔄 <b>آخر التغييرات (قبل/بعد)</b>\n${changes}` : "");
+  return edit(env, chatId, messageId, text, kb(rows));
 }
 
 
@@ -3979,7 +3985,7 @@ export default {
     };
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (req.method === "GET") {
-      if (url.pathname === "/health") return jsonRes({ ok: true, service: "panda-admin-bot" });
+      if (url.pathname === "/health") return jsonRes({ ok: true, service: "panda-admin-bot", build: env.BUILD_ID || "" });
       if (url.pathname === "/push/key") return new Response(JSON.stringify({ key: PUSH_PUBLIC }), { status: 200, headers: { ...cors, "content-type": "application/json; charset=utf-8" } });
       return new Response("panda admin bot", { status: 200 });
     }

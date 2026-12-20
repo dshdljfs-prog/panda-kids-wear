@@ -1012,7 +1012,10 @@ assert.equal(plain(store.get("pkw_products/pk-aud")).stock, 6, "الإلغاء �
 const cancelRow = [...store.keys()].filter((k) => k.startsWith("pkw_logs/")).map((k) => plain(store.get(k))).reverse()
   .find((l) => /تغيير حالة طلب/.test(String(l.action || "")));
 assert.ok(cancelRow && cancelRow.chg && cancelRow.chg.after.indexOf("cancelled") === 0, "تغيير الحالة متسجل بقبل/بعد");
-ok("audit before/after + explicit cancel confirmation");
+await post(cb("lg:l"));
+assert.match(lastEdit().body.text, /آخر التغييرات \(قبل\/بعد\)/, "شاشة السجل بتعرض قبل/بعد");
+assert.match(lastEdit().body.text, /price=100/);
+ok("audit before/after + explicit cancel confirmation + log screen shows it");
 
 /* أوامر السلاش */
 await post(msg("/help"));
