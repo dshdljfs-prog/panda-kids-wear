@@ -79,7 +79,8 @@ function passwordView(cfg, setupMode) {
       catch (e) { err.textContent = "مقدرتش أحفظ كلمة السر: " + e.message; }
       return;
     }
-    if (lockMin) return;
+    const leftMs = Number(cfg.lockedUntil || 0) - Date.now();
+    if (leftMs > 0) return (err.textContent = "اللوحة مقفولة مؤقتًا — جرب تاني بعد " + Math.ceil(leftMs / 60000) + " دقيقة.");
     const hash = await sha(cfg.salt + ":" + pw);
     if (hash !== cfg.hash) {
       /* عدّاد المحاولات + سجل أمني: ٥ محاولات غلط = قفل ١٥ دقيقة */
