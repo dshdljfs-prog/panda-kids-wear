@@ -10,7 +10,7 @@ PROJECT_ID = "boda-store-44a77"
 WORKER_URL = "https://panda-admin-bot.bod01276461885.workers.dev"
 OWNER_TELEGRAM_ID = "8236923791"
 # بصمة النسخة اللي اتنشرت — بتتحدث مع كل نشر عشان /health يطابق main
-BUILD_ID = "631ad2d"
+BUILD_ID = "d8393ce"
 
 [triggers]
 crons = ["* * * * *"]
