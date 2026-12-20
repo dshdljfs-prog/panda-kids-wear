@@ -2,8 +2,12 @@
    Push notifications only. There is deliberately no fetch handler: the store has no
    offline cache today, and adding one would risk serving stale pages to customers. */
 
+/* نسخة الـsw: بتتغير مع أي تعديل عشان كل جهاز يسحب النسخة الجديدة أول ما يفتح.
+   مفيش أي كاش للصفحات هنا — الصفحات بتتجاب من الشبكة على طول، والكاش للأصول بس لو حبينا نضيفه بعدين. */
+const VERSION = "pkw-sw-2026-12-20-2";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+self.addEventListener("message", (e) => { if (e && e.data === "version") { try { e.source.postMessage({ version: VERSION }); } catch (err) {} } });
 
 self.addEventListener("push", (event) => {
   let d = {};
