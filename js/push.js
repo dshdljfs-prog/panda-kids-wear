@@ -204,7 +204,7 @@
     if (askDismissed()) return false;
     /* بنسأل مرة واحدة بس في الصفحة الرئيسية — مش في صفحات المزاد ولا الدفع ولا أي مكان تاني */
     const page = (document.body && document.body.getAttribute("data-page")) || "";
-    if (page !== "index") return false;
+    if (page !== "index" && page !== "home") return false;
     if (!/(^|\/)index\.html$|\/$/.test(location.pathname)) return false;
     const a = document.activeElement;
     if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return false;
