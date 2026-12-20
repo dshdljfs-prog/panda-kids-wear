@@ -446,6 +446,36 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Video studio: existing verified owners only. Never serve drafts from Pages.
+    match /studio_private/dashboard {
+      allow get: if isAdmin();
+      allow list, write: if false;
+    }
+    function validStudioApproval(d, id) {
+      return d.keys().hasAll(['video', 'revision', 'uid', 'at', 'status'])
+        && d.video == id && d.uid == request.auth.uid && d.at == request.time
+        && isStr(d.revision, 1, 120)
+        && ((d.status == 'approved'
+             && d.keys().hasOnly(['video', 'revision', 'uid', 'at', 'status', 'thumb', 'title', 'desc', 'tags'])
+             && d.thumb in ['A', 'B', 'C'] && isStr(d.title, 1, 100)
+             && isStr(d.desc, 0, 5000) && d.tags is list && d.tags.size() <= 30)
+            || (d.status == 'changes'
+                && d.keys().hasOnly(['video', 'revision', 'uid', 'at', 'status'])));
+    }
+    match /studio_approvals/{id} {
+      allow get: if isAdmin();
+      allow list, delete: if false;
+      allow create, update: if isAdmin() && id.matches('^(short|long)-[a-zA-Z0-9_-]{1,90}$')
+        && validStudioApproval(request.resource.data, id)
+        && get(/databases/$(database)/documents/studio_private/dashboard).data.reviewRevisions
+            .get(id, '') == request.resource.data.revision;
+    }
+    // A disposable canary, never read by the publishing workflow.
+    match /studio_canary/approval {
+      allow get, delete: if isAdmin();
+      allow create, update: if isAdmin() && validStudioApproval(request.resource.data, 'canary');
+    }
+
     // ---------- everything else locked ----------
  match /{document=**} {
  allow read, write: if false;
