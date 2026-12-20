@@ -639,7 +639,7 @@ ok("grant revoked");
   const u1b = tgCalls.length;
   put("pkw_users/u9", { name: "سلمى محمد", phone: "01055556666", email: "s@x.com", updatedAt: Date.now() + 1000 });
   await runCron(base + 600000);
-  assert.equal(tgCalls.slice(u1b).filter((c) => /حساب جديد/.test(c.body.text || "")).length, 0);
+  assert.equal(tgCalls.slice(u1b).filter((c) => c.body && /حساب جديد/.test(c.body.text || "")).length, 0);
   ok("profile edit does not re-announce the account");
 
   /* زائر جديد */
@@ -926,6 +926,19 @@ assert.equal(plain(store.get("pkw_auction_winners/ACLOSE1")).status, "forfeit");
 assert.equal(plain(store.get("pkw_products/pk-auc2")).stock, 4, "المخزون رجع بعد عدم السداد");
 ok("auctions phase 3: close, winner, winner order, stock, no-bid auction, forfeit");
 
+
+/* تنبيه أمني: صف جديد بـkind=security بيتبعت للمالك على تلجرام */
+await runCron(Date.now());
+put("pkw_logs/sec1", { kind: "security", action: "panel_login_fail", email: "boss@example.com", fails: 5, at: Date.now() + 60000, via: "panel" });
+put("pkw_logs/sec2", { kind: "other", action: "تعديل سعر", target: "x", at: Date.now() + 60000, via: "telegram" });
+const at5 = Math.ceil(Date.now() / 300000) * 300000;
+const beforeSec = tgCalls.length;
+await runCron(at5);
+const secCalls = tgCalls.slice(beforeSec).filter((c) => c.method === "sendMessage" && c.body && /تنبيه أمني/.test(c.body.text || ""));
+assert.equal(secCalls.length, 1, "تنبيه أمني واحد بالظبط");
+assert.match(secCalls[0].body.text, /panel_login_fail/);
+assert.match(secCalls[0].body.text, /boss@example\.com/);
+ok("security log: one telegram alert for a new security row, nothing for other kinds");
 
 /* أوامر السلاش */
 await post(msg("/help"));
