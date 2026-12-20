@@ -8,8 +8,14 @@
  Secrets (dashboard, never in code): API_KEY, SERVICE_EMAIL, SERVICE_PASS, HMAC_KEY
  Vars: PROJECT_ID, PREFIX, COUPON_COLLECTION
  ========================================================================== */
+const SITE_ORIGIN = "https://dshdljfs-prog.github.io";
+const ALLOWED_ORIGINS = [/^https:\/\/dshdljfs-prog\.github\.io$/, /^http:\/\/localhost:8080$/];
+const allowOrigin = (req) => {
+ const o = (req && req.headers.get("origin")) || "";
+ return ALLOWED_ORIGINS.some((re) => re.test(o)) ? o : SITE_ORIGIN;
+};
 const CORS = {
- "access-control-allow-origin": "*",
+ "access-control-allow-origin": SITE_ORIGIN,
  "access-control-allow-headers": "content-type",
  "access-control-allow-methods": "GET,POST,OPTIONS",
  "access-control-max-age": "86400",
@@ -634,18 +640,26 @@ async function spinRoute(req, env) {
 export default {
  async fetch(req, env) {
  const url = new URL(req.url);
- if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+ const ao = allowOrigin(req);
+ const wrap = (res) => {
+ const h = new Headers(res.headers);
+ h.set("access-control-allow-origin", ao);
+ h.set("vary", "Origin");
+ return new Response(res.body, { status: res.status, headers: h });
+ };
+ if (req.method === "OPTIONS") return wrap(new Response(null, { status: 204, headers: CORS }));
  try {
+ let res;
  if (url.pathname === "/" || url.pathname === "/health") {
- return json({ ok: true, service: "panda-lucky-wheel", prefix: P(env), at: now() });
- }
- if (url.pathname === "/v1/config") return await configRoute(env);
- if (url.pathname === "/v1/state" && req.method === "POST") return await stateRoute(req, env);
- if (url.pathname === "/v1/spin" && req.method === "POST") return await spinRoute(req, env);
- return json({ error: "not_found" }, 404);
+ res = json({ ok: true, service: "panda-lucky-wheel", prefix: P(env), at: now() });
+ } else if (url.pathname === "/v1/config") res = await configRoute(env);
+ else if (url.pathname === "/v1/state" && req.method === "POST") res = await stateRoute(req, env);
+ else if (url.pathname === "/v1/spin" && req.method === "POST") res = await spinRoute(req, env);
+ else res = json({ error: "not_found" }, 404);
+ return wrap(res);
  } catch (e) {
  console.error("wheel_500", String((e && e.stack) || (e && e.message) || e));
- return json({ error: "server" }, 500);
+ return wrap(json({ error: "server" }, 500));
  }
  },
 };
