@@ -3736,6 +3736,21 @@ async function pollUsers(env, owner) {
 }
 
 /* زوار جدد: صف واحد لكل جهاز، فالإشعار مرة واحدة عند أول ظهور */
+/* تنبيه أمني: محاولات دخول اللوحة الفاشلة بتتكتب في pkw_logs بـkind=security، والبوت بيبلّغ المالك */
+async function pollSecurity(env, owner) {
+  const st = await getState(env);
+  const since = Number(st.secSince || 0);
+  if (!since) { await patchState(env, { secSince: Date.now() }); return; }
+  const rows = await fsQuery(env, "pkw_logs", { limit: 20, where: { fieldFilter: { field: { fieldPath: "at" }, op: "GREATER_THAN", value: { integerValue: String(since) } } } });
+  const sec = rows.filter((r) => String(r.kind || "") === "security");
+  let maxAt = since;
+  for (const r of rows) maxAt = Math.max(maxAt, Number(r.at || 0));
+  for (const r of sec.slice(0, 5)) {
+    await send(env, owner, `🔐 <b>تنبيه أمني</b>\n${esc(r.action || "حدث")}${r.email ? "\nالحساب: " + esc(r.email) : ""}${r.fails ? "\nعدد المحاولات: " + Number(r.fails) : ""}`, kb([]));
+  }
+  if (maxAt > since) await patchState(env, { secSince: maxAt });
+}
+
 async function pollVisits(env, owner) {
   const count = await fsCount(env, "pkw_visits");
   const lastCount = Number(await kvGet(env, "cnt:visits")) || 0;
@@ -3821,6 +3836,7 @@ async function tick(env, scheduledTime) {
     }
   } catch (e) { console.log("daily_summary_fail", e.message); }
   if (minute % 5 === 0) { try { await pollUsers(env, owner); } catch (e) { console.log("users_poll_fail", e.message); } }
+  if (minute % 5 === 0) { try { await pollSecurity(env, owner); } catch (e) { console.log("security_poll_fail", e.message); } }
   if (minute % 2 === 0) { try { await pollVisits(env, owner); } catch (e) { console.log("visits_poll_fail", e.message); } }
 }
 
@@ -3831,8 +3847,9 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const origin = req.headers.get("origin") || "*";
+    const corsOrigin = /^(https:\/\/dshdljfs-prog\.github\.io|http:\/\/localhost:8080)$/.test(origin) ? origin : "https://dshdljfs-prog.github.io";
     const cors = {
-      "access-control-allow-origin": origin,
+      "access-control-allow-origin": corsOrigin,
       "access-control-allow-methods": "GET,OPTIONS",
       "access-control-allow-headers": "*",
       "access-control-max-age": "86400",

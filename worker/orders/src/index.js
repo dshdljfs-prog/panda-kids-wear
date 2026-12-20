@@ -305,7 +305,7 @@ async function bidHandler(env, body, origin) {
     if (res.status === 409 || code === "ABORTED" || code === "FAILED_PRECONDITION") {
       return json({ ok: false, reason: "حد سبقك بمزايدة — حدّث وشوف السعر الجديد", code: "conflict" }, 409, origin);
     }
-    return json({ ok: false, reason: "مقدرناش نسجل المزايدة", code: "write", detail: JSON.stringify(err).slice(0, 160) }, 400, origin);
+    return json({ ok: false, reason: "مقدرناش نسجل المزايدة", code: "write" }, 400, origin);
   }
   if (!res.ok) return json({ ok: false, reason: "مقدرناش نسجل المزايدة", code: "write" }, 502, origin);
 
@@ -385,6 +385,22 @@ export default {
     if (uid && await fsGet(env, "pkw_bans/" + encodeURIComponent(uid))) return refuse("حسابك موقوف — كلّمنا على واتساب", 403);
     const email = clean(body.email || (c.email || ""), 120).toLowerCase();
     if (email && await fsGet(env, "pkw_bans/" + email)) return refuse("حسابك موقوف — كلّمنا على واتساب", 403);
+    /* حد الطلبات ومنع التكرار — قراءة واحدة لآخر ٦٠ طلب، من غير أي كتابة زيادة */
+    const ip = String(request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For") || "").split(",")[0].trim();
+    const nowMs0 = Date.now();
+    const recentOrders = await fsRecent(env, "pkw_orders", "createdAt", 60);
+    const idem = clean(body.idem, 64);
+    if (idem) {
+      /* نفس بصمة السلة في خلال ١٠ دقايق = نفس الطلب؛ بنرجع الطلب اللي اتعمل بدل ما نعمل واحد تاني */
+      const dup = recentOrders.find((o) => String(o.idem || "") === idem && Number(o.createdAt || 0) >= nowMs0 - 600000);
+      if (dup) return json({ ok: true, code: dup.code || dup.id, duplicate: true, subtotal: dup.subtotal, shipping: dup.shipping, discount: dup.discount, total: dup.total }, 200, origin);
+    }
+    const hourAgo = nowMs0 - 3600e3, dayAgo = nowMs0 - 86400e3;
+    const ipCount = ip ? recentOrders.filter((o) => Number(o.createdAt || 0) >= hourAgo && String(o.ip || "") === ip).length : 0;
+    const phoneCount = recentOrders.filter((o) => Number(o.createdAt || 0) >= dayAgo && String(o.phone || "") === customer.phone).length;
+    if (ip && ipCount >= 5) return json({ ok: false, reason: "بعتت طلبات كتير من نفس الاتصال — استنى شوية وجرب تاني أو كلّمنا على واتساب", code: "rate_ip" }, 429, origin);
+    if (phoneCount >= 3) return json({ ok: false, reason: "الرقم ده عمل طلبات كتير النهاردة — كلّمنا على واتساب ونكمّل طلبك", code: "rate_phone" }, 429, origin);
+
     const payment = body.payment === "wallet" ? "wallet" : "cod";
     const lang = body.lang === "en" ? "en" : "ar";
     const lines = Array.isArray(body.items) ? body.items.slice(0, 20) : [];
@@ -500,6 +516,9 @@ export default {
       status: V.s("new"),
       createdAt: V.i(nowMs),
       lang: V.s(lang),
+      ip: V.s(ip || ""),
+      phone: V.s(customer.phone),
+      idem: V.s(idem || ""),
       server: V.b(true)
     };
 

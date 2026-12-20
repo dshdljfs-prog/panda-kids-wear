@@ -57,6 +57,8 @@ function notAdminView(email) {
   document.getElementById("out").onclick = () => PKW.signOut();
 }
 function passwordView(cfg, setupMode) {
+  const lockMs = cfg ? Number(cfg.lockedUntil || 0) - Date.now() : 0;
+  const lockMin = lockMs > 0 ? Math.ceil(lockMs / 60000) : 0;
   root().innerHTML = `<div class="gate"><div class="panel">
     <div class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="width:26px;height:26px;color:var(--gold3)"><circle cx="8" cy="8" r="4"/><path d="M11 11l9 9"/><path d="M16 16l2-2"/></svg></div>
     <h3 style="text-align:center;margin:0 0 6px">${setupMode ? "ضبط كلمة سر اللوحة" : "كلمة سر اللوحة"}</h3>
@@ -65,7 +67,7 @@ function passwordView(cfg, setupMode) {
     ${setupMode ? '<div class="field"><label>تأكيد كلمة السر</label><input id="pw2" type="password"></div>' : ""}
     <button class="btn btn-gold" id="ok" style="width:100%">دخول</button>
     <button class="btn btn-line" id="out" style="width:100%;margin-top:8px">تسجيل الخروج</button>
-    <div id="err" class="muted" style="font-size:12.5px;margin-top:10px;text-align:center"></div></div></div>`;
+    <div id="err" class="muted" style="font-size:12.5px;margin-top:10px;text-align:center">${lockMin ? "اللوحة مقفولة مؤقتًا بعد محاولات كتير — جرب تاني بعد " + lockMin + " دقيقة." : ""}</div></div></div>`;
   document.getElementById("out").onclick = () => { sessionStorage.removeItem("pkw_panel_sess"); sessionStorage.removeItem("pkw_panel"); PKW.signOut(); };
   document.getElementById("ok").onclick = async () => {
     const pw = document.getElementById("pw").value, err = document.getElementById("err");
@@ -77,8 +79,21 @@ function passwordView(cfg, setupMode) {
       catch (e) { err.textContent = "مقدرتش أحفظ كلمة السر: " + e.message; }
       return;
     }
+    if (lockMin) return;
     const hash = await sha(cfg.salt + ":" + pw);
-    if (hash !== cfg.hash) return (err.textContent = "كلمة السر غير صحيحة");
+    if (hash !== cfg.hash) {
+      /* عدّاد المحاولات + سجل أمني: ٥ محاولات غلط = قفل ١٥ دقيقة */
+      const fails = Number(cfg.fails || 0) + 1;
+      const lock = fails >= 5 ? Date.now() + 15 * 60000 : 0;
+      const email = String((PKW.S.user && PKW.S.user.email) || "").toLowerCase();
+      try {
+        await DB.collection("pkw_admin").doc("panel").set({ fails: lock ? 0 : fails, lockedUntil: lock || Number(cfg.lockedUntil || 0), lastFailAt: Date.now() }, { merge: true });
+      } catch (e) {}
+      try { await DB.collection("pkw_logs").add({ kind: "security", action: "panel_login_fail", email, fails, at: Date.now(), via: "panel" }); } catch (e) {}
+      if (lock) { err.textContent = "٥ محاولات غلط — اللوحة اتقفلت ١٥ دقيقة."; return; }
+      return (err.textContent = "كلمة السر غير صحيحة (محاولة " + fails + " من ٥)");
+    }
+    if (Number(cfg.fails || 0) || Number(cfg.lockedUntil || 0)) { try { await DB.collection("pkw_admin").doc("panel").set({ fails: 0, lockedUntil: 0 }, { merge: true }); } catch (e) {} }
     sessionStorage.setItem("pkw_panel_sess", JSON.stringify({ hash: hash, at: Date.now() })); unlocked = true; shell();
   };
 }

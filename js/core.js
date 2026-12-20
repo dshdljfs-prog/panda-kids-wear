@@ -228,9 +228,19 @@ const PKW = (() => {
      لما ORDERS_WORKER يتحدد، الطلب بيروح للـWorker اللي بيحسب الأسعار والخصم من المستندات.
      لو الـWorker وقع أو رجّع خطأ سيرفر، بنكمل بالمسار القديم عشان المتجر مايقفش. */
   const ORDERS_WORKER = "https://panda-orders.bod01276461885.workers.dev";
+  /* بصمة السلة: نفس المحتوى = نفس البصمة، عشان إعادة الإرسال ما تعملش طلب مكرر */
+  function cartFingerprint(data) {
+    const who = (S.user && S.user.uid) || String(data.phone || "");
+    const parts = (data.items || []).map((i) => [i.id, i.size || "", i.color || "", Number(i.qty) || 1]).sort();
+    const raw = JSON.stringify([who, parts, String(data.coupon || "").toUpperCase(), String(data.payment || "cod")]);
+    let h = 5381;
+    for (let i = 0; i < raw.length; i++) h = ((h * 33) ^ raw.charCodeAt(i)) >>> 0;
+    return "I" + h.toString(36).toUpperCase();
+  }
   async function submitOrder(data) {
     if (ORDERS_WORKER) {
       const payload = {
+        idem: cartFingerprint(data),
         uid: S.user ? S.user.uid : null,
         email: (S.user && S.user.email) || "",
         customer: { name: data.name, phone: data.phone, address: data.address, gov: data.gov, notes: data.notes || "" },
@@ -246,7 +256,7 @@ const PKW = (() => {
         const out = await res.json().catch(() => ({}));
         if (res.ok && out && out.ok) return { id: out.code, code: out.code, server: true, subtotal: out.subtotal, shipping: out.shipping, discount: out.discount, total: out.total };
         // رفض مقصود من السيرفر (سعر/كوبون/مخزون): بنوصّله للعميل زي ما هو
-        if (res.status === 400 || res.status === 403 || res.status === 409) {
+        if (res.status === 400 || res.status === 403 || res.status === 409 || res.status === 429) {
           const e = new Error(out && out.reason ? out.reason : "الطلب مرفوض");
           e.reason = e.message;
           throw e;

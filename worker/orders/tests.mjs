@@ -43,6 +43,10 @@ const env = { FIREBASE_SA_JSON: JSON.stringify({ client_email: "sa@panda.test", 
 
 /* ---------- Firestore مزيّف ---------- */
 let commits = [];
+let runQueries = [];
+let ordersList = [];
+const products = { "pk-a": { name_ar: "منتج أ", price: 100, stock: 10, hidden: false, sizes: [] } };
+const shopCfg = { shipping: 50, shippingConfirmed: true, freeOver: 0 };
 let commitStatus = 200;
 let bans = {};
 let blocks = {};
@@ -77,9 +81,19 @@ globalThis.fetch = async (url, opts = {}) => {
   if (u.endsWith(":commit")) {
     commits.push(JSON.parse(opts.body));
     if (commitStatus === 409) return new Response(JSON.stringify({ error: { status: "ABORTED", code: 409 } }), { status: 409 });
+    if (commitStatus === 400) return new Response(JSON.stringify({ error: { status: "INVALID_ARGUMENT", message: "projects/x internal detail" } }), { status: 400 });
     return new Response(JSON.stringify({ writeResults: [{ updateTime: "t1" }, { updateTime: "t2" }] }), { status: 200 });
   }
+  if (u.endsWith(":runQuery")) {
+    runQueries.push(JSON.parse(opts.body));
+    return new Response(JSON.stringify(ordersList.map((o) => ({ document: doc(o, "pkw_orders/" + o.id) }))), { status: 200 });
+  }
   const path = u.slice(FS.length + 1);
+  if (path.startsWith("pkw_products/")) {
+    const id = path.split("/")[1];
+    return products[id] ? new Response(JSON.stringify(doc(products[id], path)), { status: 200 }) : new Response("{}", { status: 404 });
+  }
+  if (path === "pkw_public/config") return new Response(JSON.stringify(doc(shopCfg, path)), { status: 200 });
   if (path.startsWith("pkw_bans/")) {
     const id = path.split("/")[1];
     return bans[id] ? new Response(JSON.stringify(doc(bans[id], path)), { status: 200 }) : new Response("{}", { status: 404 });
@@ -196,5 +210,53 @@ check("مزايدة في آخر نافذة بتمدّد المزاد", r.status 
 resetAuction();
 r = await bid({ idToken: other, auctionId: "AUC1", amount: 900 }, "https://evil.example");
 check("CORS مش بيرد على أصل غريب", r.cors === ORIGIN, r.cors);
+
+/* ================= الطلبات: حد المعدل + منع التكرار ================= */
+async function postOrder(body, ip = "1.1.1.1") {
+  const res = await worker.fetch(new Request("https://panda-orders.example/order", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, "CF-Connecting-IP": ip },
+    body: JSON.stringify(body),
+  }), env);
+  return { status: res.status, body: await res.json() };
+}
+function orderBody(extra) {
+  return Object.assign({
+    customer: { name: "أحمد علي", phone: "01000000001", address: "١٢ شارع المعادي، القاهرة", gov: "القاهرة" },
+    items: [{ id: "pk-a", qty: 1, size: "", color: "" }],
+    payment: "cod", idem: "IDEM-ONE",
+  }, extra || {});
+}
+
+ordersList = [];
+commits = [];
+let o = await postOrder(orderBody());
+check("طلب سليم بيتقبل", o.status === 200 && o.body.ok === true && o.body.code, o);
+const oc = commits[commits.length - 1];
+const of = oc.writes[0].update.fields;
+check("الطلب بيخزن الـIP والرقم وبصمة التكرار", of.ip.stringValue === "1.1.1.1" && of.phone.stringValue === "01000000001" && of.idem.stringValue === "IDEM-ONE", { ip: of.ip, phone: of.phone, idem: of.idem });
+
+ordersList = [{ id: o.body.code, code: o.body.code, createdAt: Date.now() - 5000, idem: "IDEM-ONE", ip: "1.1.1.1", phone: "01000000001", total: o.body.total, subtotal: o.body.subtotal, shipping: o.body.shipping, discount: 0 }];
+const commitsBefore = commits.length;
+o = await postOrder(orderBody());
+check("إعادة إرسال نفس البصمة بترجع نفس الطلب من غير كتابة جديدة", o.status === 200 && o.body.duplicate === true && o.body.code === ordersList[0].code && commits.length === commitsBefore, o);
+
+o = await postOrder(orderBody({ idem: "IDEM-TWO" }));
+check("بصمة مختلفة بتعمل طلب جديد", o.status === 200 && o.body.ok === true && !o.body.duplicate, o);
+
+ordersList = [0, 1, 2, 3, 4].map((i) => ({ id: "OLD" + i, code: "OLD" + i, createdAt: Date.now() - 60000 * (i + 1), ip: "9.9.9.9", phone: "0100000009" + i }));
+o = await postOrder(orderBody({ idem: "IDEM-IP" }), "9.9.9.9");
+check("سادس طلب من نفس الـIP بيترفض بـ429", o.status === 429 && o.body.code === "rate_ip", o);
+check("رسالة الرفض عربية وواضحة", /طلبات كتير/.test(o.body.reason || ""), o.body.reason);
+
+ordersList = [0, 1, 2].map((i) => ({ id: "P" + i, code: "P" + i, createdAt: Date.now() - 3600000 * (i + 1), ip: "8.8.8." + i, phone: "01000000077" }));
+o = await postOrder(orderBody({ idem: "IDEM-PHONE", customer: { name: "منى محمد", phone: "01000000077", address: "٥ شارع الجيزة، الجيزة", gov: "الجيزة" } }), "8.8.8.9");
+check("رابع طلب بنفس الرقم في اليوم بيترفض بـ429", o.status === 429 && o.body.code === "rate_phone", o);
+
+ordersList = [];
+commitStatus = 400;
+const badBid = await bid({ idToken: idToken("uid77"), auctionId: "AUC1", amount: 5000 });
+check("خطأ المزايدة مبيرجعش تفاصيل Firestore", badBid.status === 400 && badBid.body.detail === undefined, badBid);
+commitStatus = 200;
 
 done();
