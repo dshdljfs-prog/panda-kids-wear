@@ -130,7 +130,7 @@
           <div class="auc-fact"><b>سعر البداية</b><span>${money(auc.priceStart)}</span></div>
           <div class="auc-fact"><b>أقل زيادة</b><span>${money(auc.minIncrement)}</span></div>
           <div class="auc-fact"><b>المشاركون</b><span>${Number(auc.bidders) || 0}</span></div>
-          <div class="auc-fact"><b>صاحب أعلى مزايدة</b><span>${nm(auc.topName) || "—"}</span></div>
+          <div class="auc-fact"><b>صاحب أعلى مزايدة</b><span>${auc.topUid ? nm(auc.topName) : "—"}</span></div>
           <div class="auc-fact"><b>الزيادة الجاية</b><span>${money(minNext)}</span></div>
         </div>
         ${st === "scheduled" ? `<div id="regBox" class="auc-reg-wrap"></div>` : ""}
@@ -262,11 +262,17 @@
       bids = snap.docs.map((d) => Object.assign({ id: d.id }, d.data())).filter((b) => b.status !== "void").sort((a, b) => Number(b.amount) - Number(a.amount));
       paintDetail();
     }, () => {});
+    let lastState = auc ? state(auc) : "";
     setInterval(() => {
       const n = el("detailTimer");
       if (n && n.getAttribute("data-st") === "live") {
         const left = Number(n.getAttribute("data-end")) - Date.now();
         n.textContent = left > 0 ? countdown(Number(n.getAttribute("data-end"))) : "بيتقفل…";
+      }
+      /* المزاد بدأ أو قفل: نعيد رسم الصفحة على طول من غير ما نستنى أي تغيير في البيانات */
+      if (auc) {
+        const now = state(auc);
+        if (now !== lastState) { lastState = now; paintDetail(); }
       }
     }, 1000);
   }
