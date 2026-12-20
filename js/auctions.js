@@ -2,6 +2,8 @@
 (function () {
   const BID_API = "https://panda-orders.bod01276461885.workers.dev/bid";
   const page = document.body.getAttribute("data-page") || "auctions";
+  /* الصفحات دي بتبدأ الـcore بنفسها زي باقي الصفحات (page-product.js بيعمل PKW.boot) */
+  try { if (window.PKW && PKW.boot) PKW.boot("auctions.html"); } catch (e) {}
   const el = (id) => document.getElementById(id);
   const money = (n) => (Number(n) || 0).toLocaleString("en-EG") + " ج";
   const nm = (v) => esc(String(v || "عميل").replace(/\*+/g, "•••"));
