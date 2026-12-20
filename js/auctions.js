@@ -230,7 +230,9 @@
           return `<div class="auc-rowline">
             <div><b>${esc(a.title_ar || "مزاد")}</b><div class="muted" style="font-size:12.5px">أعلى مزايدة ليك: ${money(top)} · ${mine.length} مزايدة</div></div>
             <div style="text-align:end;display:flex;flex-direction:column;gap:6px;align-items:flex-end">${pill}
-              <a class="btn btn-line btn-sm" href="auction.html?id=${encodeURIComponent(id)}">${w && w.status === "pending" ? "إتمام الدفع" : "شوف المزاد"}</a>
+              ${w && w.status === "pending" && w.orderId
+                ? `<a class="btn btn-gold btn-sm" href="checkout.html?order=${encodeURIComponent(w.orderId)}">إتمام الدفع</a>`
+                : `<a class="btn btn-line btn-sm" href="auction.html?id=${encodeURIComponent(id)}">شوف المزاد</a>`}
             </div>
           </div>`;
         });

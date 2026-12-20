@@ -45,6 +45,7 @@ const env = { FIREBASE_SA_JSON: JSON.stringify({ client_email: "sa@panda.test", 
 let commits = [];
 let runQueries = [];
 let ordersList = [];
+const ordersById = {};
 const products = { "pk-a": { name_ar: "منتج أ", price: 100, stock: 10, hidden: false, sizes: [] } };
 const shopCfg = { shipping: 50, shippingConfirmed: true, freeOver: 0 };
 let commitStatus = 200;
@@ -68,7 +69,8 @@ function doc(obj, path) {
   for (const [k, v] of Object.entries(obj)) {
     if (typeof v === "number") fields[k] = { integerValue: String(v) };
     else if (typeof v === "boolean") fields[k] = { booleanValue: v };
-    else if (Array.isArray(v)) fields[k] = { arrayValue: { values: v.map((x) => ({ stringValue: String(x) })) } };
+    else if (Array.isArray(v)) fields[k] = { arrayValue: { values: v.map((x) => (typeof x === "object" && x ? { mapValue: { fields: doc(x, "x").fields } } : { stringValue: String(x) })) } };
+    else if (typeof v === "object" && v) fields[k] = { mapValue: { fields: doc(v, "x").fields } };
     else fields[k] = { stringValue: String(v) };
   }
   return { name: `projects/${PROJECT}/databases/(default)/documents/${path}`, fields, updateTime: UPDATED_AT };
@@ -102,6 +104,10 @@ globalThis.fetch = async (url, opts = {}) => {
     return blocks[path] ? new Response(JSON.stringify(doc(blocks[path], path)), { status: 200 }) : new Response("{}", { status: 404 });
   }
   if (path.startsWith("pkw_auctions/")) return new Response(JSON.stringify(doc(auction, path)), { status: 200 });
+  if (path.startsWith("pkw_orders/")) {
+    const id = decodeURIComponent(path.split("/")[1] || "");
+    return ordersById[id] ? new Response(JSON.stringify(doc(ordersById[id], path)), { status: 200 }) : new Response("{}", { status: 404 });
+  }
   return new Response("{}", { status: 404 });
 };
 
@@ -258,5 +264,66 @@ commitStatus = 400;
 const badBid = await bid({ idToken: idToken("uid77"), auctionId: "AUC1", amount: 5000 });
 check("خطأ المزايدة مبيرجعش تفاصيل Firestore", badBid.status === 400 && badBid.body.detail === undefined, badBid);
 commitStatus = 200;
+
+
+/* ================= طلب المزاد: عرض وتأكيد الدفع ================= */
+async function api(path, body) {
+  const res = await worker.fetch(new Request("https://panda-orders.example" + path, {
+    method: "POST", headers: { "Content-Type": "application/json", Origin: ORIGIN }, body: JSON.stringify(body),
+  }), env);
+  return { status: res.status, body: await res.json() };
+}
+function aucOrder(extra) {
+  return Object.assign({
+    id: "PKW-TEST0001", code: "PKW-TEST0001", userId: "uid9", status: "new", payment: "cod",
+    source: "auction", auctionId: "AUC9", total: 110, subtotal: 110, shipping: 0, discount: 0,
+    items: [{ id: "pk-a", name: "منتج أ", size: "", color: "", qty: 1, price: 110 }],
+    customer: { name: "عميل مزاد", phone: "", address: "", gov: "", notes: "طلب مزاد AUC9" },
+    createdAt: Date.now(),
+  }, extra || {});
+}
+ordersById["PKW-TEST0001"] = aucOrder();
+commits = [];
+
+let r2 = await api("/order-view", { code: "PKW-TEST0001" });
+check("عرض الطلب من غير توكن بيترفض 401", r2.status === 401 && r2.body.code === "login", r2);
+
+r2 = await api("/order-view", { idToken: idToken("uid-other"), code: "PKW-TEST0001" });
+check("عرض طلب حد تاني بيترفض 403", r2.status === 403 && r2.body.code === "not_owner", r2);
+
+r2 = await api("/order-view", { idToken: idToken("uid9"), code: "PKW-NOPE9999" });
+check("عرض طلب مش موجود 404", r2.status === 404 && r2.body.code === "not_found", r2);
+
+r2 = await api("/order-view", { idToken: idToken("uid9"), code: "PKW-TEST0001" });
+check("صاحب الطلب بيشوفه بسعر السيرفر", r2.status === 200 && r2.body.ok === true && r2.body.order.total === 110 && r2.body.order.code === "PKW-TEST0001", r2);
+
+const goodAddr = { name: "عميل مزاد", phone: "01000000055", address: "١٢ شارع المعادي، القاهرة", gov: "القاهرة" };
+r2 = await api("/order-complete", { idToken: idToken("uid9"), code: "PKW-TEST0001", customer: Object.assign({}, goodAddr, { address: "" }) });
+check("تأكيد من غير عنوان بيترفض", r2.status === 400 && r2.body.code === "address", r2);
+
+r2 = await api("/order-complete", { idToken: idToken("uid9"), code: "PKW-TEST0001", customer: Object.assign({}, goodAddr, { phone: "123" }) });
+check("تأكيد برقم غلط بيترفض", r2.status === 400 && r2.body.code === "phone", r2);
+
+r2 = await api("/order-complete", { idToken: idToken("uid-other"), code: "PKW-TEST0001", customer: goodAddr });
+check("تأكيد طلب حد تاني بيترفض 403", r2.status === 403 && r2.body.code === "not_owner", r2);
+check("الرفض مش بيكتب أي حاجة", commits.length === 0, commits.length);
+
+r2 = await api("/order-complete", { idToken: idToken("uid9"), code: "PKW-TEST0001", customer: goodAddr });
+const w = commits[0] && commits[0].writes;
+const orderW = w && w[0] && w[0].update.fields;
+check("التأكيد بيرجع ok والطلب بيبقى confirmed", r2.status === 200 && r2.body.ok === true && r2.body.order.status === "confirmed", r2);
+check("العنوان والرقم بيتكتبوا على الطلب", orderW && orderW.customer.mapValue.fields.address.stringValue === goodAddr.address && orderW.customer.mapValue.fields.phone.stringValue === goodAddr.phone, orderW && orderW.customer);
+check("حالة الطلب على السيرفر confirmed", orderW && orderW.status.stringValue === "confirmed", orderW && orderW.status);
+check("وثيقة الفايز بتتحول paid", w && w[1] && w[1].update.fields.status.stringValue === "paid", w && w[1]);
+check("السعر مش بيتغير من العميل", r2.body.order.total === 110 && orderW && orderW.total === undefined, r2.body.order.total);
+
+ordersById["PKW-TEST0002"] = aucOrder({ id: "PKW-TEST0002", code: "PKW-TEST0002", status: "confirmed" });
+commits = [];
+r2 = await api("/order-complete", { idToken: idToken("uid9"), code: "PKW-TEST0002", customer: goodAddr });
+check("طلب متأكد قبل كده بيرجع already من غير كتابة", r2.status === 200 && r2.body.already === true && commits.length === 0, r2);
+
+ordersById["PKW-TEST0003"] = aucOrder({ id: "PKW-TEST0003", code: "PKW-TEST0003", status: "cancelled" });
+r2 = await api("/order-complete", { idToken: idToken("uid9"), code: "PKW-TEST0003", customer: goodAddr });
+check("طلب ملغي بيرفض التأكيد برسالة واضحة", r2.status === 409 && r2.body.code === "cancelled", r2);
 
 done();

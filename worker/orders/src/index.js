@@ -315,12 +315,109 @@ async function bidHandler(env, body, origin) {
   }, 200, origin);
 }
 
+/* ---------- طلب المزاد: عرض وتأكيد الدفع من صفحة الدفع — صاحب الطلب بس ---------- */
+function orderPublic(o) {
+  return {
+    code: String(o.code || o.id || ""),
+    status: String(o.status || ""),
+    payment: String(o.payment || "cod"),
+    source: String(o.source || ""),
+    auctionId: String(o.auctionId || ""),
+    total: Number(o.total || 0),
+    subtotal: Number(o.subtotal || 0),
+    shipping: Number(o.shipping || 0),
+    discount: Number(o.discount || 0),
+    items: Array.isArray(o.items) ? o.items.map((it) => ({ id: String(it.id || ""), name: String(it.name || ""), size: String(it.size || ""), color: String(it.color || ""), qty: Number(it.qty || 1), price: Number(it.price || 0) })) : [],
+    customer: { name: String((o.customer || {}).name || ""), phone: String((o.customer || {}).phone || ""), address: String((o.customer || {}).address || ""), gov: String((o.customer || {}).gov || "") },
+    createdAt: Number(o.createdAt || 0),
+  };
+}
+
+async function loadOwnOrder(env, who, body) {
+  const code = clean(body.code, 40).toUpperCase();
+  if (!/^PKW-[A-Z0-9]{4,12}$/.test(code)) return { err: { reason: "رقم الطلب مش صحيح", code: "bad_code", status: 400 } };
+  const doc = await fsGet(env, "pkw_orders/" + encodeURIComponent(code)).catch(() => null);
+  const o = docData(doc);
+  if (!o) return { err: { reason: "مفيش طلب بالرقم ده", code: "not_found", status: 404 } };
+  if (!o.userId || String(o.userId) !== who.uid) return { err: { reason: "الطلب ده مش بتاع الحساب اللي فاتح الصفحة", code: "not_owner", status: 403 } };
+  return { order: o, code };
+}
+
+async function orderView(env, body, origin) {
+  const who = await verifyIdToken(env, body.idToken);
+  if (!who) return json({ ok: false, reason: "سجّل دخولك الأول عشان تكمّل الطلب", code: "login" }, 401, origin);
+  const r = await loadOwnOrder(env, who, body);
+  if (r.err) return json({ ok: false, reason: r.err.reason, code: r.err.code }, r.err.status, origin);
+  return json({ ok: true, order: orderPublic(r.order) }, 200, origin);
+}
+
+async function orderComplete(env, body, origin) {
+  const who = await verifyIdToken(env, body.idToken);
+  if (!who) return json({ ok: false, reason: "سجّل دخولك الأول عشان تكمّل الطلب", code: "login" }, 401, origin);
+  if (await fsGet(env, "pkw_bans/" + encodeURIComponent(who.uid)).catch(() => null)) return json({ ok: false, reason: "حسابك موقوف — كلّمنا على واتساب", code: "banned" }, 403, origin);
+  const r = await loadOwnOrder(env, who, body);
+  if (r.err) return json({ ok: false, reason: r.err.reason, code: r.err.code }, r.err.status, origin);
+  const o = r.order;
+  const code = r.code;
+  const status = String(o.status || "");
+  if (status === "cancelled") return json({ ok: false, reason: "الطلب ده اتلغى — كلّمنا على واتساب لو محتاج مساعدة", code: "cancelled" }, 409, origin);
+  if (status !== "new") return json({ ok: true, already: true, order: orderPublic(o) }, 200, origin);
+
+  const c = body.customer || {};
+  const cur = o.customer || {};
+  const customer = {
+    name: clean(c.name || cur.name, 60),
+    phone: clean(c.phone || cur.phone, 20),
+    address: clean(c.address, 300),
+    gov: clean(c.gov, 40),
+    notes: clean(c.notes || cur.notes, 300),
+  };
+  if (customer.name.length < 3) return json({ ok: false, reason: "اكتب اسمك بالكامل", code: "name" }, 400, origin);
+  if (!/^01[0-9]{9}$/.test(customer.phone)) return json({ ok: false, reason: "رقم الموبايل مش صحيح", code: "phone" }, 400, origin);
+  if (customer.address.length < 8) return json({ ok: false, reason: "اكتب عنوان أوضح", code: "address" }, 400, origin);
+  if (!customer.gov) return json({ ok: false, reason: "اختار المحافظة", code: "gov" }, 400, origin);
+
+  const now = Date.now();
+  const writes = [{
+    update: {
+      name: `${DOCS}/pkw_orders/${code}`,
+      fields: {
+        customer: V.map({ name: V.s(customer.name), phone: V.s(customer.phone), address: V.s(customer.address), gov: V.s(customer.gov), notes: V.s(customer.notes) }),
+        status: V.s("confirmed"),
+        customerConfirmedAt: V.i(now),
+        confirmSource: V.s("customer"),
+        payment: V.s("cod"),
+        updatedAt: V.i(now),
+      },
+    },
+    updateMask: { fieldPaths: ["customer", "status", "customerConfirmedAt", "confirmSource", "payment", "updatedAt"] },
+  }];
+  if (String(o.source || "") === "auction" && o.auctionId) {
+    writes.push({
+      update: {
+        name: `${DOCS}/pkw_auction_winners/${encodeURIComponent(String(o.auctionId))}`,
+        fields: { status: V.s("paid"), paidAt: V.i(now) },
+      },
+      updateMask: { fieldPaths: ["status", "paidAt"] },
+    });
+  }
+  try { await fsCommit(env, writes); }
+  catch (e) { return json({ ok: false, reason: "مقدرناش نحفظ الطلب، جرب تاني", code: "write" }, 502, origin); }
+  const after = Object.assign({}, o, { customer, status: "confirmed" });
+  return json({ ok: true, order: orderPublic(after) }, 200, origin);
+}
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
     if (request.method !== "POST") return json({ ok: false, error: "method" }, 405, origin);
     const url = new URL(request.url);
+    if (url.pathname.endsWith("/order-view") || url.pathname.endsWith("/order-complete")) {
+      let ob;
+      try { ob = await request.json(); } catch (e) { return json({ ok: false, reason: "الطلب مش مفهوم", code: "body" }, 400, origin); }
+      return url.pathname.endsWith("/order-view") ? orderView(env, ob || {}, origin) : orderComplete(env, ob || {}, origin);
+    }
     if (url.pathname.endsWith("/bid")) {
       let bb;
       try { bb = await request.json(); } catch (e) { return json({ ok: false, reason: "الطلب مش مفهوم", code: "body" }, 400, origin); }
