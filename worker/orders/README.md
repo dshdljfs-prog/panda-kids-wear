@@ -3,7 +3,8 @@
 الغرض: المتجر مايقبلش أي طلب بأسعار أو خصم من عند العميل. الـWorker بيقرا `pkw_products` و`pkw_coupons` و`pkw_public/config` بنفسه، يحسب المجموع والشحن والخصم، ويرفض أي فرق برسالة واضحة.
 
 ## الملفات
-- `src/index.js` — نقطة واحدة: `POST /order`.
+- `src/index.js` — نقاط النهاية: `POST /order` و`POST /complaint` و`POST /bid` (مزايدة المزادات).
+- `tests.mjs` — اختبارات المزايدة: `node worker/orders/tests.mjs` (بتزيّف Firestore والتوكن، مفيش شبكة ومفيش أسرار).
 - `wrangler.toml` — اسم الـWorker والمتغيرات.
 
 ## اللي محتاجه قبل النشر
