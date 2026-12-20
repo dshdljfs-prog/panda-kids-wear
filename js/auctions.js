@@ -191,8 +191,12 @@
     if (regUnsub) { regUnsub(); regUnsub = null; }
     const me = user();
     if (!me) { paintReg(false, false); return; }
-    regUnsub = db().collection("pkw_auction_regs").doc(regId())
-      .onSnapshot((d) => paintReg(d.exists, false), () => paintReg(false, true));
+    /* بنقرا تسجيلات الحساب نفسه بس (مش مستند بالـid عشان المستند اللي مش موجود بيرجع رفض) */
+    regUnsub = db().collection("pkw_auction_regs").where("uid", "==", me.uid)
+      .onSnapshot((snap) => {
+        const hit = snap.docs.some((d) => String((d.data() || {}).auctionId || "") === aucId);
+        paintReg(hit, false);
+      }, () => paintReg(false, true));
   }
   async function saveReg(on, btn) {
     const me = user();
