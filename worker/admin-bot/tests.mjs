@@ -78,6 +78,13 @@ globalThis.fetch = async (url, init = {}) => {
       return new Response(JSON.stringify({ name: path, fields: d.fields }), { status: 200 });
     }
     if (method === "DELETE") { store.delete(path); return new Response("{}", { status: 200 }); }
+    if (method === "POST") {
+      const did = ((query || "").match(/documentId=([^&]+)/) || [])[1];
+      const full = did ? path + "/" + decodeURIComponent(did) : path;
+      if (store.has(full)) return new Response(JSON.stringify({ error: { status: "ALREADY_EXISTS", code: 409 } }), { status: 409 });
+      store.set(full, { fields: body.fields || {}, created: Date.now() });
+      return new Response(JSON.stringify({ name: full, fields: body.fields || {} }), { status: 200 });
+    }
     if (method === "PATCH") {
       const mask = [...(query || "").matchAll(/updateMask\.fieldPaths=([^&]+)/g)].map((m) => decodeURIComponent(m[1]));
       const prev = store.get(path);
@@ -964,9 +971,9 @@ ok("auctions: confirmed vs paid, explicit collection confirm, money buckets");
 
 /* تنبيه أمني: صف جديد بـkind=security بيتبعت للمالك على تلجرام */
 await runCron(Date.now());
-put("pkw_logs/sec1", { kind: "security", action: "panel_login_fail", email: "boss@example.com", fails: 5, at: Date.now() + 60000, via: "panel" });
-put("pkw_logs/sec2", { kind: "other", action: "تعديل سعر", target: "x", at: Date.now() + 60000, via: "telegram" });
 const at5 = Math.ceil(Date.now() / 300000) * 300000;
+put("pkw_logs/sec1", { kind: "security", action: "panel_login_fail", email: "boss@example.com", fails: 5, at: at5 + 1000, via: "panel" });
+put("pkw_logs/sec2", { kind: "other", action: "تعديل سعر", target: "x", at: at5 + 2000, via: "telegram" });
 const beforeSec = tgCalls.length;
 await runCron(at5);
 const secCalls = tgCalls.slice(beforeSec).filter((c) => c.method === "sendMessage" && c.body && /تنبيه أمني/.test(c.body.text || ""));
@@ -985,6 +992,27 @@ await post(cb("sec:h"));
 assert.match(lastEdit().body.text, /المراقبة الأمنية/);
 assert.match(lastEdit().body.text, /محاولات وصول مرفوضة/);
 ok("security: default deny, denied attempts logged, monitoring screen");
+
+/* قبل/بعد في سجل التدقيق + تأكيد صريح للإلغاء */
+put("pkw_products/pk-aud", { name_ar: "منتج تدقيق", price: 100, stock: 5, hidden: false });
+await post(msg("/price pk-aud 150"));
+const chgRow = [...store.keys()].filter((k) => k.startsWith("pkw_logs/")).map((k) => plain(store.get(k))).reverse()
+  .find((l) => /تعديل منتج/.test(String(l.action || "")));
+assert.ok(chgRow && chgRow.chg, "صف التدقيق لازم يكون فيه قبل/بعد");
+assert.equal(chgRow.chg.before, "price=100");
+assert.equal(chgRow.chg.after, "price=150");
+put("pkw_orders/PKW-CAN1", { id: "PKW-CAN1", code: "PKW-CAN1", status: "new", total: 100, items: [{ id: "pk-aud", name: "منتج تدقيق", qty: 1, price: 100 }], createdAt: Date.now() });
+await post(cb("os:PKW-CAN1:cancelled"));
+assert.equal(plain(store.get("pkw_orders/PKW-CAN1")).status, "new", "الإلغاء مش بيتنفذ من غير تأكيد");
+assert.match(lastEdit().body.text, /هيرجّع الكميات/);
+await post(cb("ocy:PKW-CAN1"));
+await post(msg("-"));
+assert.equal(plain(store.get("pkw_orders/PKW-CAN1")).status, "cancelled", "بعد التأكيد والسبب بيتنفذ");
+assert.equal(plain(store.get("pkw_products/pk-aud")).stock, 6, "الإلغاء بيرجّع المخزون");
+const cancelRow = [...store.keys()].filter((k) => k.startsWith("pkw_logs/")).map((k) => plain(store.get(k))).reverse()
+  .find((l) => /تغيير حالة طلب/.test(String(l.action || "")));
+assert.ok(cancelRow && cancelRow.chg && cancelRow.chg.after.indexOf("cancelled") === 0, "تغيير الحالة متسجل بقبل/بعد");
+ok("audit before/after + explicit cancel confirmation");
 
 /* أوامر السلاش */
 await post(msg("/help"));

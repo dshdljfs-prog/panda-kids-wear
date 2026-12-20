@@ -128,8 +128,19 @@ async function fsPatch(env, path, obj) {
   return true;
 }
 async function fsCreate(env, path, obj) {
-  const r = await fetch(`${base(env)}/${path}`, { method: "PATCH", headers: { ...(await auth(env)), "content-type": "application/json" }, body: JSON.stringify({ fields: encFields(obj) }) });
+  /* إنشاء صريح (createDocument): لو المستند موجود بيرجع 409 بدل ما يستبدله */
+  const i = path.lastIndexOf("/");
+  const coll = i > 0 ? path.slice(0, i) : path;
+  const id = i > 0 ? path.slice(i + 1) : "";
+  const url = `${base(env)}/${coll}${id ? "?documentId=" + encodeURIComponent(id) : ""}`;
+  const r = await fetch(url, { method: "POST", headers: { ...(await auth(env)), "content-type": "application/json" }, body: JSON.stringify({ fields: encFields(obj) }) });
   if (!r.ok) throw new Error("fs_create_" + r.status);
+  return true;
+}
+/* كتابة "أنشئ أو استبدل" — للحالات اللي بتعيد كتابة نفس المستند بنفس الـid (حظر متكرر، منح عجلة) */
+async function fsUpsert(env, path, obj) {
+  const r = await fetch(`${base(env)}/${path}`, { method: "PATCH", headers: { ...(await auth(env)), "content-type": "application/json" }, body: JSON.stringify({ fields: encFields(obj) }) });
+  if (!r.ok) throw new Error("fs_upsert_" + r.status);
   return true;
 }
 async function fsDelete(env, path) {
@@ -254,8 +265,16 @@ async function denyLog(env, fromId, what) {
   } catch (e) { console.log("deny_log_fail", e.message); }
 }
 
-async function audit(env, fromId, action, target) {
+async function audit(env, fromId, action, target, chg) {
   const line = { by: "bot:" + fromId, action, target: target || "", at: Date.now(), via: "telegram" };
+  if (chg && (chg.before !== undefined || chg.after !== undefined)) {
+    const pick = (v) => {
+      if (v === null || v === undefined) return "";
+      if (typeof v === "object") return JSON.stringify(v).slice(0, 300);
+      return String(v).slice(0, 300);
+    };
+    line.chg = { before: pick(chg.before), after: pick(chg.after) };
+  }
   try { await fsCreate(env, `pkw_logs/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, line); } catch (e) { console.log("audit_fail", e.message); }
   const owner = await ownerId(env);
   if (owner && !same(fromId, owner)) {
@@ -1122,7 +1141,7 @@ async function setOrderStatus(env, fromId, chatId, messageId, code, status, reas
   const patch = { status, updatedAt: Date.now(), history };
   if (status === "cancelled") { patch.stockReturned = true; if (reason) { patch.cancelReason = reason; history[history.length - 1].reason = reason; } }
   await fsPatch(env, "pkw_orders/" + code, patch);
-  await audit(env, fromId, "تغيير حالة طلب", `${code}: ${from} → ${status}` + (reason ? ` · السبب: ${reason}` : "") + (restored ? ` · رجّع مخزون (${restored})` : ""));
+  await audit(env, fromId, "تغيير حالة طلب", `${code}: ${from} → ${status}` + (reason ? ` · السبب: ${reason}` : "") + (restored ? ` · رجّع مخزون (${restored})` : ""), { before: from, after: status + (restored ? " · رجّع مخزون" : "") });
   await notifyCustomer(env, o, status, reason);
   return orderDetail(env, chatId, messageId, code);
 }
@@ -1230,8 +1249,9 @@ async function saveProductField(env, fromId, chatId, id, field, value) {
     patch = { sizes }; label = `المقاسات: ${sizes.join("، ") || "اتمسحت"}`;
   }
   if (!patch) return;
+  const fmt = (o) => Object.keys(patch).map((k) => k + "=" + (o[k] === undefined || o[k] === null ? "" : o[k])).join(", ");
   await fsPatch(env, "pkw_products/" + id, patch);
-  await audit(env, fromId, "تعديل منتج", `${p.name_ar || id} · ${label}`);
+  await audit(env, fromId, "تعديل منتج", `${p.name_ar || id} · ${label}`, { before: fmt(p), after: fmt(patch) });
   return done(env, fromId, chatId, `${esc(p.name_ar || id)}\n${esc(label)}`, kb([[{ text: "المنتج", callback_data: "p:" + id }], [back("p:l:all:0", "⬅️ المنتجات")]]));
 }
 
@@ -1777,14 +1797,14 @@ async function banAccount(env, fromId, u, reason) {
   const at = Date.now();
   const keys = banKeysFor(u);
   for (const k of keys) {
-    await fsCreate(env, "pkw_bans/" + k, {
+    await fsUpsert(env, "pkw_bans/" + k, {
       type: k === String(u.id) ? "uid" : normPhone(k) ? "phone" : "email",
       value: k, uid: u.id, name: u.name || "", phone: u.phone || "", email: String(u.email || "").toLowerCase(),
       reason: reason || "من البوت", by: "bot:" + fromId, at,
     });
   }
   try { await fsPatch(env, "pkw_users/" + u.id, { blocked: true, blockedReason: reason || "", blockedAt: at }); } catch (e) { console.log("user_flag_fail", e.message); }
-  await audit(env, fromId, "حظر حساب", `${u.name || u.id}${u.email ? " · " + u.email : ""}${u.phone ? " · " + u.phone : ""}${reason ? " · " + reason : ""}`);
+  await audit(env, fromId, "حظر حساب", `${u.name || u.id}${u.email ? " · " + u.email : ""}${u.phone ? " · " + u.phone : ""}${reason ? " · " + reason : ""}`, { before: u.blocked === true, after: true });
   return keys;
 }
 async function unbanAccount(env, fromId, u) {
@@ -2199,7 +2219,7 @@ async function runCommand(env, fromId, chatId, cmd, args) {
       const p = await fsGet(env, "pkw_products/" + args[0]);
       if (!p) return send(env, chatId, "المنتج مش موجود.");
       await fsPatch(env, "pkw_products/" + args[0], { hidden: name === "hide" });
-      await audit(env, fromId, name === "hide" ? "إخفاء منتج" : "إظهار منتج", p.name_ar || args[0]);
+      await audit(env, fromId, name === "hide" ? "إخفاء منتج" : "إظهار منتج", p.name_ar || args[0], { before: p.hidden === true, after: name === "hide" });
       return productDetail(env, chatId, null, args[0]);
     }
     case "coupon": return cmdCoupon(env, fromId, chatId, args);
@@ -2559,7 +2579,7 @@ async function onMessage(env, msg, fromId) {
         }
         if (!patch) return send(env, chatId, "مش عارف أعدل الحقل ده.");
         await fsPatch(env, AUC_PATH + "/" + id, patch);
-        await audit(env, fromId, "تعديل مزاد", `${a.title_ar || id} · ${f.step} → ${label}`);
+        await audit(env, fromId, "تعديل مزاد", `${a.title_ar || id} · ${f.step} → ${label}`, { before: a[f.step], after: label });
         return auctionDetail(env, chatId, null, id);
       }
       if (f.kind === "site_news") {
@@ -2627,7 +2647,7 @@ async function onMessage(env, msg, fromId) {
         const t = text1(msg.text, 80);
         if (!t) return send(env, chatId, "الاسم لازم من 1 لـ 80 حرف.");
         await fsPatch(env, "pkw_categories/" + f.id, { name_ar: t });
-        await audit(env, fromId, "تعديل تصنيف", `${f.id} → ${t}`);
+        await audit(env, fromId, "تعديل تصنيف", `${f.id} → ${t}`, { before: f.id, after: t });
         await flowClear(env, chatId);
         return done(env, fromId, chatId, `التصنيف بقى <b>${esc(t)}</b>`, kb([[{ text: "التصنيف", callback_data: "cat:" + f.id }]]));
       }
@@ -2883,7 +2903,7 @@ async function onCallback(env, cq, fromId) {
       } else {
         const doc = { type: d0.type, value: key, reason: d0.reason || "", by: "bot:" + fromId, at: Date.now() };
         if (Number(d0.until || 0)) doc.until = Number(d0.until);
-        await fsCreate(env, "pkw_bans/" + key, doc);
+        await fsUpsert(env, "pkw_bans/" + key, doc);
         await audit(env, fromId, "حظر عميل", `${key}${d0.reason ? " · " + d0.reason : ""}`);
       }
       await flowClear(env, chatId);
@@ -2978,7 +2998,7 @@ async function onCallback(env, cq, fromId) {
       const cur = Array.isArray(a.perms) ? a.perms.slice() : [];
       const next = cur.includes(perm) ? cur.filter((x) => x !== perm) : cur.concat(perm);
       await fsPatch(env, "pkw_bot_admins/" + id, { perms: next });
-      await audit(env, fromId, "تعديل صلاحيات إدمن", `${a.name || id}: ${next.join(",") || "بدون"}`);
+      await audit(env, fromId, "تعديل صلاحيات إدمن", `${a.name || id}: ${next.join(",") || "بدون"}`, { before: (Array.isArray(a.perms) ? a.perms.join(",") : ""), after: next.join(",") });
       return adminDetail(env, chatId, messageId, id);
     }
     if (d.startsWith("ad:delx:")) {
@@ -3018,7 +3038,7 @@ async function onCallback(env, cq, fromId) {
       const f = await flowTake(env, chatId, "grant");
       if (!f || f.step !== "confirm") return send(env, chatId, "الخطوة انتهت — ابدأ من الأول.");
       const d0 = f.data;
-      await fsCreate(env, "pkw_wheel_grants/" + d0.uid, {
+      await fsUpsert(env, "pkw_wheel_grants/" + d0.uid, {
         extraSpins: Number(d0.extraSpins) || 0, noCooldown: !!d0.noCooldown,
         expiresAt: Number(d0.expiresAt) || 0, grantedBy: "bot:" + fromId, createdAt: Date.now(),
       });
@@ -3042,13 +3062,13 @@ async function onCallback(env, cq, fromId) {
     /* الطلبات */
     if (d.startsWith("o:l:")) { const [, , status, page] = d.split(":"); return ordersScreen(env, chatId, messageId, status || "", page); }
     if (d === "o:q") { await flowSet(env, chatId, { kind: "order_search" }); return ask(env, chatId, "اكتب رقم الطلب أو رقم الموبايل أو اسم العميل:", "PKW-XXXX"); }
-    if (d.startsWith("os:")) { const [, code, status] = d.split(":"); return setOrderStatus(env, fromId, chatId, messageId, code, status); }
+    if (d.startsWith("os:")) { const [, code, status] = d.split(":"); if (status === "cancelled") return edit(env, chatId, messageId, `إلغاء الطلب <b>${esc(code)}</b>؟ هيرجّع الكميات للمخزون.`, kb([[{ text: "❌ أيوه الغيه", callback_data: "ocy:" + code }, { text: "رجوع", callback_data: "o:" + code }]])); return setOrderStatus(env, fromId, chatId, messageId, code, status); }
     if (d.startsWith("ocy:")) {
       const code = d.slice(4);
       await flowSet(env, chatId, { kind: "cancel_reason", step: "reason", code });
       return ask(env, chatId, `سبب إلغاء الطلب <code>${esc(code)}</code>؟ (اكتب «-» لو بدون سبب)`, "العميل طلب الإلغاء");
     }
-    if (d.startsWith("ocr:")) return setOrderStatus(env, fromId, chatId, messageId, d.slice(4), "cancelled", "-");
+    if (d.startsWith("ocr:")) { const c0 = d.slice(4); return edit(env, chatId, messageId, `إلغاء الطلب <b>${esc(c0)}</b>؟ هيرجّع الكميات للمخزون.`, kb([[{ text: "❌ أيوه الغيه", callback_data: "ocy:" + c0 }, { text: "رجوع", callback_data: "o:" + c0 }]])); }
     if (d.startsWith("oc:")) {
       const code = d.slice(3);
       return edit(env, chatId, messageId, `إلغاء الطلب <b>${esc(code)}</b>؟`, kb([[{ text: "❌ أيوه الغيه", callback_data: "ocy:" + code }, { text: "رجوع", callback_data: "o:" + code }]]));
@@ -3356,7 +3376,7 @@ async function onCallback(env, cq, fromId) {
       if (used) { await answer(env, null, "المنتج في طلبات"); return edit(env, chatId, messageId, "مش هينفع أمسح المنتج — هو موجود في طلبات قديمة.\nاستخدم «إخفاء» بدل الحذف.", kb([[back("p:" + id)]])); }
       const p = await fsGet(env, "pkw_products/" + id);
       await fsDelete(env, "pkw_products/" + id);
-      await audit(env, fromId, "حذف منتج", (p && p.name_ar) || id);
+      await audit(env, fromId, "حذف منتج", (p && p.name_ar) || id, { before: p ? { name: p.name_ar || "", price: p.price, stock: p.stock, hidden: p.hidden === true } : "", after: "اتمسح" });
       return productsScreen(env, chatId, messageId, "all", 0);
     }
     if (d.startsWith("pd:")) {
