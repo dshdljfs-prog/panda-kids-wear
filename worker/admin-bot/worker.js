@@ -537,7 +537,7 @@ async function auctionDetail(env, chatId, messageId, id) {
     `تمديد تلقائي: ${Number(a.extendSec) || 0}ث لو مزايدة في آخر ${Number(a.extendWindowSec) || 0}ث\n` +
     `مهلة دفع الفايز: ${Number(a.payWindowMin) || 0} دقيقة` +
     (a.winnerUid ? `\n🏆 الفايز: ${esc(a.winnerName || a.winnerUid)} — ${money(a.finalAmount || a.topBid)}${a.orderId ? " · الطلب <code>" + esc(a.orderId) + "</code>" : ""}` : "") +
-    (winDoc ? `\n💳 حالة الدفع: ${winDoc.status === "paid" ? "مدفوع ✅" : winDoc.status === "forfeit" ? "مادفعش في المهلة ⏳" : "مستني الدفع — لحد " + clock(winDoc.dueAt)}` : "") +
+    (winDoc ? `\n💳 حالة الدفع: ${winDoc.status === "paid" ? "اتحصل ✅" : winDoc.status === "confirmed" ? "متأكد — دفع عند الاستلام لسه متحصلش" : winDoc.status === "forfeit" ? "مادفعش في المهلة ⏳" : "مستني تأكيد العميل — لحد " + clock(winDoc.dueAt)}` : "") +
     (Number(a.closedAt) && !a.winnerUid ? "\n⏹️ اتقفل بدون فايز" : "") +
     (a.forfeited ? "\n⏳ الفايز القديم مادفعش في المهلة" : "");
   const rows = [
@@ -547,7 +547,7 @@ async function auctionDetail(env, chatId, messageId, id) {
     [{ text: "🔁 التمديد", callback_data: "aucf:extendSec:" + id }, { text: "⏳ مهلة الدفع", callback_data: "aucf:payWindowMin:" + id }],
     [{ text: "🛒 شراء فوري", callback_data: "aucf:buyNow:" + id }, { text: "🚧 حد أعلى", callback_data: "aucf:maxBid:" + id }],
     [{ text: "👥 المشاركون", callback_data: "aucp:l:" + id }, { text: "🧾 آخر المزايدات", callback_data: "aucb:" + id }],
-    ...(winDoc && winDoc.status === "pending" ? [[{ text: "✅ اتأكد إنه دفع", callback_data: "aucpaid:" + id }]] : []),
+    ...(winDoc && winDoc.status === "confirmed" ? [[{ text: "💰 استلمت الفلوس", callback_data: "aucpay:" + id }]] : []),
     [{ text: "🗑️ حذف المزاد", callback_data: "auc:d:" + id }],
     [back("auc:h", "🔨 المزادات")],
   ];
@@ -684,8 +684,13 @@ async function pollAuctions(env, owner) {
       await fsPatch(env, "pkw_auction_winners/" + w.auctionId, { status: "forfeit", forfeitedAt: now });
       continue;
     }
-    if (order && (order.status === "delivered" || order.status === "shipped" || order.status === "confirmed")) {
+    /* الفلوس بتتحصل عند التسليم بس — الشحن/التأكيد = confirmed مش paid */
+    if (order && order.status === "delivered") {
       await fsPatch(env, "pkw_auction_winners/" + w.auctionId, { status: "paid", paidAt: now });
+      continue;
+    }
+    if (order && (order.status === "shipped" || order.status === "confirmed")) {
+      await fsPatch(env, "pkw_auction_winners/" + w.auctionId, { status: "confirmed", confirmedAt: now });
       continue;
     }
     if (order) await fsPatch(env, "pkw_orders/" + w.orderId, { status: "cancelled", cancelReason: "عدم الدفع في مهلة المزاد", cancelledAt: now });
@@ -839,13 +844,24 @@ async function financeScreen(env, chatId, messageId) {
   const top = Object.entries(byItem).sort((a, b) => b[1] - a[1]).slice(0, 5)
     .map(([id, q], i) => `${i + 1}. ${esc((prods.find((p) => p.id === id) || {}).name_ar || id)} — ${q}`).join("\n");
   const lastExp = expenses.slice(0, 5).map((e) => `• ${clock(Number(e.at) || 0)} · ${money(e.amount)} · ${esc(clip(e.note || "", 30))}`).join("\n");
+  /* فلوس المزادات: مستني تأكيد / متأكد (COD لسه متحصلش) / اتحصل — مش كلها دخل */
+  let wins = [];
+  try { wins = await fsQuery(env, "pkw_auction_winners", { limit: 300 }); } catch (e) { wins = []; }
+  const wsum = (a) => a.reduce((n, w) => n + Number(w.amount || 0), 0);
+  const wPend = wins.filter((w) => String(w.status || "") === "pending");
+  const wConf = wins.filter((w) => String(w.status || "") === "confirmed");
+  const wPaid = wins.filter((w) => String(w.status || "") === "paid");
+  const aucLine = wins.length
+    ? `\n<b>فلوس المزادات</b>\nمستني تأكيد العميل: ${wPend.length} · ${money(wsum(wPend))}\nمتأكد (دفع عند الاستلام لسه متحصلش): ${wConf.length} · ${money(wsum(wConf))}\nاتحصل: ${wPaid.length} · ${money(wsum(wPaid))}\n`
+    : "";
   const text = `💰 <b>المالية</b>\n` +
     `مبيعات النهاردة: <b>${money(sum(today))}</b> (${today.length} طلب)\n` +
     `مبيعات الشهر: <b>${money(sum(month))}</b> (${month.length} طلب)\n` +
     `مصروفات الشهر: <b>${money(monthExp)}</b>\n` +
     `صافي الشهر: <b>${money(sum(month) - monthExp)}</b>\n\n` +
-    `مدفوع (اتسلّم): ${paid.length} · ${money(sum(paid))}\n` +
-    `معلّق: ${pending.length} · ${money(sum(pending))}\n\n` +
+    `اتحصل (اتسلّم): ${paid.length} · ${money(sum(paid))}\n` +
+    `معلّق: ${pending.length} · ${money(sum(pending))}\n` +
+    aucLine + `\n` +
     (top ? `<b>الأكثر مبيعًا (الشهر)</b>\n${top}\n` : "") +
     (lastExp ? `\n<b>آخر المصروفات</b>\n${lastExp}` : "\nمفيش مصروفات متسجلة.");
   return edit(env, chatId, messageId, text, kb([
@@ -2772,6 +2788,7 @@ async function onCallback(env, cq, fromId) {
     if (d === "m:home") return dashboardScreen(env, chatId, messageId, fromId);
     if (d === "lg:l") return logScreen(env, chatId, messageId);
     if (d === "lg:x") return;
+    if (d === "fin:h") return financeScreen(env, chatId, messageId);
     if (d === "st:h") return statsScreen(env, chatId, messageId);
     if (d === "st:sum") return dailySummary(env, chatId, messageId);
 
@@ -3563,6 +3580,26 @@ async function onCallback(env, cq, fromId) {
     if (d.startsWith("auc:d:")) {
       const id = d.slice(6);
       return edit(env, chatId, messageId, "متأكد تحذف المزاد؟ المزايدات المسجلة بتفضل في السجل لكن المزاد مش هيظهر للعملاء.", kb([[{ text: "🗑️ أيوه احذفه", callback_data: "auc:dd:" + id }, { text: "رجوع", callback_data: "auc:" + id }]]));
+    }
+    if (d.startsWith("aucpay:c:")) {
+      const id = d.slice(9);
+      const w = await fsGet(env, "pkw_auction_winners/" + id).catch(() => null);
+      if (!w) return edit(env, chatId, messageId, "مفيش فايز مسجل للمزاد ده.", kb([[back("auc:" + id, "🔨 المزاد")]]));
+      if (w.status !== "confirmed") return edit(env, chatId, messageId, "الحالة اتغيرت — راجع المزاد تاني.", kb([[back("auc:" + id, "🔨 المزاد")]]));
+      const now = Date.now();
+      await fsPatch(env, "pkw_auction_winners/" + id, { status: "paid", paidAt: now, collectedBy: "bot:" + fromId });
+      await audit(env, fromId, "تحصيل فلوس مزاد", `${id} · ${w.name || w.uid} · ${money(w.amount)}`);
+      return auctionDetail(env, chatId, messageId, id);
+    }
+    if (d.startsWith("aucpay:")) {
+      const id = d.slice(7);
+      const w = await fsGet(env, "pkw_auction_winners/" + id).catch(() => null);
+      if (!w) return edit(env, chatId, messageId, "مفيش فايز مسجل للمزاد ده.", kb([[back("auc:" + id, "🔨 المزاد")]]));
+      if (w.status === "paid") return edit(env, chatId, messageId, "الفلوس متسجلة محصلة خلاص ✅", kb([[back("auc:" + id, "🔨 المزاد")]]));
+      if (w.status !== "confirmed") return edit(env, chatId, messageId, "العميل لسه مأكدش الطلب — التحصيل بيتسجل بعد التأكيد.", kb([[back("auc:" + id, "🔨 المزاد")]]));
+      return edit(env, chatId, messageId,
+        `تأكيد تحصيل ${money(w.amount)} من <b>${esc(w.name || w.uid)}</b>؟\nالطلب <code>${esc(w.orderId || "")}</code> — ده بيسجل إن الفلوس اتقبضت فعلًا.`,
+        kb([[{ text: "💰 أيوه اتحصلت", callback_data: "aucpay:c:" + id }], [{ text: "رجوع", callback_data: "auc:" + id }]]));
     }
     if (d.startsWith("auc:dd:")) {
       const id = d.slice(7);

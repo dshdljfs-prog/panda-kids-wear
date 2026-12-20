@@ -396,9 +396,9 @@ async function orderComplete(env, body, origin) {
     writes.push({
       update: {
         name: `${DOCS}/pkw_auction_winners/${encodeURIComponent(String(o.auctionId))}`,
-        fields: { status: V.s("paid"), paidAt: V.i(now) },
+        fields: { status: V.s("confirmed"), confirmedAt: V.i(now) },
       },
-      updateMask: { fieldPaths: ["status", "paidAt"] },
+      updateMask: { fieldPaths: ["status", "confirmedAt"] },
     });
   }
   try { await fsCommit(env, writes); }
@@ -493,8 +493,16 @@ export default {
       if (dup) return json({ ok: true, code: dup.code || dup.id, duplicate: true, subtotal: dup.subtotal, shipping: dup.shipping, discount: dup.discount, total: dup.total }, 200, origin);
     }
     const hourAgo = nowMs0 - 3600e3, dayAgo = nowMs0 - 86400e3;
+    /* حد الرقم بيتحسب على رقم الحساب المسجل لو فيه حساب — مش على الرقم اللي بيتكتب في الفورم */
+    let acctPhone = "";
+    if (uid) {
+      const u = await fsGet(env, "pkw_users/" + encodeURIComponent(uid)).catch(() => null);
+      const ud = docData(u) || {};
+      acctPhone = String(ud.phone || ud.phoneNumber || "").replace(/[^0-9]/g, "");
+    }
+    const limitPhone = acctPhone || customer.phone;
     const ipCount = ip ? recentOrders.filter((o) => Number(o.createdAt || 0) >= hourAgo && String(o.ip || "") === ip).length : 0;
-    const phoneCount = recentOrders.filter((o) => Number(o.createdAt || 0) >= dayAgo && String(o.phone || "") === customer.phone).length;
+    const phoneCount = recentOrders.filter((o) => Number(o.createdAt || 0) >= dayAgo && String(o.phone || "") === limitPhone).length;
     if (ip && ipCount >= 5) return json({ ok: false, reason: "بعتت طلبات كتير من نفس الاتصال — استنى شوية وجرب تاني أو كلّمنا على واتساب", code: "rate_ip" }, 429, origin);
     if (phoneCount >= 3) return json({ ok: false, reason: "الرقم ده عمل طلبات كتير النهاردة — كلّمنا على واتساب ونكمّل طلبك", code: "rate_phone" }, 429, origin);
 
@@ -614,7 +622,7 @@ export default {
       createdAt: V.i(nowMs),
       lang: V.s(lang),
       ip: V.s(ip || ""),
-      phone: V.s(customer.phone),
+      phone: V.s(limitPhone),
       idem: V.s(idem || ""),
       server: V.b(true)
     };

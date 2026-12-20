@@ -926,6 +926,41 @@ assert.equal(plain(store.get("pkw_auction_winners/ACLOSE1")).status, "forfeit");
 assert.equal(plain(store.get("pkw_products/pk-auc2")).stock, 4, "المخزون رجع بعد عدم السداد");
 ok("auctions phase 3: close, winner, winner order, stock, no-bid auction, forfeit");
 
+/* المرحلة ٣ب: التأكيد ≠ التحصيل — confirmed للطلب المتأكد، paid للفلوس اللي اتحصلت بس */
+put("pkw_products/pk-auc3", { name_ar: "منتج تحصيل", price: 300, stock: 5, hidden: false, createdAt: 3, images: [] });
+put("pkw_auctions/ACLOSE3", { id: "ACLOSE3", title_ar: "مزاد تحصيل", productId: "pk-auc3", priceStart: 200, minIncrement: 20, startAt: Date.now() - 3600e3, endAt: Date.now() - 60000, active: true, extendSec: 30, extendWindowSec: 120, payWindowMin: 60, bidderUids: ["u3"], topBid: 240, topUid: "u3", topName: "***" });
+put("pkw_bids/B3", { auctionId: "ACLOSE3", uid: "u3", name: "***", amount: 240, at: Date.now() - 120000, status: "ok" });
+await worker.scheduled({ scheduledTime: Date.now() + 180000 }, env, { waitUntil() {} });
+await new Promise((r) => setTimeout(r, 80));
+const w3 = plain(store.get("pkw_auction_winners/ACLOSE3"));
+assert.equal(w3.status, "pending");
+const o3key = "pkw_orders/" + w3.orderId;
+/* العميل أكد الطلب من صفحة الدفع → الحالة confirmed مش paid */
+put(o3key, { ...plain(store.get(o3key)), status: "confirmed", customerConfirmedAt: Date.now() });
+put("pkw_auction_winners/ACLOSE3", { ...w3, dueAt: Date.now() - 1000 });
+await worker.scheduled({ scheduledTime: Date.now() + 240000 }, env, { waitUntil() {} });
+await new Promise((r) => setTimeout(r, 80));
+assert.equal(plain(store.get("pkw_auction_winners/ACLOSE3")).status, "confirmed", "المتأكد ميتحولش paid");
+assert.notEqual(plain(store.get(o3key)).status, "cancelled", "المتأكد ميتلغيش بعد المهلة");
+/* زر التحصيل محتاج تأكيد صريح */
+await post(cb("auc:ACLOSE3"));
+await post(cb("aucpay:ACLOSE3"));
+assert.match(lastEdit().body.text, /تأكيد تحصيل/);
+assert.equal(plain(store.get("pkw_auction_winners/ACLOSE3")).status, "confirmed", "مفيش تغيير قبل التأكيد");
+await post(cb("aucpay:c:ACLOSE3"));
+assert.equal(plain(store.get("pkw_auction_winners/ACLOSE3")).status, "paid");
+assert.ok(plain(store.get("pkw_auction_winners/ACLOSE3")).paidAt);
+assert.ok([...store.keys()].some((k) => k.startsWith("pkw_logs/") && /تحصيل فلوس مزاد/.test(plain(store.get(k)).action || "")));
+/* المالية بتفرّق بين التلات حالات */
+put("pkw_auction_winners/APEND", { auctionId: "APEND", uid: "u4", name: "أ", amount: 100, status: "pending", dueAt: Date.now() + 60000, orderId: "X1" });
+await post(cb("fin:h"));
+const finText = lastEdit().body.text;
+assert.match(finText, /فلوس المزادات/);
+assert.match(finText, /مستني تأكيد العميل/);
+assert.match(finText, /متأكد \(دفع عند الاستلام لسه متحصلش\)/);
+assert.match(finText, /اتحصل/);
+ok("auctions: confirmed vs paid, explicit collection confirm, money buckets");
+
 
 /* تنبيه أمني: صف جديد بـkind=security بيتبعت للمالك على تلجرام */
 await runCron(Date.now());

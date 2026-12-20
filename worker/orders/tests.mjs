@@ -50,6 +50,7 @@ const products = { "pk-a": { name_ar: "منتج أ", price: 100, stock: 10, hidd
 const shopCfg = { shipping: 50, shippingConfirmed: true, freeOver: 0 };
 let commitStatus = 200;
 let bans = {};
+let users = {};
 let blocks = {};
 let auction = {};
 
@@ -96,6 +97,10 @@ globalThis.fetch = async (url, opts = {}) => {
     return products[id] ? new Response(JSON.stringify(doc(products[id], path)), { status: 200 }) : new Response("{}", { status: 404 });
   }
   if (path === "pkw_public/config") return new Response(JSON.stringify(doc(shopCfg, path)), { status: 200 });
+  if (path.startsWith("pkw_users/")) {
+    const id = decodeURIComponent(path.split("/")[1] || "");
+    return users[id] ? new Response(JSON.stringify(doc(users[id], path)), { status: 200 }) : new Response("{}", { status: 404 });
+  }
   if (path.startsWith("pkw_bans/")) {
     const id = path.split("/")[1];
     return bans[id] ? new Response(JSON.stringify(doc(bans[id], path)), { status: 200 }) : new Response("{}", { status: 404 });
@@ -259,6 +264,12 @@ ordersList = [0, 1, 2].map((i) => ({ id: "P" + i, code: "P" + i, createdAt: Date
 o = await postOrder(orderBody({ idem: "IDEM-PHONE", customer: { name: "منى محمد", phone: "01000000077", address: "٥ شارع الجيزة، الجيزة", gov: "الجيزة" } }), "8.8.8.9");
 check("رابع طلب بنفس الرقم في اليوم بيترفض بـ429", o.status === 429 && o.body.code === "rate_phone", o);
 
+ordersList = [0, 1, 2].map((i) => ({ id: "A" + i, code: "A" + i, createdAt: Date.now() - 3600000 * (i + 1), ip: "7.7.7." + i, phone: "01000000088" }));
+users = { uidx: { name: "حساب مسجل", phone: "01000000088" } };
+o = await postOrder(orderBody({ idem: "IDEM-ACCT", uid: "uidx", customer: { name: "اسم تاني", phone: "01000000099", address: "٩ شارع الجيزة، الجيزة", gov: "الجيزة" } }), "7.7.7.9");
+check("حد الرقم بيتحسب على رقم الحساب مش رقم الفورم", o.status === 429 && o.body.code === "rate_phone", o);
+users = {};
+
 ordersList = [];
 commitStatus = 400;
 const badBid = await bid({ idToken: idToken("uid77"), auctionId: "AUC1", amount: 5000 });
@@ -314,7 +325,7 @@ const orderW = w && w[0] && w[0].update.fields;
 check("التأكيد بيرجع ok والطلب بيبقى confirmed", r2.status === 200 && r2.body.ok === true && r2.body.order.status === "confirmed", r2);
 check("العنوان والرقم بيتكتبوا على الطلب", orderW && orderW.customer.mapValue.fields.address.stringValue === goodAddr.address && orderW.customer.mapValue.fields.phone.stringValue === goodAddr.phone, orderW && orderW.customer);
 check("حالة الطلب على السيرفر confirmed", orderW && orderW.status.stringValue === "confirmed", orderW && orderW.status);
-check("وثيقة الفايز بتتحول paid", w && w[1] && w[1].update.fields.status.stringValue === "paid", w && w[1]);
+check("وثيقة الفايز بتتحول confirmed (COD لسه متحصلش)", w && w[1] && w[1].update.fields.status.stringValue === "confirmed", w && w[1]);
 check("السعر مش بيتغير من العميل", r2.body.order.total === 110 && orderW && orderW.total === undefined, r2.body.order.total);
 
 ordersById["PKW-TEST0002"] = aucOrder({ id: "PKW-TEST0002", code: "PKW-TEST0002", status: "confirmed" });
