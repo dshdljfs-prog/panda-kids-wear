@@ -169,7 +169,8 @@ service cloud.firestore {
  match /pkw_logs/{id} {
  allow read: if can('logs');
  allow create: if can('dashboard') || can('products') || can('orders') || can('customers') || can('coupons') || can('banners') || can('settings');
- allow update, delete: if isAdmin();
+ // السجل append-only: قراءة لمن له صلاحية السجل، وإضافة لأي دور من أدوار الفريق عشان مفيش عملية موظف تعدي من غير ما تتسجل.
+ allow update, delete: if false; // ممنوع التعديل والحذف تمامًا — حتى للأدمن، عشان السجل مايتلعبش فيه.
  }
 
  // ---------- orders (public checkout, owner or admin read, admin update) ----------
