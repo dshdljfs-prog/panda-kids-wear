@@ -729,9 +729,40 @@ async function closeAuction(env, owner, a) {
   await send(env, owner, `🏆 <b>${esc(a.title_ar || id)}</b> انتهى\nالفايز: ${esc(winnerName)} · ${money(amount)}\nالطلب: <code>${code}</code> · مهلة الدفع ${Number(a.payWindowMin) || 120} دقيقة`,
     kb([[{ text: "📄 الطلب", callback_data: "o:" + code }], [{ text: "🔨 المزاد", callback_data: "auc:" + id }]]));
 }
+/* مزاد بدأ: إشعار اللي سجلوا قبل ما يبدأ */
+async function notifyAuctionStart(env, a) {
+  let uids = [];
+  try {
+    const regs = await fsQuery(env, "pkw_auction_regs", { limit: 300, where: { fieldFilter: { field: { fieldPath: "auctionId" }, op: "EQUAL", value: { stringValue: String(a.id) } } } });
+    uids = [...new Set(regs.map((r) => String(r.uid || "")).filter(Boolean))];
+  } catch (e) { console.log("auc_regs_fail", a.id, e.message); }
+  let sent = 0;
+  try {
+    const subs = await pushSubs(env);
+    for (const uid of uids.slice(0, 200)) {
+      for (const sub of subs.filter((x) => x.uid === uid).slice(0, 5)) {
+        try {
+          await sendPush(env, sub, { title: "المزاد بدأ", body: (a.title_ar || a.id) + " — ابدأ زايد دلوقتي", url: "/auction.html?id=" + a.id, tag: "auc-start-" + a.id });
+          sent++;
+        } catch (e) {}
+      }
+    }
+  } catch (e) { console.log("auc_start_push_fail", a.id, e.message); }
+  await fsPatch(env, AUC_PATH + "/" + a.id, { notifiedStart: Date.now() }).catch(() => {});
+  console.log("auction_started", a.id, uids.length, sent);
+}
+
 async function pollAuctions(env, owner) {
   const now = Date.now();
   const list = await fsQuery(env, AUC_PATH, { limit: 100 });
+  /* مزاد بدأ دلوقتي: بلّغ المسجلين قبل ما نكمل */
+  for (const a of list) {
+    if (a.deleted === true || a.cancelled === true || a.active === false) continue;
+    if (Number(a.notifiedStart || 0)) continue;
+    if (!Number(a.startAt || 0) || Number(a.startAt) > now) continue;
+    if (Number(a.endAt || 0) <= now) continue;
+    try { await notifyAuctionStart(env, a); } catch (e) { console.log("auc_start_fail", a.id, e.message); }
+  }
   for (const a of list) {
     if (a.deleted === true || a.cancelled === true) continue;
     if (Number(a.closedAt || 0)) continue;
@@ -3891,7 +3922,7 @@ async function pollSecurity(env, owner) {
   const st = await getState(env);
   const since = Number(st.secSince || 0);
   if (!since) { await patchState(env, { secSince: Date.now() }); return; }
-  const rows = await fsQuery(env, "pkw_logs", { limit: 20, where: { fieldFilter: { field: { fieldPath: "at" }, op: "GREATER_THAN", value: { integerValue: String(since) } } } });
+  const rows = await fsQuery(env, "pkw_logs", { limit: 20, orderBy: "at", dir: "DESCENDING", where: { fieldFilter: { field: { fieldPath: "at" }, op: "GREATER_THAN", value: { integerValue: String(since) } } } });
   const sec = rows.filter((r) => String(r.kind || "") === "security");
   let maxAt = since;
   for (const r of rows) maxAt = Math.max(maxAt, Number(r.at || 0));
