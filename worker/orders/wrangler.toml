@@ -4,6 +4,8 @@ compatibility_date = "2026-12-01"
 
 [vars]
 PROJECT_ID = "boda-store-44a77"
+# بصمة النسخة اللي اتنشرت — بتتحدث مع كل نشر عشان /health يطابق main
+BUILD_ID = "pending"
 
 [observability.logs]
 enabled = true

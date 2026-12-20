@@ -411,6 +411,10 @@ export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
+    /* /health: بصمة النسخة المنشورة — للمطابقة الأوتوماتيك مع main */
+    if (request.method === "GET" && new URL(request.url).pathname === "/health") {
+      return json({ ok: true, service: "panda-orders", build: env.BUILD_ID || "" }, 200, origin);
+    }
     if (request.method !== "POST") return json({ ok: false, error: "method" }, 405, origin);
     const url = new URL(request.url);
     if (url.pathname.endsWith("/order-view") || url.pathname.endsWith("/order-complete")) {

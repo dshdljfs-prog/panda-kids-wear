@@ -651,7 +651,7 @@ export default {
  try {
  let res;
  if (url.pathname === "/" || url.pathname === "/health") {
- res = json({ ok: true, service: "panda-lucky-wheel", prefix: P(env), at: now() });
+ res = json({ ok: true, service: "panda-lucky-wheel", prefix: P(env), at: now(), build: env.BUILD_ID || "" });
  } else if (url.pathname === "/v1/config") res = await configRoute(env);
  else if (url.pathname === "/v1/state" && req.method === "POST") res = await stateRoute(req, env);
  else if (url.pathname === "/v1/spin" && req.method === "POST") res = await spinRoute(req, env);
