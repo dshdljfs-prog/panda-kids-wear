@@ -9,5 +9,5 @@ Disallow: /en/cart.html
 Disallow: /en/checkout.html
 Disallow: /en/account.html
 
-Sitemap: https://dshdljfs-prog.github.io/panda-kids-wear/sitemap.xml
-Sitemap: https://dshdljfs-prog.github.io/panda-kids-wear/en/sitemap.xml
+Sitemap: https://panda-kids-wear.pages.dev/sitemap.xml
+Sitemap: https://panda-kids-wear.pages.dev/en/sitemap.xml
