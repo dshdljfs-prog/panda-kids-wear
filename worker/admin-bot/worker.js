@@ -4030,7 +4030,7 @@ export default {
     kvReset();
     const url = new URL(req.url);
     const origin = req.headers.get("origin") || "*";
-    const corsOrigin = /^(https:\/\/dshdljfs-prog\.github\.io|http:\/\/localhost:8080)$/.test(origin) ? origin : "https://dshdljfs-prog.github.io";
+    const corsOrigin = /^(https:\/\/dshdljfs-prog\.github\.io|https:\/\/panda-kids-wear\.pages\.dev|https:\/\/[a-z0-9-]+\.panda-kids-wear\.pages\.dev|http:\/\/localhost:8080)$/.test(origin) ? origin : "https://dshdljfs-prog.github.io";
     const cors = {
       "access-control-allow-origin": corsOrigin,
       "access-control-allow-methods": "GET,OPTIONS",
