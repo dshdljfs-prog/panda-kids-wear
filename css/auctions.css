@@ -88,6 +88,7 @@
 .auc-win-card p { color: #c9c0ae; font-size: 13.5px; line-height: 1.75; margin: 0 0 16px; }
 .auc-win-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .auc-win-actions .btn { flex: 1 1 150px; }
+@media (max-width: 430px) { .auc-win-actions { flex-direction: column; } .auc-win-actions .btn { flex: 1 1 auto; width: 100%; } .auc-win-card { padding-bottom: 26px; } }
 .auc-win-close { position: absolute; top: 10px; inset-inline-end: 12px; width: 34px; height: 34px; border-radius: 50%;
   border: 1px solid rgba(255,255,255,.14); background: rgba(0,0,0,.35); color: #e8dcc0; font-size: 20px; line-height: 1; cursor: pointer; }
 .auc-confetti { position: absolute; inset: 0; overflow: hidden; border-radius: 26px; pointer-events: none; }
