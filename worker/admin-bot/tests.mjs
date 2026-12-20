@@ -857,6 +857,41 @@ await new Promise((r) => setTimeout(r, 50));
 assert.equal(kvPuts.filter((k) => k === "mark:stock:pk-b").length, 1, "الكتابة بتحصل عند تغيير المستوى بس");
 ok("KV budget: stock poll writes only when the level changes");
 
+/* المرحلة ١ من المزادات: إنشاء مزاد من البوت */
+put("pkw_products/pk-auc", { name_ar: "بيجامة مزاد", price: 400, stock: 3, hidden: false, createdAt: 2, images: [] });
+await post(cb("auc:h"));
+assert.match(lastOut().body.text, /إدارة المزادات/);
+await post(cb("auc:new"));
+await post(cb("auc:np:pk-auc"));
+await post(msg("300"));
+await post(msg("50"));
+await post(msg("-"));
+await post(msg("2026-12-27 21:00"));
+assert.match(lastOut().body.text, /مزاد جديد/);
+await post(cb("auc:ok"));
+const aucKeys = [...store.keys()].filter((k) => k.startsWith("pkw_auctions/"));
+assert.equal(aucKeys.length, 1);
+const auc = plain(store.get(aucKeys[0]));
+assert.equal(auc.title_ar, "بيجامة مزاد");
+assert.equal(auc.priceStart, 300);
+assert.equal(auc.minIncrement, 50);
+assert.equal(auc.productId, "pk-auc");
+assert.ok(auc.endAt > auc.startAt);
+assert.equal(auc.active, true);
+const aucId = aucKeys[0].split("/")[1];
+await post(cb("auc:" + aucId));
+assert.match(lastOut().body.text, /بيجامة مزاد/);
+await post(cb("auc:t:" + aucId));
+assert.equal(plain(store.get(aucKeys[0])).active, false);
+await post(cb("auc:t:" + aucId));
+assert.equal(plain(store.get(aucKeys[0])).active, true);
+await post(cb("aucf:priceStart:" + aucId));
+await post(msg("250"));
+assert.equal(plain(store.get(aucKeys[0])).priceStart, 250);
+await post(msg("/auctions"));
+assert.match(lastSend().body.text, /إدارة المزادات/);
+ok("auctions phase 1: create from a store product, toggle, edit price, /auctions");
+
 /* أوامر السلاش */
 await post(msg("/help"));
 assert.match(lastSend().body.text, /الأوامر/);

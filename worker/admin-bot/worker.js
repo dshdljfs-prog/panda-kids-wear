@@ -224,6 +224,7 @@ function permFor(data) {
   if (data.startsWith("rv:")) return "reviews";
   if (data.startsWith("c:")) return "coupons";
   if (data.startsWith("w:") || data.startsWith("wg:")) return "wheel";
+  if (data.startsWith("auc")) return "settings";
   if (data.startsWith("site:")) return "settings";
   if (data.startsWith("s:")) return "settings";
   return null;
@@ -281,6 +282,7 @@ function menuKb(p) {
   if (has("wheel")) line4.push({ text: "🎡 عجلة الحظ", callback_data: "w:h" });
   if (has("settings")) line4.push({ text: "⚙️ الإعدادات", callback_data: "s:h" });
   if (has("settings")) line4.push({ text: "🌐 إدارة الموقع", callback_data: "site:h" });
+  if (has("settings")) line4.push({ text: "🔨 المزادات", callback_data: "auc:h" });
   if (line4.length) rows.push(line4);
   const line5 = [];
   if (has("orders")) line5.push({ text: "📊 الأرقام", callback_data: "st:h" });
@@ -465,6 +467,122 @@ async function siteImgAsk(env, chatId, target) {
   await flowSet(env, chatId, { kind: "site_img", step: "photo", target });
   const what = target === "logo" ? "شعار المتجر (يفضل مربع أو دائري)" : target === "hero" ? "صورة واجهة الصفحة الرئيسية" : "صورة البانر (عرضية)";
   return ask(env, chatId, `ابعت ${what} كصورة دلوقتي.`, "صورة");
+}
+
+/* ============================ مزادات PANDA ============================ */
+const AUC_PATH = "pkw_auctions";
+const AUC_STATES = { scheduled: "لم يبدأ ⏳", live: "مباشر 🔥", ended: "منتهي ⏹️", paused: "متوقف ⏸️", cancelled: "ملغي ✖️" };
+function aucState(a, now) {
+  const t = Number(now || Date.now());
+  if (!a) return "ended";
+  if (a.cancelled === true) return "cancelled";
+  if (a.active === false) return "paused";
+  if (t < Number(a.startAt || 0)) return "scheduled";
+  if (t >= Number(a.endAt || 0)) return "ended";
+  return "live";
+}
+function aucPrice(a) { return Number(a.topBid) || Number(a.priceStart) || 0; }
+function aucNext(a) { return aucPrice(a) + (Number(a.minIncrement) || 0); }
+function aucWhen(ms) { return ms ? clock(ms) : "—"; }
+function cairoToMs(raw) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2}))?$/.exec(String(raw || "").trim());
+  if (!m) return null;
+  const y = +m[1], mo = +m[2] - 1, d = +m[3], h = +(m[4] || 21), mi = +(m[5] || 0);
+  const base = Date.UTC(y, mo, d, h, mi, 0);
+  let t = base - cairoOffset(base);
+  const off2 = cairoOffset(t);
+  if (base - off2 !== t) t = base - off2;
+  return Number.isFinite(t) ? t : null;
+}
+function aucPriceLabel(a) {
+  const st = aucState(a);
+  if (st === "live") return `أعلى مزايدة: ${a.topBid ? money(a.topBid) : "لسه مفيش"}`;
+  if (st === "scheduled") return `سعر البداية: ${money(a.priceStart)}`;
+  return a.winnerUid ? `اتبيع بـ ${money(a.topBid)}` : "انتهى بدون مزايدة";
+}
+async function auctionsScreen(env, chatId, messageId) {
+  const all = await fsQuery(env, AUC_PATH, { limit: 100 });
+  const now = Date.now();
+  const by = { live: [], scheduled: [], ended: [], paused: [], cancelled: [] };
+  for (const a of all) by[aucState(a, now)].push(a);
+  for (const k of Object.keys(by)) by[k].sort((x, y) => Number(y.endAt || 0) - Number(x.endAt || 0));
+  const rows = [];
+  for (const a of by.live.slice(0, 6)) rows.push([{ text: `🔥 ${clip(a.title_ar || a.id, 32)} · ${money(aucPrice(a))} · ${Number(a.bidders) || 0} مشارك`, callback_data: "auc:" + a.id }]);
+  for (const a of by.scheduled.slice(0, 4)) rows.push([{ text: `⏳ ${clip(a.title_ar || a.id, 32)} · يبدأ ${aucWhen(a.startAt)}`, callback_data: "auc:" + a.id }]);
+  for (const a of by.ended.slice(0, 4)) rows.push([{ text: `⏹️ ${clip(a.title_ar || a.id, 32)} · ${a.winnerUid ? "فايز: " + clip(a.winnerName || a.winnerUid, 16) : "بدون فايز"}`, callback_data: "auc:" + a.id }]);
+  rows.push([{ text: "➕ مزاد جديد", callback_data: "auc:new" }]);
+  rows.push([{ text: "📊 إحصائيات", callback_data: "auc:stats" }]);
+  rows.push([back("m:home", "🏠 القائمة")]);
+  const text = `🔨 <b>إدارة المزادات</b>\n` +
+    `مباشر: ${by.live.length} · لم يبدأ: ${by.scheduled.length} · منتهي: ${by.ended.length}` +
+    (by.paused.length ? ` · متوقف: ${by.paused.length}` : "") +
+    `\nإجمالي المزادات: ${all.length}`;
+  return edit(env, chatId, messageId, text, kb(rows));
+}
+async function auctionDetail(env, chatId, messageId, id) {
+  const a = await fsGet(env, AUC_PATH + "/" + id);
+  if (!a) return edit(env, chatId, messageId, "المزاد مش موجود.", kb([[back("auc:h", "🔨 المزادات")]]));
+  const st = aucState(a);
+  const bids = await fsQuery(env, "pkw_bids", { limit: 100 });
+  const mine = bids.filter((b) => b.auctionId === id && b.status !== "void");
+  const text = `🔨 <b>${esc(a.title_ar || id)}</b>\n` +
+    `الحالة: <b>${AUC_STATES[st]}</b>\n` +
+    `المنتج: ${a.productId ? "<code>" + esc(a.productId) + "</code>" : "مخصص"}\n` +
+    `يبدأ: ${aucWhen(a.startAt)}\nينتهي: ${aucWhen(a.endAt)}\n` +
+    `سعر البداية: ${money(a.priceStart)} · أقل زيادة: ${money(a.minIncrement)}\n` +
+    `أعلى مزايدة: <b>${a.topBid ? money(a.topBid) : "—"}</b>${a.topName ? " · " + esc(a.topName) : ""}\n` +
+    `المشاركون: ${Number(a.bidders) || 0} · المزايدات: ${mine.length}\n` +
+    `شراء فوري: ${Number(a.buyNow) ? money(a.buyNow) : "—"} · الحد الأعلى: ${Number(a.maxBid) ? money(a.maxBid) : "—"}\n` +
+    `تمديد تلقائي: ${Number(a.extendSec) || 0}ث لو مزايدة في آخر ${Number(a.extendWindowSec) || 0}ث\n` +
+    `مهلة دفع الفايز: ${Number(a.payWindowMin) || 0} دقيقة` +
+    (a.winnerUid ? `\n🏆 الفايز: ${esc(a.winnerName || a.winnerUid)} — ${money(a.topBid)}` : "");
+  const rows = [
+    [{ text: a.active === false ? "▶️ تشغيل" : "⏸️ إيقاف", callback_data: "auc:t:" + id }, { text: "✏️ العنوان", callback_data: "aucf:title:" + id }],
+    [{ text: "💵 سعر البداية", callback_data: "aucf:priceStart:" + id }, { text: "➕ أقل زيادة", callback_data: "aucf:minIncrement:" + id }],
+    [{ text: "⏰ البداية", callback_data: "aucf:startAt:" + id }, { text: "🏁 النهاية", callback_data: "aucf:endAt:" + id }],
+    [{ text: "🔁 التمديد", callback_data: "aucf:extendSec:" + id }, { text: "⏳ مهلة الدفع", callback_data: "aucf:payWindowMin:" + id }],
+    [{ text: "🛒 شراء فوري", callback_data: "aucf:buyNow:" + id }, { text: "🚧 حد أعلى", callback_data: "aucf:maxBid:" + id }],
+    [{ text: "👥 المشاركون", callback_data: "aucp:l:" + id }, { text: "🧾 آخر المزايدات", callback_data: "aucb:" + id }],
+    [{ text: "🗑️ حذف المزاد", callback_data: "auc:d:" + id }],
+    [back("auc:h", "🔨 المزادات")],
+  ];
+  return edit(env, chatId, messageId, text, kb(rows));
+}
+async function auctionPickProduct(env, chatId, page) {
+  const all = await allProducts(env);
+  const list = all.filter((p) => p.hidden !== true).slice(0, 30);
+  const pages = Math.max(1, Math.ceil(list.length / 8));
+  const p = Math.min(Math.max(0, Number(page) || 0), pages - 1);
+  const rows = list.slice(p * 8, p * 8 + 8).map((x) => [{ text: clip(`${x.name_ar || x.id} · ${money(x.price)} · مخزون ${Number(x.stock) || 0}`, 50), callback_data: "auc:np:" + x.id }]);
+  rows.push([{ text: "✍️ مزاد بمنتج مخصص (صورة ووصف)", callback_data: "auc:npc" }]);
+  if (pages > 1) rows.push([{ text: "⬅️", callback_data: "auc:pp:" + Math.max(0, p - 1) }, { text: `${p + 1}/${pages}`, callback_data: "auc:pp:" + p }, { text: "➡️", callback_data: "auc:pp:" + Math.min(pages - 1, p + 1) }]);
+  return send(env, chatId, "اختار <b>المنتج</b> اللي هيتحط في المزاد:", kb(rows));
+}
+async function auctionStats(env, chatId, messageId) {
+  const all = await fsQuery(env, AUC_PATH, { limit: 200 });
+  const now = Date.now();
+  const st = { live: 0, scheduled: 0, ended: 0 };
+  for (const a of all) { const k = aucState(a, now); if (st[k] != null) st[k]++; }
+  const bids = await fsQuery(env, "pkw_bids", { limit: 2000 });
+  const ok = bids.filter((b) => b.status !== "void");
+  const people = new Set(ok.map((b) => b.uid));
+  const total = ok.reduce((n, b) => n + Number(b.amount || 0), 0);
+  const sold = all.filter((a) => a.winnerUid && a.soldAt).length;
+  const text = `📊 <b>إحصائيات المزادات</b>\n` +
+    `إجمالي المزادات: ${all.length}\n` +
+    `مباشر: ${st.live} · لم يبدأ: ${st.scheduled} · منتهي: ${st.ended}\n` +
+    `إجمالي المزايدات: ${ok.length}\n` +
+    `مشاركين مختلفين: ${people.size}\n` +
+    `إجمالي قيمة المزايدات: ${money(total)}\n` +
+    `منتجات اتباعت بالمزاد: ${sold}`;
+  return edit(env, chatId, messageId, text, kb([[{ text: "🏆 الفائزون", callback_data: "auc:win" }], [back("auc:h", "🔨 المزادات")]]));
+}
+async function auctionWinners(env, chatId, messageId) {
+  const all = await fsQuery(env, AUC_PATH, { limit: 200 });
+  const won = all.filter((a) => a.winnerUid).sort((x, y) => Number(y.endAt || 0) - Number(x.endAt || 0)).slice(0, 15);
+  const rows = won.map((a) => [{ text: clip(`🏆 ${a.winnerName || a.winnerUid} · ${a.title_ar} · ${money(a.topBid)}`, 55), callback_data: "auc:" + a.id }]);
+  rows.push([back("auc:h", "🔨 المزادات")]);
+  return edit(env, chatId, messageId, won.length ? `🏆 <b>الفائزون</b> (${won.length})` : "مفيش فائزين لسه.", kb(rows));
 }
 
 /* ---------- شخصية الباندا ---------- */
@@ -962,6 +1080,18 @@ async function handlePhoto(env, msg, chatId) {
     await siteMapPatch(env, "hero", { image: res.dataUrl });
     await audit(env, (msg.from || {}).id, "صورة الواجهة", "صورة جديدة");
     return siteHomeScreen(env, chatId, null);
+  }
+  const af = await flowTake(env, chatId, "auction_new");
+  if (af && af.step === "photo") {
+    if (String(msg.text || "").trim() === "-") {
+      await flowSet(env, chatId, { kind: "auction_new", step: "price", data: { ...(af.data || {}), images: [] } });
+      return ask(env, chatId, "سعر بداية المزاد؟", "500");
+    }
+    const res = await photoDataUrl(env, msg, 220);
+    if (!res || res.err === "none" || res.err === "file" || res.err === "download") return send(env, chatId, "مش قادر أجيب الصورة، ابعت تاني أو اكتب «-».");
+    if (res.err === "big") return send(env, chatId, "الصورة كبيرة. ابعت صورة أصغر أو اكتب «-».");
+    await flowSet(env, chatId, { kind: "auction_new", step: "price", data: { ...(af.data || {}), images: [res.dataUrl] } });
+    return ask(env, chatId, "سعر بداية المزاد؟", "500");
   }
   const bf = await flowTake(env, chatId, "site_banner");
   if (bf && bf.step === "photo") {
@@ -1796,9 +1926,10 @@ const COMMANDS = [
   ["admins", "المشرفين والصلاحيات"],
   ["backup", "نسخة احتياطية من بيانات المتجر (ملف)"],
   ["site", "إدارة الموقع: الاسم والألوان والبنرات والرئيسية"],
+  ["auctions", "إدارة المزادات: إنشاء وتعديل ومتابعة"],
   ["help", "قائمة الأوامر"],
 ];
-const CMD_PERM = { orders: "orders", order: "orders", stats: "orders", summary: "orders", users: "orders", products: "products", lowstock: "products", stock: "products", price: "products", hide: "products", show: "products", coupon: "coupons", reviews: "reviews", approve: "reviews", reject: "reviews", wheel: "wheel", settings: "settings", ban: "owner", unban: "owner", customers: "orders", site: "settings", admins: "owner", broadcast: "owner", maintenance: "settings", backup: "owner" };
+const CMD_PERM = { orders: "orders", order: "orders", stats: "orders", summary: "orders", users: "orders", products: "products", lowstock: "products", stock: "products", price: "products", hide: "products", show: "products", coupon: "coupons", reviews: "reviews", approve: "reviews", reject: "reviews", wheel: "wheel", settings: "settings", ban: "owner", unban: "owner", customers: "orders", site: "settings", auctions: "settings", admins: "owner", broadcast: "owner", maintenance: "settings", backup: "owner" };
 /* نسخة احتياطية: ملف JSON فيه كل بيانات المتجر، يتبعت في الشات للمالك */
 const BACKUP_COLLECTIONS = ["pkw_products", "pkw_categories", "pkw_orders", "pkw_users", "pkw_coupons", "pkw_reviews", "pkw_complaints", "pkw_expenses", "pkw_banners", "pkw_wheel_prizes", "pkw_replies"];
 async function backupNow(env, fromId, chatId, quiet) {
@@ -1931,6 +2062,7 @@ async function runCommand(env, fromId, chatId, cmd, args) {
     }
     case "settings": return settingsScreen(env, chatId, null);
     case "site": return siteHome(env, chatId, null);
+    case "auctions": case "auction": return auctionsScreen(env, chatId, null);
     case "customers": return customersScreen(env, chatId, null, 0, args.join(" "));
     case "broadcast": return notifyScreen(env, chatId, null);
     case "admins": return adminsScreen(env, chatId, null);
@@ -2157,6 +2289,76 @@ async function onMessage(env, msg, fromId) {
       }
       if (f.kind === "order_search") { await flowClear(env, chatId); return orderSearch(env, chatId, msg.text); }
       if (f.kind === "setting") { await flowClear(env, chatId); return saveSetting(env, fromId, chatId, f.field, msg.text); }
+      if (f.kind === "auction_new") {
+        const d0 = f.data || {};
+        const raw = String(msg.text || "").trim();
+        if (f.step === "title") {
+          const t = text1(raw, 80);
+          if (!t) return send(env, chatId, "الاسم لازم من 1 لـ 80 حرف.");
+          await flowSet(env, chatId, { kind: "auction_new", step: "photo", data: { ...d0, title_ar: t } });
+          return ask(env, chatId, "ابعت صورة المنتج للمزاد (أو اكتب «-» لو من غير صورة).", "صورة");
+        }
+        if (f.step === "price") {
+          const n = num(raw, 1, 10000000);
+          if (n == null) return send(env, chatId, "السعر لازم رقم أكبر من صفر.");
+          await flowSet(env, chatId, { kind: "auction_new", step: "inc", data: { ...d0, priceStart: n } });
+          return ask(env, chatId, "أقل قيمة زيادة بين المزايدات؟", "50");
+        }
+        if (f.step === "inc") {
+          const n = num(raw, 1, 100000);
+          if (n == null) return send(env, chatId, "قيمة الزيادة لازم رقم أكبر من صفر.");
+          await flowSet(env, chatId, { kind: "auction_new", step: "start", data: { ...d0, minIncrement: n } });
+          return ask(env, chatId, "وقت بداية المزاد — <code>2026-12-25 21:00</code> (اكتب «-» لو يبدأ حالًا).", "2026-12-25 21:00");
+        }
+        if (f.step === "start") {
+          let st = Date.now();
+          if (raw !== "-") {
+            const ms = cairoToMs(raw);
+            if (ms == null) return send(env, chatId, "الصيغة: <code>2026-12-25 21:00</code> أو «-»");
+            st = ms;
+          }
+          await flowSet(env, chatId, { kind: "auction_new", step: "end", data: { ...d0, startAt: st } });
+          return ask(env, chatId, "وقت نهاية المزاد — <code>2026-12-27 21:00</code>", "2026-12-27 21:00");
+        }
+        if (f.step === "end") {
+          const ms = cairoToMs(raw);
+          if (ms == null) return send(env, chatId, "الصيغة: <code>2026-12-27 21:00</code>");
+          if (ms <= Number(d0.startAt || 0)) return send(env, chatId, "النهاية لازم تكون بعد البداية.");
+          const full = { ...d0, endAt: ms };
+          await flowSet(env, chatId, { kind: "auction_new", step: "confirm", data: full });
+          return send(env, chatId,
+            `🔨 <b>مزاد جديد</b>\n${esc(full.title_ar)}\n` +
+            `المنتج: ${full.productId ? "<code>" + esc(full.productId) + "</code>" : "مخصص"}\n` +
+            `سعر البداية: ${money(full.priceStart)} · أقل زيادة: ${money(full.minIncrement)}\n` +
+            `من ${aucWhen(full.startAt)} إلى ${aucWhen(full.endAt)}\n` +
+            `تمديد تلقائي ${Number(full.extendSec) || 30}ث · مهلة دفع ${Number(full.payWindowMin) || 120} دقيقة`,
+            kb([[{ text: "✅ انشر المزاد", callback_data: "auc:ok" }, { text: "إلغاء", callback_data: "auc:no" }]]));
+        }
+      }
+      if (f.kind === "auction_field") {
+        await flowClear(env, chatId);
+        const raw = String(msg.text || "").trim();
+        const id = f.id;
+        const a = await fsGet(env, AUC_PATH + "/" + id);
+        if (!a) return send(env, chatId, "المزاد مش موجود.");
+        let patch = null, label = "";
+        if (f.step === "title") { const t = text1(raw, 80); if (!t) return send(env, chatId, "الاسم من 1 لـ 80 حرف."); patch = { title_ar: t }; label = t; }
+        else if (f.step === "priceStart" || f.step === "minIncrement") { const n = num(raw, 1, 10000000); if (n == null) return send(env, chatId, "لازم رقم أكبر من صفر."); patch = { [f.step]: n }; label = money(n); }
+        else if (f.step === "buyNow" || f.step === "maxBid") { const n = num(raw, 0, 10000000); if (n == null) return send(env, chatId, "لازم رقم من صفر لفوق."); patch = { [f.step]: n }; label = n ? money(n) : "مفيش"; }
+        else if (f.step === "extendSec" || f.step === "payWindowMin") { const n = num(raw, 0, 10080); if (n == null) return send(env, chatId, "لازم رقم من صفر لفوق."); patch = { [f.step]: Math.floor(n) }; label = String(Math.floor(n)); }
+        else if (f.step === "startAt" || f.step === "endAt") {
+          const ms = cairoToMs(raw);
+          if (ms == null) return send(env, chatId, "الصيغة: <code>2026-12-25 21:00</code>");
+          const other = f.step === "startAt" ? Number(a.endAt || 0) : Number(a.startAt || 0);
+          if (f.step === "startAt" && other && ms >= other) return send(env, chatId, "البداية لازم تكون قبل النهاية.");
+          if (f.step === "endAt" && other && ms <= other) return send(env, chatId, "النهاية لازم تكون بعد البداية.");
+          patch = { [f.step]: ms }; label = aucWhen(ms);
+        }
+        if (!patch) return send(env, chatId, "مش عارف أعدل الحقل ده.");
+        await fsPatch(env, AUC_PATH + "/" + id, patch);
+        await audit(env, fromId, "تعديل مزاد", `${a.title_ar || id} · ${f.step} → ${label}`);
+        return auctionDetail(env, chatId, null, id);
+      }
       if (f.kind === "site_news") {
         const raw = String(msg.text || "").trim();
         const cfg2 = (await fsGet(env, "pkw_public/config")) || {};
@@ -3188,6 +3390,115 @@ async function onCallback(env, cq, fromId) {
       await audit(env, fromId, "إظهار صفحة", k + (cur.indexOf(k) >= 0 ? " ← ظاهر" : " ← مخفي"));
       return sitePages(env, chatId, messageId);
     }
+
+    /* المزادات */
+    if (d === "auc:h") return auctionsScreen(env, chatId, messageId);
+    if (d === "auc:stats") return auctionStats(env, chatId, messageId);
+    if (d === "auc:win") return auctionWinners(env, chatId, messageId);
+    if (d === "auc:ok") {
+      const f = await flowTake(env, chatId, "auction_new");
+      if (!f || f.step !== "confirm") return send(env, chatId, "الخطوة انتهت — ابدأ من الأول.");
+      await flowClear(env, chatId);
+      const dd = f.data || {};
+      const id = "A" + Date.now().toString(36).toUpperCase();
+      await fsCreate(env, AUC_PATH + "/" + id, {
+        id, title_ar: dd.title_ar || "", desc_ar: dd.desc_ar || "", productId: dd.productId || "",
+        images: Array.isArray(dd.images) ? dd.images.slice(0, 5) : [], listPrice: Number(dd.listPrice) || 0,
+        priceStart: Number(dd.priceStart) || 0, minIncrement: Number(dd.minIncrement) || 0,
+        buyNow: 0, maxBid: 0, fee: 0,
+        startAt: Number(dd.startAt) || Date.now(), endAt: Number(dd.endAt) || 0,
+        extendSec: 30, extendWindowSec: 120, payWindowMin: 120,
+        active: true, cancelled: false, deleted: false,
+        topBid: 0, topUid: "", topName: "", bidders: 0, bidsCount: 0,
+        createdAt: Date.now(), createdBy: "bot:" + fromId,
+      });
+      await audit(env, fromId, "إنشاء مزاد", `${id} · ${dd.title_ar || ""} · ${money(dd.priceStart)}`);
+      return send(env, chatId, `✅ اتنشر المزاد <code>${id}</code>`, kb([[{ text: "🔨 المزاد", callback_data: "auc:" + id }], [back("auc:h", "🔨 المزادات")]]));
+    }
+    if (d === "auc:no") { await flowClear(env, chatId); return auctionsScreen(env, chatId, messageId); }
+    if (d === "auc:new") { await flowSet(env, chatId, { kind: "auction_new", step: "product", data: {} }); return auctionPickProduct(env, chatId, 0); }
+    if (d.startsWith("auc:pp:")) return auctionPickProduct(env, chatId, Number(d.slice(7)));
+    if (d.startsWith("auc:np:")) {
+      const pid = d.slice(7);
+      const pr = await fsGet(env, "pkw_products/" + pid);
+      if (!pr) return send(env, chatId, "المنتج مش موجود.");
+      await flowSet(env, chatId, { kind: "auction_new", step: "price", data: { productId: pid, title_ar: pr.name_ar || pid, desc_ar: pr.desc_ar || "", images: pr.images || [], listPrice: Number(pr.price) || 0, stock: Number(pr.stock) || 0 } });
+      return ask(env, chatId, `سعر <b>بداية المزاد</b> لـ «${esc(pr.name_ar || pid)}»؟ (سعره في المتجر ${money(pr.price)})`, String(Math.max(1, Math.round(Number(pr.price) * 0.6) || 100)));
+    }
+    if (d === "auc:npc") {
+      await flowSet(env, chatId, { kind: "auction_new", step: "title", data: {} });
+      return ask(env, chatId, "اسم المنتج اللي في المزاد:", "بيجامة باندا الشتوية");
+    }
+    if (d.startsWith("auc:t:")) {
+      const id = d.slice(6);
+      const a = await fsGet(env, AUC_PATH + "/" + id);
+      if (a) { await fsPatch(env, AUC_PATH + "/" + id, { active: a.active === false }); await audit(env, fromId, a.active === false ? "تشغيل مزاد" : "إيقاف مزاد", a.title_ar || id); }
+      return auctionDetail(env, chatId, messageId, id);
+    }
+    if (d.startsWith("auc:d:")) {
+      const id = d.slice(6);
+      return edit(env, chatId, messageId, "متأكد تحذف المزاد؟ المزايدات المسجلة بتفضل في السجل لكن المزاد مش هيظهر للعملاء.", kb([[{ text: "🗑️ أيوه احذفه", callback_data: "auc:dd:" + id }, { text: "رجوع", callback_data: "auc:" + id }]]));
+    }
+    if (d.startsWith("auc:dd:")) {
+      const id = d.slice(7);
+      const a = await fsGet(env, AUC_PATH + "/" + id);
+      if (a) {
+        if (aucState(a) === "live") return edit(env, chatId, messageId, "المزاد مباشر دلوقتي — أوقفه الأول قبل الحذف.", kb([[{ text: "⏸️ إيقاف", callback_data: "auc:t:" + id }], [back("auc:" + id, "رجوع")]]));
+        await fsPatch(env, AUC_PATH + "/" + id, { deleted: true, cancelled: true, active: false });
+        await audit(env, fromId, "حذف مزاد", a.title_ar || id);
+      }
+      return auctionsScreen(env, chatId, messageId);
+    }
+    if (d.startsWith("aucf:")) {
+      const [, field, id] = d.split(":");
+      const a = await fsGet(env, AUC_PATH + "/" + id);
+      if (!a) return send(env, chatId, "المزاد مش موجود.");
+      await flowSet(env, chatId, { kind: "auction_field", step: field, id });
+      const ask2 = {
+        title: ["اسم المزاد:", "بيجامة باندا"],
+        priceStart: ["سعر بداية المزاد:", "500"],
+        minIncrement: ["أقل قيمة زيادة:", "50"],
+        buyNow: ["سعر الشراء الفوري (0 = مفيش):", "1500"],
+        maxBid: ["أقصى مزايدة مسموحة (0 = بدون حد):", "0"],
+        extendSec: ["لو في مزايدة في آخر المزاد، يتمدد كام ثانية؟ (0 = مفيش تمديد)", "30"],
+        payWindowMin: ["مهلة دفع الفايز بالدقايق:", "120"],
+        startAt: ["وقت البداية — الصيغة <code>2026-12-25 21:00</code>:", "2026-12-25 21:00"],
+        endAt: ["وقت النهاية — <code>2026-12-27 21:00</code>:", "2026-12-27 21:00"],
+      }[field] || ["القيمة الجديدة:", ""];
+      return ask(env, chatId, ask2[0], ask2[1]);
+    }
+    if (d.startsWith("aucp:l:")) {
+      const id = d.slice(8);
+      const bids = (await fsQuery(env, "pkw_bids", { limit: 500 })).filter((b) => b.auctionId === id);
+      const map = new Map();
+      for (const b of bids) { const k = b.uid; const cur = map.get(k) || { uid: k, name: b.name, n: 0, top: 0 }; cur.n++; cur.top = Math.max(cur.top, Number(b.amount) || 0); map.set(k, cur); }
+      const list = [...map.values()].sort((x, y) => y.top - x.top);
+      const rows = list.slice(0, 12).map((u) => [{ text: clip(`${u.name || u.uid} · ${u.n} مزايدة · أعلى ${money(u.top)}`, 50), callback_data: "aucu:" + id + ":" + u.uid }]);
+      rows.push([back("auc:" + id, "⬅️ المزاد")]);
+      return edit(env, chatId, messageId, list.length ? `👥 <b>المشاركون</b> (${list.length})` : "مفيش مشاركين لسه.", kb(rows));
+    }
+    if (d.startsWith("aucu:")) {
+      const [, id, uid] = d.split(":");
+      const a = await fsGet(env, AUC_PATH + "/" + id);
+      const blocked = await fsGet(env, "pkw_auction_blocks/" + id + "_" + uid);
+      return edit(env, chatId, messageId, `👤 <code>${esc(uid)}</code>${blocked ? "\n🚫 محظور من المزاد ده: " + esc(blocked.reason || "") : ""}`,
+        kb([[{ text: blocked ? "✅ فك الحظر" : "🚫 احظره من المزاد ده", callback_data: "aucbl:" + id + ":" + uid }], [back("aucp:l:" + id, "⬅️ المشاركون")]]));
+    }
+    if (d.startsWith("aucbl:")) {
+      const [, id, uid] = d.split(":");
+      const key = id + "_" + uid;
+      const cur = await fsGet(env, "pkw_auction_blocks/" + key);
+      if (cur) { await fsDelete(env, "pkw_auction_blocks/" + key); await audit(env, fromId, "فك حظر من مزاد", `${id} · ${uid}`); }
+      else { await fsCreate(env, "pkw_auction_blocks/" + key, { auctionId: id, uid, reason: "من البوت", at: Date.now(), by: "bot:" + fromId }); await audit(env, fromId, "حظر من مزاد", `${id} · ${uid}`); }
+      return edit(env, chatId, messageId, cur ? "اتفك الحظر ✅" : "اتحظر من المزاد ده 🚫", kb([[back("aucp:l:" + id, "⬅️ المشاركون")]]));
+    }
+    if (d.startsWith("aucb:")) {
+      const id = d.slice(6);
+      const bids = (await fsQuery(env, "pkw_bids", { limit: 500 })).filter((b) => b.auctionId === id).sort((x, y) => Number(y.at) - Number(x.at)).slice(0, 12);
+      const lines = bids.map((b) => `${b.status === "void" ? "✖️" : "•"} ${money(b.amount)} — ${esc(clip(b.name || b.uid, 18))} · ${clock(b.at)}`).join("\n");
+      return edit(env, chatId, messageId, bids.length ? `🧾 <b>آخر المزايدات</b>\n${lines}` : "مفيش مزايدات.", kb([[back("auc:" + id, "⬅️ المزاد")]]));
+    }
+    if (d.startsWith("auc:")) return auctionDetail(env, chatId, messageId, d.slice(4));
 
     /* الإعدادات */
     if (d === "s:h") return settingsScreen(env, chatId, messageId);
