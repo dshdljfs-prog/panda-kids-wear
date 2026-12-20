@@ -229,7 +229,7 @@
     const price = Number(auc.finalAmount || auc.topBid) || 0;
     const d = document.createElement("div");
     d.id = "aucWin";
-    const bits = Array.from({ length: 30 }).map((_, i) => `<i style="--i:${i}"></i>`).join("");
+    const bits = Array.from({ length: 36 }).map((_, i) => `<i style="--i:${i};left:${(i * 37 + 11) % 100}%;animation-delay:${((i % 12) * 0.18).toFixed(2)}s"></i>`).join("");
     d.innerHTML = `<div class="auc-win-card" role="dialog" aria-label="مبروك كسبت المزاد">
       <div class="auc-confetti">${bits}</div>
       <span class="auc-win-crown">🏆</span>
