@@ -151,12 +151,181 @@ function clean(str, max) {
   return String(str == null ? "" : str).trim().slice(0, max);
 }
 
+/* ---------- التحقق من تسجيل دخول العميل (Firebase ID token) ---------- */
+const JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
+let jwksCache = { at: 0, keys: [] };
+function b64urlToBytes(str) {
+  const s = String(str || "").replace(/-/g, "+").replace(/_/g, "/");
+  const pad = s + "=".repeat((4 - (s.length % 4)) % 4);
+  const bin = atob(pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+async function verifyIdToken(env, idToken) {
+  const parts = String(idToken || "").split(".");
+  if (parts.length !== 3) return null;
+  let header, payload;
+  try {
+    header = JSON.parse(new TextDecoder().decode(b64urlToBytes(parts[0])));
+    payload = JSON.parse(new TextDecoder().decode(b64urlToBytes(parts[1])));
+  } catch (e) { return null; }
+  if (header.alg !== "RS256") return null;
+  if (!jwksCache.keys.length || Date.now() - jwksCache.at > 3600 * 1000) {
+    try {
+      const r = await fetch(JWKS_URL);
+      const j = await r.json();
+      jwksCache = { at: Date.now(), keys: Array.isArray(j.keys) ? j.keys : [] };
+    } catch (e) { /* نستخدم الكاش القديم */ }
+  }
+  const jwk = jwksCache.keys.find((k) => k.kid === header.kid) || jwksCache.keys[0];
+  if (!jwk) return null;
+  let ok = false;
+  try {
+    const key = await crypto.subtle.importKey("jwk", { kty: jwk.kty, n: jwk.n, e: jwk.e, alg: "RS256", ext: true },
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64urlToBytes(parts[2]), new TextEncoder().encode(parts[0] + "." + parts[1]));
+  } catch (e) { return null; }
+  if (!ok) return null;
+  const now = Math.floor(Date.now() / 1000);
+  if (Number(payload.exp || 0) <= now) return null;
+  if (payload.aud !== PROJECT) return null;
+  if (payload.iss !== "https://securetoken.google.com/" + PROJECT) return null;
+  if (!payload.sub) return null;
+  return { uid: String(payload.sub), name: clean(payload.name || "", 40) };
+}
+function maskName(name) {
+  const n = String(name || "").trim();
+  if (!n) return "عميل";
+  if (n.length <= 3) return n[0] + "***";
+  return n.slice(0, 3) + "***";
+}
+
+/* ---------- المزايدة: مقارنة وتبديل ذري (compare-and-set) ---------- */
+async function bidHandler(env, body, origin) {
+  const who = await verifyIdToken(env, body.idToken);
+  if (!who) return json({ ok: false, reason: "لازم تسجل دخول الأول", code: "auth" }, 401, origin);
+  const auctionId = clean(body.auctionId, 60);
+  const amount = Math.round(Number(body.amount || 0));
+  if (!auctionId) return json({ ok: false, reason: "المزاد مش محدد", code: "no_auction" }, 400, origin);
+  if (!(amount > 0)) return json({ ok: false, reason: "اكتب قيمة المزايدة", code: "amount" }, 400, origin);
+
+  const ban = await fsGet(env, "pkw_bans/" + who.uid);
+  if (ban) return json({ ok: false, reason: "حسابك محظور من المتجر", code: "banned" }, 403, origin);
+  const blocked = await fsGet(env, "pkw_auction_blocks/" + auctionId + "_" + who.uid);
+  if (blocked) return json({ ok: false, reason: "مش مسموح لك تشارك في المزاد ده", code: "blocked" }, 403, origin);
+
+  const doc = await fsGet(env, "pkw_auctions/" + auctionId);
+  if (!doc) return json({ ok: false, reason: "المزاد مش موجود", code: "not_found" }, 404, origin);
+  const a = docData(doc);
+  const now = Date.now();
+  if (a.deleted === true || a.cancelled === true) return json({ ok: false, reason: "المزاد ملغي", code: "cancelled" }, 409, origin);
+  if (a.active === false) return json({ ok: false, reason: "المزاد متوقف", code: "paused" }, 409, origin);
+  if (now < Number(a.startAt || 0)) return json({ ok: false, reason: "المزاد لسه مابدأش", code: "not_started", startAt: Number(a.startAt || 0) }, 409, origin);
+  if (now >= Number(a.endAt || 0)) return json({ ok: false, reason: "المزاد انتهى", code: "ended", endAt: Number(a.endAt || 0) }, 409, origin);
+
+  const top = Number(a.topBid || 0);
+  const start = Number(a.priceStart || 0);
+  const inc = Number(a.minIncrement || 0);
+  const minNext = top > 0 ? top + inc : Math.max(start, 1);
+  if (amount < minNext) return json({ ok: false, reason: `أقل مزايدة مسموحة ${minNext}`, code: "too_low", min: minNext }, 400, origin);
+  const cap = Number(a.maxBid || 0);
+  if (cap && amount > cap) return json({ ok: false, reason: `أقصى مزايدة ${cap}`, code: "too_high", max: cap }, 400, origin);
+  if (a.topUid && String(a.topUid) === who.uid) return json({ ok: false, reason: "إنت صاحب أعلى مزايدة بالفعل", code: "same_holder", min: minNext }, 409, origin);
+  if (Number(a.lastAmount || 0) === amount && String(a.lastUid || "") === who.uid) return json({ ok: false, reason: "المزايدة دي متسجلة بالفعل", code: "duplicate", min: minNext }, 409, origin);
+  const buyNow = Number(a.buyNow || 0);
+  if (buyNow && amount >= buyNow) return json({ ok: false, reason: `المزايدة لازم تكون أقل من سعر الشراء الفوري ${buyNow}`, code: "buy_now", buyNow }, 400, origin);
+
+  /* التمديد الذكي: مزايدة في آخر نافذة → تمديد من وقت السيرفر */
+  let endAt = Number(a.endAt || 0);
+  const win = Number(a.extendWindowSec || 0) * 1000;
+  const ext = Number(a.extendSec || 0) * 1000;
+  if (win > 0 && ext > 0 && now >= endAt - win) endAt = now + ext;
+
+  const userDoc = await fsGet(env, "pkw_users/" + who.uid).catch(() => null);
+  const u = userDoc ? docData(userDoc) : null;
+  const name = clean((u && (u.name || u.displayName)) || who.name || "", 40) || "عميل";
+  const bidderUids = Array.isArray(a.bidderUids) ? a.bidderUids.slice(0, 300) : [];
+  const isNew = bidderUids.indexOf(who.uid) < 0;
+  if (isNew) bidderUids.push(who.uid);
+  const bidId = "B" + now.toString(36).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase();
+
+  const writes = [
+    {
+      update: {
+        name: `${DOCS}/pkw_auctions/${auctionId}`,
+        fields: {
+          topBid: V.i(amount), topUid: V.s(who.uid), topName: V.s(maskName(name)),
+          lastUid: V.s(who.uid), lastAmount: V.i(amount),
+          bidsCount: V.i(Number(a.bidsCount || 0) + 1),
+          bidders: V.i(bidderUids.length), bidderUids: V.arr(bidderUids.map((x) => V.s(x))),
+          endAt: V.i(endAt), lastBidAt: V.i(now), topAt: V.i(now),
+        },
+      },
+      updateMask: { fieldPaths: ["topBid", "topUid", "topName", "lastUid", "lastAmount", "bidsCount", "bidders", "bidderUids", "endAt", "lastBidAt", "topAt"] },
+      currentDocument: { updateTime: doc.updateTime },
+    },
+    {
+      update: {
+        name: `${DOCS}/pkw_bids/${bidId}`,
+        fields: {
+          auctionId: V.s(auctionId), uid: V.s(who.uid), name: V.s(maskName(name)),
+          amount: V.i(amount), at: V.i(now), status: V.s("ok"), ip: V.s(""),
+        },
+      },
+    },
+  ];
+  /* إشعار للي اتجاوزته مزايدته */
+  if (a.topUid && String(a.topUid) !== who.uid) {
+    const nid = "N" + now.toString(36).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase();
+    writes.push({
+      update: {
+        name: `${DOCS}/pkw_push_queue/${nid}`,
+        fields: {
+          title: V.s("🐼 اتجاوزوا مزايدتك"), body: V.s(`${a.title_ar || "المزاد"} — دلوقتي ${amount} جنيه`),
+          url: V.s("/auction.html?id=" + auctionId), uid: V.s(String(a.topUid)), at: V.i(now), sent: V.i(0), createdAt: V.i(now),
+        },
+      },
+    });
+  }
+
+  let res;
+  try {
+    res = await fetch(`${FS}:commit`, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + (await accessToken(env)), "Content-Type": "application/json" },
+      body: JSON.stringify({ writes }),
+    });
+  } catch (e) {
+    return json({ ok: false, reason: "مشكلة في الاتصال، جرب تاني", code: "network" }, 502, origin);
+  }
+  if (res.status === 409 || res.status === 400) {
+    const err = await res.json().catch(() => ({}));
+    const code = String((err.error || {}).status || "");
+    if (res.status === 409 || code === "ABORTED" || code === "FAILED_PRECONDITION") {
+      return json({ ok: false, reason: "حد سبقك بمزايدة — حدّث وشوف السعر الجديد", code: "conflict" }, 409, origin);
+    }
+    return json({ ok: false, reason: "مقدرناش نسجل المزايدة", code: "write", detail: JSON.stringify(err).slice(0, 160) }, 400, origin);
+  }
+  if (!res.ok) return json({ ok: false, reason: "مقدرناش نسجل المزايدة", code: "write" }, 502, origin);
+
+  return json({
+    ok: true, bidId, amount, topBid: amount, topName: maskName(name),
+    nextMin: amount + inc, endAt, bidders: bidderUids.length, extended: endAt > Number(a.endAt || 0),
+  }, 200, origin);
+}
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
     if (request.method !== "POST") return json({ ok: false, error: "method" }, 405, origin);
     const url = new URL(request.url);
+    if (url.pathname.endsWith("/bid")) {
+      let bb;
+      try { bb = await request.json(); } catch (e) { return json({ ok: false, reason: "الطلب مش مفهوم", code: "body" }, 400, origin); }
+      return bidHandler(env, bb || {}, origin);
+    }
     if (url.pathname.endsWith("/complaint")) {
       let cb;
       try { cb = await request.json(); } catch (e) { return json({ ok: false, reason: "الشكوى مش مفهومة" }, 400, origin); }
