@@ -156,7 +156,7 @@
     if (!(amount > 0)) { status("اكتب قيمة المزايدة.", true); return; }
     const btn = el("bidBtn");
     if (btn) { btn.disabled = true; btn.textContent = "بنسجل مزايدتك…"; }
-    status("بنأكد مزايدتك من السيرفر…");
+    status("لحظة واحدة، بنسجّل مزايدتك…");
     try {
       const token = await me.getIdToken();
       const r = await fetch(BID_API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ idToken: token, auctionId: aucId, amount }) });
