@@ -227,10 +227,33 @@ function permFor(data) {
   if (data.startsWith("auc")) return "settings";
   if (data.startsWith("site:")) return "settings";
   if (data.startsWith("s:")) return "settings";
-  return null;
+  if (data.startsWith("pnd:")) return "settings";
+  if (data.startsWith("cmp:")) return "orders";
+  if (data.startsWith("fin:")) return "owner";
+  if (data.startsWith("ai:") || data.startsWith("ask:")) return "settings";
+  if (data === "m:home" || data === "m:h") return null;
+  if (data.startsWith("lg:x")) return null;
+  /* أي زرار جديد مش متعرّف هنا = للمالك بس (منع افتراضي، مش سماح افتراضي) */
+  return "owner";
 }
 
 /* ---------- سجل ---------- */
+/* محاولة مرفوضة: صف واحد لكل مستخدم كل ١٠ دقايق (مش سيل) — pollSecurity بيبلّغ المالك */
+async function denyLog(env, fromId, what) {
+  try {
+    const key = "deny:" + fromId;
+    const last = Number(await kvGet(env, key)) || 0;
+    if (Date.now() - last < 10 * 60 * 1000) return;
+    await kvPut(env, key, String(Date.now()));
+  } catch (e) { /* KV مش متاح — نسجل برضه */ }
+  try {
+    await fsCreate(env, `pkw_logs/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, {
+      kind: "security", action: "محاولة وصول مرفوضة", target: String(what || "").slice(0, 80),
+      by: "tg:" + fromId, at: Date.now(), via: "bot",
+    });
+  } catch (e) { console.log("deny_log_fail", e.message); }
+}
+
 async function audit(env, fromId, action, target) {
   const line = { by: "bot:" + fromId, action, target: target || "", at: Date.now(), via: "telegram" };
   try { await fsCreate(env, `pkw_logs/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, line); } catch (e) { console.log("audit_fail", e.message); }
@@ -946,6 +969,42 @@ async function notifyCustomer(env, o, status, reason) {
     for (const sub of subs.slice(0, 20)) { try { await sendPush(env, sub, payload); } catch (e) { console.log("cust_push_fail", e.message); } }
   } catch (e) { console.log("notify_customer_fail", e.message); }
 }
+/* لوحة المراقبة الأمنية — من غير أي كلمات سر أو مفاتيح */
+async function secScreen(env, chatId, messageId) {
+  const now = Date.now();
+  const d0 = now - 86400e3;
+  let logs = [];
+  try { logs = await fsQuery(env, "pkw_logs", { limit: 300, orderBy: "at", dir: "DESCENDING" }); } catch (e) { logs = []; }
+  const recent = logs.filter((l) => Number(l.at || 0) >= d0);
+  const sec = recent.filter((l) => String(l.kind || "") === "security");
+  const panelFails = sec.filter((l) => String(l.action || "") === "panel_login_fail");
+  const denied = sec.filter((l) => String(l.action || "") === "محاولة وصول مرفوضة");
+  const actions = recent.filter((l) => String(l.by || "").startsWith("bot:"));
+  const lastBackup = logs.find((l) => String(l.action || "") === "نسخة احتياطية");
+  /* طلبات غير طبيعية: قيمة عالية أو كمية كبيرة في طلب واحد */
+  let orders = [];
+  try { orders = await fsQuery(env, "pkw_orders", { limit: 200, orderBy: "createdAt", dir: "DESCENDING" }); } catch (e) { orders = []; }
+  const odd = orders.filter((o) => Number(o.total || 0) >= 5000 || (o.items || []).some((i) => Number(i.qty || 0) >= 5));
+  const suspects = {};
+  denied.forEach((l) => { const k = String(l.by || "?"); suspects[k] = (suspects[k] || 0) + 1; });
+  const suspectTop = Object.entries(suspects).sort((a, b) => b[1] - a[1]).slice(0, 3)
+    .map(([k, n]) => `• <code>${esc(k)}</code> — ${n} محاولة`).join("\n");
+  const lastActs = actions.slice(0, 5).map((l) => `• ${clock(Number(l.at) || 0)} · ${esc(clip(l.action || "", 28))}${l.target ? " · " + esc(clip(l.target, 28)) : ""}`).join("\n");
+  const text = `🛡️ <b>المراقبة الأمنية</b> — آخر ٢٤ ساعة\n` +
+    `محاولات دخول اللوحة الفاشلة: <b>${panelFails.length}</b>\n` +
+    `محاولات وصول مرفوضة للبوت: <b>${denied.length}</b>\n` +
+    `عمليات إدارية: <b>${actions.length}</b>\n` +
+    `طلبات غير طبيعية: <b>${odd.length}</b>${odd.length ? " · أعلى قيمة " + money(Math.max(...odd.map((o) => Number(o.total || 0)))) : ""}\n` +
+    `آخر نسخة احتياطية: ${lastBackup ? clock(Number(lastBackup.at) || 0) : "مفيش نسخة متسجلة"}\n` +
+    (suspectTop ? `\n👤 <b>أكثر محاولات مرفوضة</b>\n${suspectTop}\n` : "") +
+    (lastActs ? `\n🧾 <b>آخر العمليات الإدارية</b>\n${lastActs}\n` : "") +
+    `\n<i>أخطاء السيرفر مش بتتقرا من هنا — بتتشوف في Cloudflare. الرسالة دي مفيهاش أي كلمات سر أو مفاتيح.</i>`;
+  return edit(env, chatId, messageId, text, kb([
+    [{ text: "🔄 تحديث", callback_data: "sec:h" }, { text: "🧾 السجل", callback_data: "lg:l" }],
+    [back("m:home", "🏠 القائمة")],
+  ]));
+}
+
 async function dashboardScreen(env, chatId, messageId, fromId) {
   const me = await permsOf(env, fromId || "");
   const admin = fromId ? await adminDoc(env, fromId) : null;
@@ -983,6 +1042,7 @@ async function dashboardScreen(env, chatId, messageId, fromId) {
   const rows = [
     [{ text: "🔄 تحديث", callback_data: "dash" }, { text: "🛒 الجديدة", callback_data: "o:l:new:0" }],
     [{ text: "📊 إحصائيات", callback_data: "st:h" }, { text: "📦 المنتجات", callback_data: "p:l:all:0" }],
+    ...(me.owner ? [[{ text: "🛡️ المراقبة الأمنية", callback_data: "sec:h" }]] : []),
   ];
   const menu = menuKb(me).inline_keyboard || [];
   const all = rows.concat(menu);
@@ -2119,9 +2179,10 @@ async function cmdCoupon(env, fromId, chatId, a) {
 }
 async function runCommand(env, fromId, chatId, cmd, args) {
   const name = cmd.replace(/^\//, "");
-  const need = CMD_PERM[name];
-  if (need && need !== "owner" && !(await allowed(env, fromId, need))) return send(env, chatId, "مش مسموح لك بالأمر ده.");
-  if (need === "owner" && !(await permsOf(env, fromId)).owner) return send(env, chatId, "ده للمالك بس.");
+  /* أي أمر مش متعرّف في CMD_PERM = للمالك بس (منع افتراضي) */
+  const need = Object.prototype.hasOwnProperty.call(CMD_PERM, name) ? CMD_PERM[name] : "owner";
+  if (need && need !== "owner" && !(await allowed(env, fromId, need))) { await denyLog(env, fromId, "cmd: /" + name); return send(env, chatId, "مش مسموح لك بالأمر ده."); }
+  if (need === "owner" && !(await permsOf(env, fromId)).owner) { await denyLog(env, fromId, "cmd: /" + name); return send(env, chatId, "ده للمالك بس."); }
   const needArg = (t) => send(env, chatId, `الصيغة: <code>${t}</code>`);
   switch (name) {
     case "help": return send(env, chatId, helpText(), kb([[back("m:home", "🏠 القائمة")]]));
@@ -2225,6 +2286,7 @@ async function onMessage(env, msg, fromId) {
       await send(env, chatId, "تم ربط البوت بحسابك ✅");
       return showMenu(env, chatId, null, fromId);
     }
+    await denyLog(env, fromId, "message: " + String(text || "").slice(0, 40));
     return send(env, chatId, "مش مسموح.");
   }
 
@@ -2775,20 +2837,22 @@ async function onCallback(env, cq, fromId) {
   const messageId = cq.message ? cq.message.message_id : null;
   const d = String(cq.data || "");
   const who = await permsOf(env, fromId);
-  if (!who.owner && !who.perms.length) { await answer(env, cq.id, "غير مسموح"); return; }
+  if (!who.owner && !who.perms.length) { await denyLog(env, fromId, "callback: " + d.slice(0, 40)); await answer(env, cq.id, "غير مسموح"); return; }
   try {
     const need = permFor(d);
     if (need && !(await allowed(env, fromId, need === "owner" ? null : need))) {
+      await denyLog(env, fromId, "callback: " + d.slice(0, 40));
       await answer(env, cq.id, "مش مسموح لك بالإجراء ده");
       return;
     }
-    if (need === "owner" && !(await permsOf(env, fromId)).owner) { await answer(env, cq.id, "ده للمالك بس"); return; }
+    if (need === "owner" && !(await permsOf(env, fromId)).owner) { await denyLog(env, fromId, "callback: " + d.slice(0, 40)); await answer(env, cq.id, "ده للمالك بس"); return; }
     await answer(env, cq.id);
 
     if (d === "m:home") return dashboardScreen(env, chatId, messageId, fromId);
     if (d === "lg:l") return logScreen(env, chatId, messageId);
     if (d === "lg:x") return;
     if (d === "fin:h") return financeScreen(env, chatId, messageId);
+    if (d === "sec:h") { if (!(await permsOf(env, fromId)).owner) { await denyLog(env, fromId, "callback: sec:h"); return answer(env, cq.id, "ده للمالك بس"); } return secScreen(env, chatId, messageId); }
     if (d === "st:h") return statsScreen(env, chatId, messageId);
     if (d === "st:sum") return dailySummary(env, chatId, messageId);
 

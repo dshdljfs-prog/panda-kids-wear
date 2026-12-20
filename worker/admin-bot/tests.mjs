@@ -974,6 +974,17 @@ assert.equal(secCalls.length, 1, "تنبيه أمني واحد بالظبط");
 assert.match(secCalls[0].body.text, /panel_login_fail/);
 assert.match(secCalls[0].body.text, /boss@example\.com/);
 ok("security log: one telegram alert for a new security row, nothing for other kinds");
+/* الأمان: منع افتراضي للأزرار الجديدة + تسجيل المحاولات المرفوضة + شاشة المراقبة */
+put("pkw_bot_admins/777", { name: "موظف", active: true, perms: ["reviews"] });
+await post(cb("cmp:l", 777));
+assert.ok([...store.keys()].some((k) => k.startsWith("pkw_logs/") && /محاولة وصول مرفوضة/.test(String(plain(store.get(k)).action || ""))), "الموظف اتمنع واتسجلت المحاولة");
+assert.ok([...store.keys()].some((k) => k.startsWith("pkw_logs/") && String(plain(store.get(k)).kind || "") === "security"), "المحاولة المرفوضة تتسجل");
+await post(msg("/sales", 777));
+assert.match(lastSend().body.text, /مش مسموح|ده للمالك/, "الموظف مش مسموح له بالمالية");
+await post(cb("sec:h"));
+assert.match(lastEdit().body.text, /المراقبة الأمنية/);
+assert.match(lastEdit().body.text, /محاولات وصول مرفوضة/);
+ok("security: default deny, denied attempts logged, monitoring screen");
 
 /* أوامر السلاش */
 await post(msg("/help"));
