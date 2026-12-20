@@ -474,16 +474,25 @@ const PKW = (() => {
       list = [{ id: "legacy", text: st.announce, link: st.announceLink || "", on: true }];
     }
     const now = Date.now();
+    /* التواريخ في اللوحة بتتكتب يوم/شهر/سنة من غير وقت — بتتحسب بتوقيت مصر مش UTC،
+       وإلا الخبر اللي بيبدأ النهاردة بيتأجل ساعتين. */
+    const when = (v) => {
+      const t = String(v || "").trim();
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+      if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime();
+      const p = Date.parse(t);
+      return isNaN(p) ? 0 : p;
+    };
     return list.filter((n) => n && n.on !== false && String(n.text || "").trim())
       .filter((n) => {
-        const from = n.from ? Date.parse(n.from) : 0;
-        const to = n.to ? Date.parse(n.to) + 86399000 : 0;
+        const from = when(n.from);
+        const to = n.to ? when(n.to) + 86399000 : 0;
         return (!from || now >= from) && (!to || now <= to);
       });
   }
 
   function announceBar() {
-    if (/\/(admin|maintenance)\.html$/.test(location.pathname)) return "";
+    if (/\/(admin|maintenance)(\.html)?$/.test(location.pathname.replace(/\/$/, ""))) return "";
     const st = S.settings || {};
     if (st.newsOn === false) return "";
     const items = newsItems();
