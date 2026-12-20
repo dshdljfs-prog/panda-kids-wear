@@ -892,6 +892,41 @@ await post(msg("/auctions"));
 assert.match(lastSend().body.text, /إدارة المزادات/);
 ok("auctions phase 1: create from a store product, toggle, edit price, /auctions");
 
+/* المرحلة ٣: قفل المزاد وتحديد الفايز وطلب الفايز */
+put("pkw_products/pk-auc2", { name_ar: "منتج قفل", price: 500, stock: 4, hidden: false, createdAt: 3, images: [] });
+put("pkw_auctions/ACLOSE1", { id: "ACLOSE1", title_ar: "مزاد قفل", productId: "pk-auc2", priceStart: 200, minIncrement: 20, startAt: Date.now() - 3600e3, endAt: Date.now() - 60000, active: true, extendSec: 30, extendWindowSec: 120, payWindowMin: 60, bidderUids: ["u1", "u2"], topBid: 260, topUid: "u2", topName: "***" });
+put("pkw_bids/b1", { auctionId: "ACLOSE1", uid: "u1", name: "أحمد", amount: 220, at: Date.now() - 300e3, status: "ok" });
+put("pkw_bids/b2", { auctionId: "ACLOSE1", uid: "u2", name: "منى", amount: 260, at: Date.now() - 200e3, status: "ok" });
+put("pkw_auctions/ACLOSE2", { id: "ACLOSE2", title_ar: "مزاد فاضي", priceStart: 100, minIncrement: 10, startAt: Date.now() - 3600e3, endAt: Date.now() - 60000, active: true, bidderUids: [] });
+await worker.scheduled({ scheduledTime: Date.now() }, env, { waitUntil() {} });
+await new Promise((r) => setTimeout(r, 80));
+const closed = plain(store.get("pkw_auctions/ACLOSE1"));
+assert.ok(closed.closedAt, "المزاد لازم يتقفل");
+assert.equal(closed.winnerUid, "u2");
+assert.equal(closed.finalAmount, 260);
+const orderKey = "pkw_orders/" + closed.orderId;
+assert.ok(store.has(orderKey), "لازم يتعمل طلب للفايز");
+const ord = plain(store.get(orderKey));
+assert.equal(ord.total, 260);
+assert.equal(ord.userId, "u2");
+assert.equal(ord.source, "auction");
+assert.equal(ord.status, "new");
+assert.equal(plain(store.get("pkw_products/pk-auc2")).stock, 3, "المخزون ينقص مرة واحدة");
+const win = plain(store.get("pkw_auction_winners/ACLOSE1"));
+assert.equal(win.status, "pending");
+assert.ok(win.dueAt > Date.now());
+assert.ok(plain(store.get("pkw_auctions/ACLOSE2")).closedAt, "المزاد الفاضي يتقفل");
+assert.equal(plain(store.get("pkw_auctions/ACLOSE2")).winnerUid, "", "مفيش فايز بدون مزايدات");
+/* عدم السداد: نعدي المهلة → إلغاء الطلب وارجاع المخزون */
+put("pkw_auction_winners/ACLOSE1", { ...win, dueAt: Date.now() - 1000 });
+await worker.scheduled({ scheduledTime: Date.now() + 120000 }, env, { waitUntil() {} });
+await new Promise((r) => setTimeout(r, 80));
+assert.equal(plain(store.get(orderKey)).status, "cancelled");
+assert.equal(plain(store.get("pkw_auction_winners/ACLOSE1")).status, "forfeit");
+assert.equal(plain(store.get("pkw_products/pk-auc2")).stock, 4, "المخزون رجع بعد عدم السداد");
+ok("auctions phase 3: close, winner, winner order, stock, no-bid auction, forfeit");
+
+
 /* أوامر السلاش */
 await post(msg("/help"));
 assert.match(lastSend().body.text, /الأوامر/);

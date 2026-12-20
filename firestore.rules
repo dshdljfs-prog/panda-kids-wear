@@ -426,6 +426,25 @@ service cloud.firestore {
           || !signedIn() || request.resource.data.uid == request.auth.uid);
     }
 
+    // ---------- PANDA auctions: public read, writes only from the Workers ----------
+    match /pkw_auctions/{id} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /pkw_bids/{id} {
+      allow read: if true;
+      allow write: if false;
+    }
+    // الفايز يشوف صفه بس (حالة الدفع والطلب) — القراءة من صاحب الصف
+    match /pkw_auction_winners/{id} {
+      allow read: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+    // منع مشاركة عميل في مزاد معيّن: سرّي، السيرفر بس
+    match /pkw_auction_blocks/{id} {
+      allow read, write: if false;
+    }
+
     // ---------- everything else locked ----------
  match /{document=**} {
  allow read, write: if false;

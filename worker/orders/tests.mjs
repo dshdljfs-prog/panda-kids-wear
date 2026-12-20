@@ -180,14 +180,12 @@ check("تعارض المزايدات بيرجع conflict مش سعر غلط", r.
 commitStatus = 200;
 
 /* ---------- التمديد الذكي ----------
-   القاعدة: التمديد بيضمن إن فيه وقت كافي بعد المزايدة، وميقصّرش المزاد أبدًا.
-   الباج المعروف: دلوقتي endAt = now + ext على طول، فلو المزايدة جت قبل النهاية بوقت أكبر
-   من ext النهاية بترجع لورا. الإصلاح: endAt = Math.max(endAt, now + ext).
-   لما الإصلاح ينزل، الحالة دي هتنجح لوحدها — وبعدها امسح علامة isKnown. */
+   القاعدة: التمديد بيضمن إن فيه وقت كافي بعد المزايدة، وميقصّرش المزاد أبدًا
+   (endAt = Math.max(endAt, now + ext)). */
 resetAuction({ endAt: Date.now() + 100000, extendSec: 30, extendWindowSec: 120 });
 const before = auction.endAt;
 r = await bid({ idToken: other, auctionId: "AUC1", amount: 900 });
-check("التمديد ميقصّرش وقت المزاد", r.status === 200 && r.body.endAt >= before, { endAt: r.body.endAt, before }, true);
+check("التمديد ميقصّرش وقت المزاد", r.status === 200 && r.body.endAt >= before, { endAt: r.body.endAt, before });
 
 resetAuction({ endAt: Date.now() + 5000, extendSec: 30, extendWindowSec: 120 });
 const near = auction.endAt;

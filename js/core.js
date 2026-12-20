@@ -559,6 +559,7 @@ const PKW = (() => {
     const el = document.getElementById("app-header"); if (!el) return;
     let items = [["home", "index.html", t("home")], ["shop", "shop.html", t("shop")], ["wardrobe", "wardrobe.html", S.lang === "ar" ? "دولاب باندا الذكي" : "Smart Wardrobe"]];
     if (wheelOn()) items.push(["wheel", wheelHref(), S.lang === "ar" ? "عجلة الحظ" : "Lucky Wheel"]);
+    items.push(["auctions", "auctions.html", S.lang === "ar" ? "مزادات PANDA" : "PANDA Auctions"]);
     items.push(["cats", "shop.html#cats", t("cats")], ["about", "about.html", t("about")], ["contact", "contact.html", t("contact")]);
     const hiddenNav = (siteOf().nav && Array.isArray(siteOf().nav.hide)) ? siteOf().nav.hide : [];
     items = items.filter((it) => hiddenNav.indexOf(it[0]) < 0);

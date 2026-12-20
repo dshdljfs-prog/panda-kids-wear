@@ -240,7 +240,7 @@ async function bidHandler(env, body, origin) {
   let endAt = Number(a.endAt || 0);
   const win = Number(a.extendWindowSec || 0) * 1000;
   const ext = Number(a.extendSec || 0) * 1000;
-  if (win > 0 && ext > 0 && now >= endAt - win) endAt = now + ext;
+  if (win > 0 && ext > 0 && now >= endAt - win) endAt = Math.max(endAt, now + ext);
 
   const userDoc = await fsGet(env, "pkw_users/" + who.uid).catch(() => null);
   const u = userDoc ? docData(userDoc) : null;
