@@ -89,6 +89,8 @@ function passwordView(cfg, setupMode) {
       try {
         await DB.collection("pkw_admin").doc("panel").set({ fails: lock ? 0 : fails, lockedUntil: lock || Number(cfg.lockedUntil || 0), lastFailAt: Date.now() }, { merge: true });
       } catch (e) {}
+      cfg.fails = lock ? 0 : fails;
+      cfg.lockedUntil = lock || Number(cfg.lockedUntil || 0);
       try { await DB.collection("pkw_logs").add({ kind: "security", action: "panel_login_fail", email, fails, at: Date.now(), via: "panel" }); } catch (e) {}
       if (lock) { err.textContent = "٥ محاولات غلط — اللوحة اتقفلت ١٥ دقيقة."; return; }
       return (err.textContent = "كلمة السر غير صحيحة (محاولة " + fails + " من ٥)");
