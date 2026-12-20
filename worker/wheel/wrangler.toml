@@ -10,4 +10,4 @@ PROJECT_ID = "boda-store-44a77"
 PREFIX = "pkw_wheel"
 COUPON_COLLECTION = "pkw_coupons"
 # بصمة النسخة اللي اتنشرت — بتتحدث مع كل نشر عشان /health يطابق main
-BUILD_ID = "pending"
+BUILD_ID = "720bc83"
