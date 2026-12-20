@@ -19,6 +19,9 @@ const PKW = (() => {
     wheel: null, wheelPrizes: 0
   };
 
+  /* نسخة كاش الكتالوج — بتتغير لما نصلح حاجة في الإعدادات عشان كل الأجهزة تسحب الجديدة */
+  const CACHE_KEY = "pkw_catalog_v3";
+
   const T = {
     ar: {
       home: "الرئيسية", shop: "المتجر", cats: "الأقسام", about: "من نحن", contact: "تواصل معنا",
@@ -70,13 +73,15 @@ const PKW = (() => {
 
   /* ---------- catalog ---------- */
   async function loadCatalog(force) {
-    const cached = localStorage.getItem("pkw_catalog_v2");
+    const cached = localStorage.getItem(CACHE_KEY);
     if (cached && !force) {
       try {
         const c = JSON.parse(cached);
         S.allProducts = c.products || [];
         S.products = S.allProducts.filter((x) => !x.hidden);
         S.cats = c.cats || []; S.settings = c.settings || {}; S.site = c.site || {};
+        /* وضع الصيانة مايتقريش من نسخة قديمة — القرار بياخده الرد الحقيقي بس */
+        if (S.settings && typeof S.settings === "object") { S.settings = { ...S.settings }; delete S.settings.maintenance; }
         S.ready = true; paint();
       } catch (e) {}
     }
@@ -94,7 +99,9 @@ const PKW = (() => {
       if (s.exists) S.settings = { id: s.id, ...s.data() };
       if (sg && sg.exists) S.site = { id: sg.id, ...sg.data() };
       S.ready = true;
-      localStorage.setItem("pkw_catalog_v2", JSON.stringify({ products: S.products, cats: S.cats, settings: S.settings, site: S.site, at: Date.now() }));
+      S.settingsFromNetwork = true;
+      const keep = { ...(S.settings || {}) }; delete keep.maintenance;
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ products: S.products, cats: S.cats, settings: keep, site: S.site, at: Date.now() }));
     } catch (e) {
       console.warn("catalog", e);
     }
@@ -861,6 +868,8 @@ const PKW = (() => {
   }
   function maintenanceGate(page) {
     if (!page || page === "admin" || page === "maintenance") return;
+    /* لو الإعدادات جاية من كاش قديم مش من الشبكة، مش بنقفل المتجر على الزائر */
+    if (S.settingsFromNetwork !== true) return;
     if (!(S.settings && S.settings.maintenance === true)) return;
     Promise.resolve(isStaff()).then((st) => {
       if (!st) location.replace("maintenance.html");

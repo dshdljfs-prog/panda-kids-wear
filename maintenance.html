@@ -41,7 +41,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="js/core.js?v=96"></script>
+<script src="js/core.js?v=97"></script>
 <script src="js/visits.js?v=1"></script>
 <script src="js/bans.js?v=1"></script>
 <script src="js/push.js?v=9"></script>
@@ -49,6 +49,16 @@
 PKW.boot("maintenance.html").then(function(){
   var b = document.getElementById("waBtn");
   if (b) b.href = PKW.waGeneral();
+  /* لو الصيانة اتقفلت، الصفحة دي ترجّع الزائر للمتجر على طول — وبتعيد المحاولة كل ٢٠ ثانية */
+  var back = function(){
+    try {
+      PKW.db.collection("pkw_public").doc("config").get().then(function(d){
+        if (d.exists && d.data().maintenance !== true) location.replace("index.html");
+      }).catch(function(){});
+    } catch (e) {}
+  };
+  back();
+  setInterval(back, 20000);
 });
 </script>
 </body>
