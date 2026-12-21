@@ -596,11 +596,11 @@ export default {
       if (starts && starts > now) return refuse("الكود ده لسه مبدأش");
       if (cp.minOrder && subtotal < Number(cp.minOrder)) return refuse("الكود محتاج طلب بقيمة " + Number(cp.minOrder) + " ج.م على الأقل");
       if (Number(cp.maxUses) > 0 && Number(cp.uses || 0) >= Number(cp.maxUses)) return refuse("الكود ده استنفد عدد استخداماته");
-      if (cp.ownerUid && cp.ownerUid !== (body.uid || null)) return refuse("الكود ده مش بتاع الحساب اللي بيطلب");
+      if (cp.ownerUid && cp.ownerUid !== (uid || null)) return refuse("الكود ده مش بتاع الحساب اللي بيطلب");
       const forUids = Array.isArray(cp.forUids) ? cp.forUids.map(String) : [];
       const forPhones = Array.isArray(cp.forPhones) ? cp.forPhones.map(String) : [];
       if (forUids.length || forPhones.length) {
-        const uidOk = body.uid && forUids.includes(String(body.uid));
+        const uidOk = uid && forUids.includes(String(uid));
         const phoneOk = forPhones.includes(String(customer.phone || ""));
         if (!uidOk && !phoneOk) return refuse("الكود ده مخصوص لعملاء معينين");
       }
@@ -623,7 +623,7 @@ export default {
 
     const orderFields = {
       code: V.s(code),
-      userId: body.uid ? V.s(body.uid) : V.nullv(),
+      userId: uid ? V.s(uid) : V.nullv(),
       customer: V.map({
         name: V.s(customer.name), phone: V.s(customer.phone), address: V.s(customer.address),
         gov: V.s(customer.gov), notes: V.s(customer.notes)
