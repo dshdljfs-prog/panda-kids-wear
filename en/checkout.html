@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <script src="../js/host-redirect.js?v=1"></script>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://*.googleapis.com https://securetoken.googleapis.com https://identitytoolkit.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://panda-orders.bod01276461885.workers.dev https://panda-admin-bot.bod01276461885.workers.dev https://panda-wheel-store.bod01276461885.workers.dev; frame-src https://*.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://content-firebaseappcheck.googleapis.com https://firebaseappcheck.googleapis.com https://www.google.com/recaptcha/ https://*.googleapis.com https://securetoken.googleapis.com https://identitytoolkit.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://panda-orders.bod01276461885.workers.dev https://panda-admin-bot.bod01276461885.workers.dev https://panda-wheel-store.bod01276461885.workers.dev; frame-src https://*.firebaseapp.com https://accounts.google.com https://www.google.com https://recaptcha.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Checkout | Panda Kids Wear</title>
@@ -87,6 +87,8 @@
 </section>
 <div id="app-footer"><div class="f-static"><a href="https://wa.me/201207419368?text=Hi%2C%20I%20have%20a%20question%20about%20Panda%20Kids%20Wear" target="_blank" rel="noopener">Store WhatsApp — 0120 741 9368</a></div></div>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-check-compat.js"></script>
+<script src="js/appcheck.js?v=1"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-compat.js"></script>
 <script src="../js/force-en.js?v=1"></script>
