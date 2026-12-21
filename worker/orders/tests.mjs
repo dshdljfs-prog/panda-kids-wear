@@ -266,7 +266,7 @@ check("رابع طلب بنفس الرقم في اليوم بيترفض بـ429"
 
 ordersList = [0, 1, 2].map((i) => ({ id: "A" + i, code: "A" + i, createdAt: Date.now() - 3600000 * (i + 1), ip: "7.7.7." + i, phone: "01000000088" }));
 users = { uidx: { name: "حساب مسجل", phone: "01000000088" } };
-o = await postOrder(orderBody({ idem: "IDEM-ACCT", uid: "uidx", customer: { name: "اسم تاني", phone: "01000000099", address: "٩ شارع الجيزة، الجيزة", gov: "الجيزة" } }), "7.7.7.9");
+o = await postOrder(orderBody({ idem: "IDEM-ACCT", idToken: idToken("uidx"), uid: "uid-spoofed", customer: { name: "اسم تاني", phone: "01000000099", address: "٩ شارع الجيزة، الجيزة", gov: "الجيزة" } }), "7.7.7.9");
 check("حد الرقم بيتحسب على رقم الحساب مش رقم الفورم", o.status === 429 && o.body.code === "rate_phone", o);
 users = {};
 

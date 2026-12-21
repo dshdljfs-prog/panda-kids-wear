@@ -270,8 +270,11 @@ const PKW = (() => {
   }
   async function submitOrder(data) {
     if (ORDERS_WORKER) {
+      let idToken = null;
+      try { if (S.user) idToken = await S.user.getIdToken(); } catch (e) {}
       const payload = {
         idem: cartFingerprint(data),
+        idToken: idToken,
         uid: S.user ? S.user.uid : null,
         email: (S.user && S.user.email) || "",
         customer: { name: data.name, phone: data.phone, address: data.address, gov: data.gov, notes: data.notes || "" },

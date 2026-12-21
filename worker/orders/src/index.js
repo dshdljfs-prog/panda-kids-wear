@@ -165,6 +165,18 @@ function b64urlToBytes(str) {
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
+/* uid موثوق من توكن جوجل — بيرجع null لو مفيش توكن أو التوكن مش سليم */
+async function verifiedUid(env, idToken) {
+  const t = String(idToken || "").trim();
+  if (!t) return null;
+  try {
+    const who = await verifyIdToken(env, t);
+    return (who && who.uid) ? String(who.uid) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
 async function verifyIdToken(env, idToken) {
   const parts = String(idToken || "").split(".");
   if (parts.length !== 3) return null;
@@ -436,7 +448,7 @@ export default {
       const name = clean(cb.name, 60);
       const phone = clean(cb.phone, 20);
       const text = clean(cb.text, 1000);
-      const uid = clean(cb.uid, 60) || null;
+      const uid = await verifiedUid(env, cb.idToken);
       if (text.length < 5) return json({ ok: false, reason: "اكتب شكوتك بتفصيل أكتر" }, 400, origin);
       if (!name) return json({ ok: false, reason: "اكتب اسمك" }, 400, origin);
       if (phone && !/^01[0-9]{9}$/.test(phone)) return json({ ok: false, reason: "رقم الموبايل مش صحيح" }, 400, origin);
@@ -484,7 +496,9 @@ export default {
     if (customer.address.length < 8) return refuse("اكتب عنوان أوضح");
     if (!customer.gov) return refuse("اختار المحافظة");
     /* الحظر: نفس فكرة القواعد — بنبص على صف الحساب وصف الموبايل قبل أي كتابة */
-    const uid = clean(body.uid, 60) || null;
+    /* الهوية بتتأكد من توكن جوجل مش من نص بيبعته المتصفح:
+       توكن صالح = بنستخدم uid بتاعه، مفيش توكن = طلب زائر من غير حساب. */
+    const uid = await verifiedUid(env, body.idToken);
     if (await fsGet(env, "pkw_bans/" + encodeURIComponent(customer.phone))) return refuse("حسابك موقوف — كلّمنا على واتساب", 403);
     if (uid && await fsGet(env, "pkw_bans/" + encodeURIComponent(uid))) return refuse("حسابك موقوف — كلّمنا على واتساب", 403);
     const email = clean(body.email || (c.email || ""), 120).toLowerCase();

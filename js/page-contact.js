@@ -23,10 +23,12 @@ document.getElementById("c_send").onclick = async () => {
   if (!name) { note.textContent = "اكتب اسمك الأول."; return; }
   note.textContent = "بنبعت...";
   try {
+    let idToken = null;
+    try { if (PKW.S.user) idToken = await PKW.S.user.getIdToken(); } catch (e) {}
     const res = await fetch("https://panda-orders.bod01276461885.workers.dev/complaint", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ uid: (PKW.S.user && PKW.S.user.uid) || null, name, phone, text }),
+      body: JSON.stringify({ idToken: idToken, uid: (PKW.S.user && PKW.S.user.uid) || null, name, phone, text }),
     });
     const out = await res.json().catch(() => ({}));
     if (res.ok && out.ok) { note.textContent = "وصلتنا شكوتك — هنرد عليك في أقرب وقت. رقم الشكوى: " + out.id; document.getElementById("c_msg").value = ""; }
