@@ -6,11 +6,12 @@
 const PROJECT = "boda-store-44a77";
 const ORIGINS = [
   "https://dshdljfs-prog.github.io",
+  "https://pandakidswear.pages.dev",
   "https://panda-kids-wear.pages.dev",
   "http://localhost:8080"
 ];
 /* بروفايات Cloudflare Pages (فروع/معاينات) بتيجي على subdomain متغير */
-const PREVIEW_RE = /^https:\/\/[a-z0-9-]+\.panda-kids-wear\.pages\.dev$/;
+const PREVIEW_RE = /^https:\/\/[a-z0-9-]+\.(panda-kids-wear|pandakidswear)\.pages\.dev$/;
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const SCOPE = "https://www.googleapis.com/auth/datastore";
 const DOCS = `projects/${PROJECT}/databases/(default)/documents`;
