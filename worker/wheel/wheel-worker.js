@@ -9,7 +9,7 @@
  Vars: PROJECT_ID, PREFIX, COUPON_COLLECTION
  ========================================================================== */
 const SITE_ORIGIN = "https://dshdljfs-prog.github.io";
-const ALLOWED_ORIGINS = [/^https:\/\/dshdljfs-prog\.github\.io$/, /^https:\/\/panda-kids-wear\.pages\.dev$/, /^https:\/\/[a-z0-9-]+\.panda-kids-wear\.pages\.dev$/, /^http:\/\/localhost:8080$/];
+const ALLOWED_ORIGINS = [/^https:\/\/dshdljfs-prog\.github\.io$/, /^https:\/\/panda-kids-wear\.pages\.dev$/, /^https:\/\/[a-z0-9-]+\.panda-kids-wear\.pages\.dev$/, /^https:\/\/pandakidswear\.pages\.dev$/, /^https:\/\/[a-z0-9-]+\.pandakidswear\.pages\.dev$/, /^http:\/\/localhost:8080$/];
 const allowOrigin = (req) => {
  const o = (req && req.headers.get("origin")) || "";
  return ALLOWED_ORIGINS.some((re) => re.test(o)) ? o : SITE_ORIGIN;
