@@ -15,3 +15,33 @@
 # الـService Worker يتحدّث على طول
 /sw.js
   Cache-Control: no-cache
+# الأصول الثابتة تتخزن في المتصفح (أسماؤها متغيرة بـ?v= أو نادرة التغيير)
+/assets/*
+  ! Cache-Control
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+/css/*
+  ! Cache-Control
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+/js/*
+  ! Cache-Control
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+# صفحات فيها بيانات العميل ما تتخزنش أبدًا
+/admin
+  Cache-Control: no-store
+/admin.html
+  Cache-Control: no-store
+/cart
+  Cache-Control: no-store
+/cart.html
+  Cache-Control: no-store
+/checkout
+  Cache-Control: no-store
+/checkout.html
+  Cache-Control: no-store
+/account
+  Cache-Control: no-store
+/account.html
+  Cache-Control: no-store

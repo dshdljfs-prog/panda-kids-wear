@@ -1,13 +1,26 @@
 User-agent: *
 Allow: /
-Disallow: /admin.html
-Disallow: /cart.html
-Disallow: /checkout.html
-Disallow: /account.html
-Disallow: /en/admin.html
-Disallow: /en/cart.html
-Disallow: /en/checkout.html
-Disallow: /en/account.html
 
-Sitemap: https://panda-kids-wear.pages.dev/sitemap.xml
-Sitemap: https://panda-kids-wear.pages.dev/en/sitemap.xml
+Disallow: /admin
+Disallow: /admin.html
+Disallow: /cart
+Disallow: /cart.html
+Disallow: /checkout
+Disallow: /checkout.html
+Disallow: /account
+Disallow: /account.html
+Disallow: /my-auctions
+Disallow: /wardrobe
+Disallow: /maintenance
+Disallow: /en/admin
+Disallow: /en/admin.html
+Disallow: /en/cart
+Disallow: /en/cart.html
+Disallow: /en/checkout
+Disallow: /en/checkout.html
+Disallow: /en/account
+Disallow: /en/account.html
+Disallow: /en/wardrobe
+
+Sitemap: https://pandakidswear.pages.dev/sitemap.xml
+Sitemap: https://pandakidswear.pages.dev/en/sitemap.xml
