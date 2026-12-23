@@ -1,16 +1,20 @@
-/* تحويل الموقع القديم (جيت هاب) للدومين الجديد على Cloudflare Pages.
+/* تحويل الموقع القديم للرابط الرسمي الجديد.
    مفتاح الإلغاء: خلي PKW_REDIRECT_ON = false هنا، أو حط window.PKW_REDIRECT_OFF = true
-   قبل تحميل الملف — الموقع القديم يرجع يشتغل كامل زي ما هو في ثانية. */
+   قبل تحميل الملف — النسخة القديمة ترجع تشتغل زي ما هي في ثانية. */
 var PKW_REDIRECT_ON = true;
-var PKW_NEW_SITE = "https://panda-kids-wear.pages.dev";
+var PKW_NEW_SITE = "https://pandakidswear.pages.dev";
 (function () {
   try {
     if (!PKW_REDIRECT_ON || window.PKW_REDIRECT_OFF) return;
-    if (!/(^|\.)dshdljfs-prog\.github\.io$/i.test(location.hostname)) return;
-    var path = location.pathname.replace(/^\/panda-kids-wear/i, "");
-    if (!path || path === "/") path = "/";
-    path = path.replace(/\/index\.html$/i, "/").replace(/\.html$/i, "");
-    if (path === "") path = "/";
-    location.replace(PKW_NEW_SITE + path + location.search + location.hash);
+    var h = location.hostname;
+    var isOldGithub = /(^|\.)dshdljfs-prog\.github\.io$/i.test(h);
+    var isOldPages = /^panda-kids-wear\.pages\.dev$/i.test(h);
+    if (!isOldGithub && !isOldPages) return;
+    if (location.pathname.indexOf("/panda-kids-wear") === 0 && location.pathname.charAt(15) === "/") {
+      var path = location.pathname.replace(/^\/panda-kids-wear/i, "");
+      location.replace(PKW_NEW_SITE + (path || "/") + location.search + location.hash);
+      return;
+    }
+    location.replace(PKW_NEW_SITE + location.pathname + location.search + location.hash);
   } catch (e) {}
 })();
