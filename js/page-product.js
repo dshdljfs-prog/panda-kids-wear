@@ -35,7 +35,10 @@ function render() {
     setM("og:url", url);
     setM("og:title", PKW.nm(p, "name"));
     setM("og:image", location.origin + "/" + (p.images || [])[0]);
-    const d = (p.name_ar || "") + " من باندا كيدز وير — " + (p.name_en || "") + ". " + p.price + " ج.م، والدفع عند الاستلام، والشحن بيتأكد معاك قبل التسليم.";
+    const isEn = location.pathname.indexOf("/en/") === 0;
+    const d = isEn
+      ? (p.name_en || p.name_ar || "") + " — EGP " + p.price + ", cash on delivery, from Panda Kids Wear."
+      : (p.name_ar || "") + " من باندا كيدز وير — " + (p.name_en || "") + ". " + p.price + " ج.م، والدفع عند الاستلام، والشحن بيتأكد معاك قبل التسليم.";
     setA('meta[name="description"]', "content", d);
     setM("og:description", d);
   })();
