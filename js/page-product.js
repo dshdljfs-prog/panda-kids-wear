@@ -27,7 +27,8 @@ function render() {
   const OLD = Number(p.oldPrice || 0) > Number(p.price || 0) ? Number(p.oldPrice) : 0;
   const BADGE = p.featured ? (PKW.S.lang === "ar" ? "⭐ مميز" : "⭐ FEATURED") : ({ new: "جديد", offer: "عرض" }[p.badge] || "");
   (function () {
-    const url = location.origin + location.pathname + (location.pathname.endsWith("product.html") ? "?id=" + encodeURIComponent(p.id) : "");
+    const base = "https://pandakidswear.pages.dev" + (location.pathname.indexOf("/en/") === 0 ? "/en/product" : "/product");
+    const url = base + "?id=" + encodeURIComponent(p.id);
     const setA = (sel, attr, val) => { const el = document.querySelector(sel); if (el) el.setAttribute(attr, val); };
     setA('link[rel="canonical"]', "href", url);
     setA('meta[property="og:url"]', "content", url);
