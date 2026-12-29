@@ -30,13 +30,14 @@ function render() {
     const base = "https://pandakidswear.pages.dev" + (location.pathname.indexOf("/en/") === 0 ? "/en/product" : "/product");
     const url = base + "?id=" + encodeURIComponent(p.id);
     const setA = (sel, attr, val) => { const el = document.querySelector(sel); if (el) el.setAttribute(attr, val); };
+    const setM = (prop, val) => { let el = document.querySelector('meta[property="' + prop + '"]'); if (!el) { el = document.createElement("meta"); el.setAttribute("property", prop); document.head.appendChild(el); } el.setAttribute("content", val); };
     setA('link[rel="canonical"]', "href", url);
-    setA('meta[property="og:url"]', "content", url);
-    setA('meta[property="og:title"]', "content", document.title);
-    setA('meta[property="og:image"]', "content", location.origin + "/" + (p.images || [])[0]);
+    setM("og:url", url);
+    setM("og:title", PKW.nm(p, "name"));
+    setM("og:image", location.origin + "/" + (p.images || [])[0]);
     const d = (p.name_ar || "") + " من باندا كيدز وير — " + (p.name_en || "") + ". " + p.price + " ج.م، والدفع عند الاستلام، والشحن بيتأكد معاك قبل التسليم.";
     setA('meta[name="description"]', "content", d);
-    setA('meta[property="og:description"]', "content", d);
+    setM("og:description", d);
   })();
   if (!sel.size) sel.size = (p.sizes || [])[0] || "";
   if (!sel.color) sel.color = (p.colors || [])[0] ? p.colors[0].name_ar : "";
