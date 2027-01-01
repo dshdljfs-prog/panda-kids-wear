@@ -45,3 +45,9 @@
   Cache-Control: no-store
 /account.html
   Cache-Control: no-store
+
+# سايت ماب إندكس — نوع المحتوى text/xml (بدل application/xml) زي ما طلبنا من جوجل
+/sitemap_index.xml
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
+  Content-Type: text/xml
